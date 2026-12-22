@@ -20,6 +20,9 @@ What was asked for:
 6. Background play.
 7. On phones, the official app's gestures on a playing video.
 8. Share gives the plain video or playlist link, without trackers.
+9. The app's data stays in the app's own folder: all of it for a portable
+   version, and as much as the system allows for an installed one. (Added
+   2026-12-22, after approval.)
 
 ## Goals
 
@@ -160,6 +163,30 @@ turned off.
 Anything copied or shared from YouTube's Share dialog becomes the plain address:
 `https://www.youtube.com/watch?v=...` or `.../playlist?list=...`. A start time
 stays only if the person ticked it.
+
+### Where things are kept
+
+One folder holds everything SwayDown saves: sign-in, cache, settings, filter
+lists, downloader updates, the download list, logs, and unfinished downloads.
+
+| Version | The folder |
+|---|---|
+| Portable, every system | `data`, next to the app. Finished videos default to `downloads` beside it. |
+| Installed on Windows | `data`, inside the folder SwayDown is installed in. Updates keep it. Uninstalling asks. |
+| Linux AppImage | `SwayDown-data`, next to the AppImage file. |
+| Installed on macOS, or from a Linux package | One `SwayDown` folder in the place the system gives each person for app data. These systems do not let an app write to its own install folder. |
+
+- A portable version that cannot write to its folder says so and stops. It never
+  quietly saves somewhere else.
+- An installed version whose folder is not writable uses the system's place.
+- Finished videos from an installed version default to the person's Downloads
+  folder, because uninstalling must never delete someone's videos.
+- Settings shows where the folder is and opens it.
+- The folder contains the person's YouTube sign-in, so anyone who has a copy of
+  it can use their account. The app and the README say this.
+- Outside SwayDown's control: entries the installer needs for uninstalling,
+  and small files the system makes for every app (window preferences on macOS, a
+  shared certificate list on Linux).
 
 ## Phones (after desktop)
 
