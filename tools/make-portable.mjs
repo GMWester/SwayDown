@@ -47,9 +47,9 @@ exec "$here/app/swaydown" "$@"
   const app = join(folder, 'SwayDown.app');
   copy(app);
   // Lets the app know what it is even when macOS runs it from somewhere else. Adding a file
-  // breaks the signature, so it is signed again.
+  // breaks the signature of the app around it, so that one is made again.
   writeFileSync(join(app, 'Contents/Resources/portable.txt'), '');
-  if (process.platform === 'darwin') execFileSync('codesign', ['--force', '--deep', '--sign', '-', app], { stdio: 'inherit' });
+  if (process.platform === 'darwin') execFileSync('codesign', ['--force', '--sign', '-', app], { stdio: 'inherit' });
 }
 
 writeFileSync(

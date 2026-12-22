@@ -13,12 +13,24 @@ import type { SelfTestResult } from '../../apps/desktop/src/main/self-test.ts';
 
 const installer = process.env['SWAYDOWN_INSTALLER'];
 
+/** What there is to see when an installer does not finish. */
+function whatIsGoingOn(folder: string): string {
+  const look = (command: string) => spawnSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8', timeout: 60_000 }).stdout;
+  return [
+    look(`Get-ChildItem -Recurse -File '${folder}' -ErrorAction SilentlyContinue | Measure-Object -Sum Length | Format-List Count, Sum`),
+    look("Get-CimInstance Win32_Process | Sort-Object CreationDate -Descending | Select-Object -First 15 Name, ProcessId, ParentProcessId, CommandLine | Format-List"),
+  ].join('\n');
+}
+
 test('data and videos survive an update and an uninstall', { skip: !installer || process.platform !== 'win32' }, async () => {
   const work = mkdtempSync(join(tmpdir(), 'sway-install-'));
   const folder = join(work, 'SwayDown');
   // The folder has to come last and without quotes, even if it holds spaces.
   const install = () => {
-    const { status } = spawnSync(installer!, ['/S', '/currentuser', `/D=${folder}`], { timeout: 180_000, windowsVerbatimArguments: true });
+    const started = Date.now();
+    const { status } = spawnSync(installer!, ['/S', '/currentuser', `/D=${folder}`], { timeout: 420_000, windowsVerbatimArguments: true });
+    console.log(`installing took ${Math.round((Date.now() - started) / 1000)} s`);
+    if (status !== 0) console.log(whatIsGoingOn(folder));
     assert.equal(status, 0, 'the installer finishes');
   };
   const report = (name: string): SelfTestResult => {

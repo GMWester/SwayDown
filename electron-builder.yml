@@ -47,6 +47,8 @@ mac:
   # Signed without an Apple account: enough to run, not enough to skip the warning on first start.
   identity: '-'
   hardenedRuntime: false
+  # These come signed by their makers, and the downloader's folder is not laid out as Apple's tool expects.
+  signIgnore: ['/Contents/Resources/downloader/', '/Contents/Resources/media/']
   extendInfo:
     NSMicrophoneUsageDescription: YouTube uses the microphone when you search by voice.
     NSCameraUsageDescription: YouTube uses the camera when you go live or record.

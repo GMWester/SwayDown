@@ -18,7 +18,8 @@
     "check": "npm run typecheck && npm test",
     "build": "node build.mjs",
     "start": "npm run build && electron .",
-    "test:app": "npm run build && node tests/app/run.mjs"
+    "test:app": "npm run build && node tests/app/run.mjs",
+    "test:integration": "node --test --test-concurrency=1 \"tests/integration/**/*.test.ts\""
   },
   "devDependencies": {
     "@ghostery/adblocker": "2.20.3",

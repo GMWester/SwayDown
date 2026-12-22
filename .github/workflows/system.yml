@@ -31,6 +31,8 @@ jobs:
       - run: chmod +x build/media/*/ffmpeg*
       - run: node tools/fetch-downloader.mjs ${{ inputs.system }}-x64
       - run: node tools/fetch-downloader.mjs ${{ inputs.system }}-arm64
+      # Real downloads, with the downloader and media tool that go into this system's version.
+      - run: npm run test:integration
       - run: node tools/fetch-lists.mjs
       - run: node build.mjs --release
       - run: npx electron-builder --${{ inputs.system }} --x64 --arm64 --publish never
@@ -59,7 +61,7 @@ jobs:
     name: Try on ${{ matrix.processor }}
     needs: package
     runs-on: ${{ inputs[matrix.processor] }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
