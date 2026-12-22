@@ -1,0 +1,318 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { DownloadProblem, type FetchJob, type FetchProgress } from '../../apps/desktop/src/main/downloads/downloader.ts';
+import { DownloadQueue, type DownloadRequest, type QueueTools } from '../../apps/desktop/src/main/downloads/queue.ts';
+import { explainProblem } from '../../packages/core/src/problems.ts';
+import { defaultSettings } from '../../packages/core/src/settings.ts';
+import type { RawInfo } from '../../packages/core/src/video-options.ts';
+import { copyProtected, dubbed, fourK, live, nothing } from '../fixtures/info.ts';
+
+const temp = (name: string) => mkdtempSync(join(tmpdir(), `sway-${name}-`));
+const wishes = defaultSettings().downloads.last;
+const offline = () => new DownloadProblem(explainProblem('getaddrinfo failed'));
+
+async function until<T>(check: () => T, what: string): Promise<NonNullable<T>> {
+  for (let i = 0; i < 400; i += 1) {
+    const value = check();
+    if (value) return value as NonNullable<T>;
+    await new Promise((done) => setTimeout(done, 5));
+  }
+  throw new Error(`Gave up waiting for ${what}`);
+}
+
+/** A downloader whose fetching goes on until the test says how it ends. */
+function make(options: { folder?: string; save?: string; atOnce?: number; tools?: Partial<QueueTools>; free?: number; updates?: () => Promise<boolean> } = {}) {
+  const folder = options.folder ?? temp('queue');
+  const save = options.save ?? temp('videos');
+  const running: { job: FetchJob; progress: (progress: FetchProgress) => void; finish(): void; fail(error: Error): void; cookiesSeen: string | null }[] = [];
+  const asked: string[] = [];
+  const tools: QueueTools = {
+    describe: async (url) => {
+      asked.push(url);
+      return { ...fourK(), webpage_url: url, title: /v=(\w+)/.exec(url)?.[1] ?? 'Title' };
+    },
+    fetch: (job, progress, signal) =>
+      new Promise((done, failed) => {
+        mkdirSync(job.work, { recursive: true });
+        writeFileSync(join(job.work, '399.mp4'), 'part');
+        const cookiesSeen = job.cookies ? readFileSync(job.cookies, 'utf8') : null;
+        if (job.cookies && process.platform !== 'win32') assert.equal(statSync(job.cookies).mode & 0o077, 0, 'nobody else can read the sign-in');
+        signal.addEventListener('abort', () => failed(signal.reason as Error));
+        running.push({ job, progress, cookiesSeen, fail: failed, finish: () => done({ inputs: [{ path: join(job.work, '399.mp4'), kind: 'video' }], missing: [] }) });
+      }),
+    write: async (_inputs, _about, _chapters, output) => writeFileSync(output, 'finished film'),
+    subtitle: async (_input, output) => writeFileSync(output, 'WEBVTT'),
+    picture: async (_url, file) => writeFileSync(file, 'jpg'),
+    cookies: async () => 'the sign-in',
+    ...options.tools,
+  };
+  const queue = new DownloadQueue({
+    folder,
+    tools,
+    settings: () => ({ folder: save, atOnce: options.atOnce ?? 2, prefer: 'smallest' }),
+    free: async () => options.free ?? Infinity,
+    ...(options.updates ? { update: options.updates } : {}),
+  });
+  const add = (id: string, more: Partial<DownloadRequest> = {}) => queue.add({ url: `https://www.youtube.com/watch?v=${id}`, title: id, wishes, ...more });
+  const item = (id: string) => queue.list().find((one) => one.id === id)!;
+  return { queue, add, item, running, asked, folder, save, tools };
+}
+
+test('saves a video and remembers all it needs to show it later', async () => {
+  const { queue, add, item, running, folder, save } = make();
+  const id = add('first');
+  const job = await until(() => running[0], 'the download to start');
+  job.progress({ done: 25, total: 100, speed: 10 });
+  assert.deepEqual({ state: item(id).state, done: item(id).done, total: item(id).total, speed: item(id).speed }, { state: 'downloading', done: 25, total: 100, speed: 10 });
+  job.finish();
+  await until(() => item(id).state === 'done', 'it to finish');
+  const { file, bytes, title, channel, seconds, picture, label } = item(id);
+  assert.equal(file, join(save, 'first.mkv'));
+  assert.equal(readFileSync(file!, 'utf8'), 'finished film');
+  assert.deepEqual({ bytes, title, channel, seconds, label }, { bytes: 13, title: 'first', channel: 'Blender', seconds: 635, label: '1080p60' });
+  assert.equal(readFileSync(picture!, 'utf8'), 'jpg');
+  assert.deepEqual(readdirSync(save), ['first.mkv'], 'nothing else is left in the folder');
+  assert.equal(existsSync(join(folder, 'work', id)), false);
+  await queue.stopAll();
+});
+
+test('runs as many at once as allowed, in the order they were added', async () => {
+  const { add, item, running, queue } = make({ atOnce: 2 });
+  const ids = ['a', 'b', 'c', 'd'].map((id) => add(id));
+  await until(() => running.length === 2, 'two to start');
+  await new Promise((done) => setTimeout(done, 30));
+  assert.deepEqual(ids.map((id) => item(id).state), ['downloading', 'downloading', 'waiting', 'waiting']);
+  running[0]!.finish();
+  await until(() => running.length === 3, 'the third to start');
+  assert.match(running[2]!.job.info.webpage_url!, /v=c$/);
+  await queue.stopAll();
+});
+
+test('two videos with the same title do not overwrite each other, even at the same time', async () => {
+  const { add, item, running, save, queue } = make({ tools: { describe: async () => ({ ...fourK(), title: 'Same: title?' }) } });
+  writeFileSync(join(save, 'Same - title.mkv'), 'an older file');
+  const ids = [add('a'), add('b')];
+  await until(() => running.length === 2, 'both to start');
+  running.forEach((job) => job.finish());
+  await until(() => ids.every((id) => item(id).state === 'done'), 'both to finish');
+  assert.deepEqual(readdirSync(save).sort(), ['Same - title (2).mkv', 'Same - title (3).mkv', 'Same - title.mkv']);
+  assert.equal(readFileSync(join(save, 'Same - title.mkv'), 'utf8'), 'an older file');
+  await queue.stopAll();
+});
+
+test('uses the exact choice when the video still has it, and the wishes behind it otherwise', async () => {
+  const { add, running, queue } = make({ atOnce: 3 });
+  add('exact', { choice: { video: '136', audio: ['140'], subtitles: [] } });
+  add('gone', { choice: { video: '9999', audio: ['140'], subtitles: [] }, wishes: { ...wishes, maxHeight: 480 } });
+  add('wishes', { wishes: { ...wishes, maxHeight: 'audio' } });
+  await until(() => running.length === 3, 'all to start');
+  const picked = Object.fromEntries(running.map(({ job }) => [/v=(\w+)/.exec(job.info.webpage_url!)![1], job.choice.video]));
+  assert.deepEqual(picked, { exact: '136', gone: '397', wishes: null });
+  await queue.stopAll();
+});
+
+test('a playlist goes into its own folder, numbered', async () => {
+  const { add, item, running, save, queue } = make();
+  const id = add('song', { subfolder: 'My: list', number: { place: 7, of: 120 } });
+  (await until(() => running[0], 'it to start')).finish();
+  await until(() => item(id).state === 'done', 'it to finish');
+  assert.equal(item(id).file, join(save, 'My - list', '007 - song.mkv'));
+  await queue.stopAll();
+});
+
+test('cancelling removes every trace, and it can be tried again', async () => {
+  const { add, item, running, folder, save, queue } = make();
+  const id = add('film');
+  await until(() => running[0], 'it to start');
+  queue.cancel(id);
+  await until(() => item(id).state === 'cancelled', 'it to stop');
+  assert.deepEqual(readdirSync(save), []);
+  assert.equal(existsSync(join(folder, 'work', id)), false);
+  queue.retry(id);
+  (await until(() => running[1], 'it to start again')).finish();
+  await until(() => item(id).state === 'done', 'it to finish');
+  await queue.stopAll();
+});
+
+test('something waiting can be cancelled before it starts', async () => {
+  const { add, item, running, queue } = make({ atOnce: 1 });
+  add('a');
+  const id = add('b');
+  await until(() => running.length === 1, 'the first to start');
+  queue.cancel(id);
+  assert.equal(item(id).state, 'cancelled');
+  running[0]!.finish();
+  await new Promise((done) => setTimeout(done, 40));
+  assert.equal(running.length, 1);
+  await queue.stopAll();
+});
+
+test('after a lost connection the parts are kept, and trying again goes on from there', async () => {
+  const { add, item, running, folder, save, queue } = make();
+  const id = add('film');
+  (await until(() => running[0], 'it to start')).fail(offline());
+  await until(() => item(id).state === 'failed', 'it to fail');
+  assert.equal(item(id).problem?.kind, 'offline');
+  assert.deepEqual(readdirSync(save), []);
+  assert.equal(existsSync(join(folder, 'work', id, '399.mp4')), true);
+  queue.retry(id);
+  const again = await until(() => running[1], 'it to start again');
+  assert.equal(again.job.work, running[0]!.job.work);
+  assert.equal(item(id).problem, null);
+  await queue.stopAll();
+});
+
+test('the list survives a restart, and what was cut off can go on', async () => {
+  const first = make();
+  const done = first.add('done');
+  (await until(() => first.running[0], 'it to start')).finish();
+  await until(() => first.item(done).state === 'done', 'it to finish');
+  const cut = first.add('cut');
+  const waiting = first.add('waiting');
+  await until(() => first.running.length === 3, 'the others to start');
+  await first.queue.stopAll();
+
+  const second = make({ folder: first.folder, save: first.save });
+  assert.deepEqual(second.queue.list().map(({ id, state }) => [id, state]), [[waiting, 'cancelled'], [cut, 'cancelled'], [done, 'done']]);
+  assert.equal(second.item(cut).interrupted, true);
+  assert.equal(second.running.length, 0, 'nothing starts by itself');
+  assert.equal(existsSync(join(first.folder, 'work', cut)), true);
+  second.queue.retry(cut);
+  (await until(() => second.running[0], 'it to go on')).finish();
+  await until(() => second.item(cut).state === 'done', 'it to finish');
+  await second.queue.stopAll();
+});
+
+test('a list that got damaged does not stop the app', () => {
+  const folder = temp('queue');
+  writeFileSync(join(folder, 'downloads.json'), '[{"id": 1');
+  assert.deepEqual(make({ folder }).queue.list(), []);
+});
+
+test('removing takes it off the list, with its picture, and leaves the video', async () => {
+  const { add, item, running, queue } = make();
+  const id = add('film');
+  (await until(() => running[0], 'it to start')).finish();
+  await until(() => item(id).state === 'done', 'it to finish');
+  const { file, picture } = item(id);
+  await queue.remove(id);
+  assert.deepEqual(queue.list(), []);
+  assert.equal(existsSync(file!), true);
+  assert.equal(existsSync(picture!), false);
+});
+
+test('the sign-in is used only when somebody said so, and never stays behind', async () => {
+  let given = 0;
+  const { add, item, running, folder, queue } = make({ tools: { cookies: async () => `sign-in ${(given += 1)}` } });
+  add('open');
+  await until(() => running[0], 'it to start');
+  assert.equal(running[0]!.cookiesSeen, null);
+  assert.equal(given, 0);
+  const id = add('private', { useAccount: true });
+  (await until(() => running[1], 'the private one to start')).finish();
+  assert.equal(running[1]!.cookiesSeen, 'sign-in 1');
+  await until(() => item(id).state === 'done', 'it to finish');
+  assert.deepEqual(readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((name) => /cookie/i.test(name)), []);
+  await queue.stopAll();
+});
+
+test('a video that needs an account says so, and can be tried again with it', async () => {
+  const { add, item, running, queue } = make({
+    tools: {
+      describe: async (_url, { cookies } = {}) => {
+        if (!cookies) throw new DownloadProblem(explainProblem('Private video'));
+        return fourK();
+      },
+    },
+  });
+  const id = add('private');
+  await until(() => item(id).state === 'failed', 'it to fail');
+  assert.equal(item(id).problem?.kind, 'needs-account');
+  queue.retry(id, { useAccount: true });
+  await until(() => running[0], 'it to start');
+  assert.equal(running[0]!.cookiesSeen, 'the sign-in');
+  await queue.stopAll();
+});
+
+const refused: [what: string, info: RawInfo, kind: string][] = [
+  ['a live stream', live(), 'upcoming'],
+  ['a copy-protected film', copyProtected(), 'copy-protected'],
+  ['a video with nothing to save', nothing(), 'unavailable'],
+];
+for (const [what, info, kind] of refused) {
+  test(`explains why ${what} cannot be saved`, async () => {
+    const { add, item, running } = make({ tools: { describe: async () => info } });
+    const id = add('x');
+    await until(() => item(id).state === 'failed', 'it to fail');
+    assert.equal(item(id).problem?.kind, kind);
+    assert.equal(running.length, 0);
+  });
+}
+
+test('says at once when there is no room, instead of after an hour', async () => {
+  const { add, item, running } = make({ free: 1000 });
+  const id = add('big');
+  await until(() => item(id).state === 'failed', 'it to fail');
+  assert.equal(item(id).problem?.kind, 'disk-full');
+  assert.equal(running.length, 0);
+});
+
+test('makes the folder again when it is gone, and explains when it cannot', async () => {
+  const base = temp('videos');
+  const gone = make({ save: join(base, 'deleted', 'videos') });
+  const id = gone.add('a');
+  (await until(() => gone.running[0], 'it to start')).finish();
+  await until(() => gone.item(id).state === 'done', 'it to finish');
+
+  writeFileSync(join(base, 'a file'), '');
+  const wrong = make({ save: join(base, 'a file', 'videos') });
+  const other = wrong.add('b');
+  await until(() => wrong.item(other).state === 'failed', 'it to fail');
+  assert.equal(wrong.item(other).problem?.kind, 'folder');
+});
+
+test('when YouTube changed something, it looks for an update once and tries again', async () => {
+  let updates = 0;
+  const { add, item, running, queue } = make({ updates: async () => (updates += 1) > 0 });
+  const id = add('film');
+  const outdated = () => new DownloadProblem(explainProblem('HTTP Error 403: Forbidden'));
+  (await until(() => running[0], 'it to start')).fail(outdated());
+  (await until(() => running[1], 'the second try')).fail(outdated());
+  await until(() => item(id).state === 'failed', 'it to give up');
+  assert.equal(updates, 1);
+  assert.equal(running.length, 2);
+  await queue.stopAll();
+});
+
+test('mentions subtitles it could not get', async () => {
+  const { add, item, queue } = make({
+    tools: {
+      describe: async () => dubbed(),
+      fetch: async ({ work }) => {
+        mkdirSync(work, { recursive: true });
+        writeFileSync(join(work, 'sub.s0.srt'), 'x');
+        return { inputs: [{ path: join(work, 'sub.s0.srt'), kind: 'subtitle', language: 'en', label: 'English' }], missing: ['French (automatic translation)'] };
+      },
+    },
+  });
+  const id = add('film');
+  await until(() => item(id).state === 'done', 'it to finish');
+  assert.match(item(id).note!, /French \(automatic translation\)/);
+  assert.deepEqual(item(id).subtitles.map(({ label, language }) => ({ label, language })), [{ label: 'English', language: 'en' }]);
+  assert.equal(readFileSync(item(id).subtitles[0]!.file, 'utf8'), 'WEBVTT');
+  await queue.stopAll();
+});
+
+test('tells about every change', async () => {
+  const { add, item, running, queue } = make();
+  const heard: string[] = [];
+  queue.onChange(() => heard.push(queue.list()[0]?.state ?? 'none'));
+  const id = add('film');
+  (await until(() => running[0], 'it to start')).finish();
+  await until(() => item(id).state === 'done', 'it to finish');
+  assert.deepEqual([...new Set(heard)], ['waiting', 'preparing', 'downloading', 'saving', 'done']);
+  await queue.stopAll();
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultChoice, estimateBytes, rememberChoice } from '../../packages/core/src/choices.ts';
+import { defaultChoice, describeChoice, estimateBytes, isPossible, rememberChoice } from '../../packages/core/src/choices.ts';
 import { defaultSettings, type Preferences } from '../../packages/core/src/settings.ts';
 import { readOptions } from '../../packages/core/src/video-options.ts';
 import { copyProtected, dubbed, fourK, live, nothing, onlyCombined, short } from '../fixtures/info.ts';
@@ -86,4 +86,25 @@ test('adds up the size, or admits it does not know', () => {
   const unknown = fourK();
   delete unknown.formats!.find(({ format_id }) => format_id === '251')!.filesize;
   assert.equal(estimateBytes(options(unknown), { video: '399', audio: ['251'], subtitles: [] }), null);
+});
+
+test('says in a few words what was chosen', () => {
+  const say = (choice: Parameters<typeof describeChoice>[1], info = dubbed()) => describeChoice(options(info), choice);
+  assert.equal(say({ video: '399', audio: ['251'], subtitles: [] }, fourK()), '1080p60');
+  assert.equal(say({ video: null, audio: ['251'], subtitles: [] }, fourK()), 'Sound only');
+  assert.equal(say({ video: '335', audio: ['251-1', '251-0'], subtitles: [key('English'), key('Spanish (automatic)')] }), '1080p60 HDR · Spanish, English · 2 subtitles');
+  assert.equal(say({ video: '136', audio: ['251-2'], subtitles: [key('English')] }), '720p · Japanese · 1 subtitle');
+});
+
+test('notices when a choice is no longer there', () => {
+  assert.equal(isPossible(options(), { video: '399', audio: ['251'], subtitles: [] }), true);
+  assert.equal(isPossible(options(), { video: null, audio: ['251'], subtitles: [] }), true);
+  for (const choice of [
+    { video: 'gone', audio: ['251'], subtitles: [] },
+    { video: '399', audio: ['gone'], subtitles: [] },
+    { video: '399', audio: ['251'], subtitles: ['written:xx'] },
+    { video: null, audio: [], subtitles: [] },
+  ]) {
+    assert.equal(isPossible(options(), choice), false, JSON.stringify(choice));
+  }
 });

@@ -50,7 +50,9 @@ export function mkvArguments(inputs: readonly MkvInput[], about: MkvAbout, chapt
     '-hide_banner', '-nostdin', '-loglevel', 'error', '-y',
     ...[...inputs.map(({ path }) => path), ...(chapters ? [chapters] : [])].flatMap((path) => ['-i', path]),
     ...maps,
-    '-map_metadata', '-1',
+    // Leaves out what YouTube noted about the file and its streams. Without the :g and :s this
+    // would take the names of the chapters with it.
+    '-map_metadata:g', '-1', '-map_metadata:s', '-1',
     ...(chapters ? ['-map_chapters', String(inputs.length)] : []),
     '-c', 'copy', '-c:s', 'srt',
     ...Object.entries(facts).flatMap(([name, value]) => (value ? ['-metadata', `${name}=${value}`] : [])),

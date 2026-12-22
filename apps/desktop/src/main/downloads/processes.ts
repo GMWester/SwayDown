@@ -39,6 +39,13 @@ export function downloaderName(platform: NodeJS.Platform, arch: string): string 
   return arch === 'arm64' ? 'yt-dlp_linux_aarch64' : 'yt-dlp_linux';
 }
 
+/** What the downloader's releases call the ready-to-run folder for a system. */
+export function downloaderArchive(platform: NodeJS.Platform, arch: string): string {
+  if (platform === 'win32') return arch === 'arm64' ? 'yt-dlp_win_arm64.zip' : 'yt-dlp_win.zip';
+  if (platform === 'darwin') return 'yt-dlp_macos.zip';
+  return arch === 'arm64' ? 'yt-dlp_linux_aarch64.zip' : 'yt-dlp_linux.zip';
+}
+
 export interface Finished {
   /** Null when it was stopped or never started. */
   code: number | null;
@@ -111,7 +118,8 @@ export function startTool(command: string, args: readonly string[], options: Too
     async stop() {
       if (child.exitCode !== null || child.signalCode !== null) return;
       stopped = true;
-      signal('SIGTERM');
+      // Like Ctrl+C: the downloader then saves what it has, so it can go on from there later.
+      signal('SIGINT');
       const patience = setTimeout(() => signal('SIGKILL'), PATIENCE);
       await done;
       clearTimeout(patience);

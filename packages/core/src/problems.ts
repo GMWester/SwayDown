@@ -41,13 +41,16 @@ const KNOWN: [pattern: RegExp, kind: ProblemKind, message: string][] = [
   [/sign in|login required/i, 'needs-account', 'YouTube only shows this video to signed-in people.'],
 ];
 
+/** An explanation for something SwayDown found out by itself. */
+export function problem(kind: ProblemKind, detail: string, message?: string): Problem {
+  return { kind, message: message ?? KNOWN.find(([, known]) => known === kind)?.[2] ?? UNKNOWN, detail };
+}
+
+const UNKNOWN = 'Something went wrong that SwayDown does not recognise. Trying again may help.';
+
 export function explainProblem(said: string): Problem {
   const errors = said.split('\n').filter((line) => /error/i.test(line));
   const detail = (errors.length ? errors : said.split('\n')).join('\n').trim().slice(-2000);
-  const [, kind, message] = KNOWN.find(([pattern]) => pattern.test(said)) ?? [
-    null,
-    'unknown' as const,
-    'Something went wrong that SwayDown does not recognise. Trying again may help.',
-  ];
+  const [, kind, message] = KNOWN.find(([pattern]) => pattern.test(said)) ?? [null, 'unknown' as const, UNKNOWN];
   return { kind, message, detail };
 }

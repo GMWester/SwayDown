@@ -43,6 +43,30 @@ export function rememberChoice(options: VideoOptions, choice: Choice, before: Pr
   };
 }
 
+/** Whether a video still has everything that was chosen. What it offers can change from day to day. */
+export function isPossible(options: VideoOptions, choice: Choice): boolean {
+  const sounds = options.audio.flatMap(({ qualities }) => qualities);
+  return (
+    (choice.video !== null || choice.audio.length > 0) &&
+    (choice.video === null || options.qualities.some(({ formatId }) => formatId === choice.video)) &&
+    choice.audio.every((id) => sounds.some(({ formatId }) => formatId === id)) &&
+    choice.subtitles.every((wanted) => options.subtitles.some(({ key }) => key === wanted))
+  );
+}
+
+/** A few words about a choice, such as "1080p60 · Spanish, English · 2 subtitles". */
+export function describeChoice(options: VideoOptions, choice: Choice): string {
+  const quality = options.qualities.find(({ formatId }) => formatId === choice.video);
+  const tracks = options.audio.filter(({ qualities }) => qualities.some(({ formatId }) => choice.audio.includes(formatId)));
+  const languages = tracks.map(({ label }) => label.replace(/ \((original|[^)]*)\)/g, ''));
+  const count = choice.subtitles.length;
+  return [
+    quality?.label ?? 'Sound only',
+    ...(tracks.length > 1 || tracks.some(({ original }) => !original) ? [[...new Set(languages)].join(', ')] : []),
+    ...(count ? [count === 1 ? '1 subtitle' : `${count} subtitles`] : []),
+  ].join(' · ');
+}
+
 /** The size of the finished file, or null when YouTube did not say. */
 export function estimateBytes(options: VideoOptions, choice: Choice): number | null {
   const sizes = [

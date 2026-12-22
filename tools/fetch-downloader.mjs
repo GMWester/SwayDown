@@ -6,21 +6,16 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { downloaderArchive } from '../apps/desktop/src/main/downloads/processes.ts';
 import { unzip } from '../apps/desktop/src/main/downloads/unzip.ts';
 
 const VERSION = '2026.12.12';
-const FILES = {
-  'win-x64': 'yt-dlp_win.zip',
-  'win-arm64': 'yt-dlp_win_arm64.zip',
-  'mac-x64': 'yt-dlp_macos.zip',
-  'mac-arm64': 'yt-dlp_macos.zip',
-  'linux-x64': 'yt-dlp_linux.zip',
-  'linux-arm64': 'yt-dlp_linux_aarch64.zip',
-};
+const SYSTEMS = { win: 'win32', mac: 'darwin', linux: 'linux' };
 
-const target = process.argv[2];
-const file = FILES[target];
-if (!file) throw new Error(`Name a target: ${Object.keys(FILES).join(', ')}`);
+const target = process.argv[2] ?? '';
+const [system, arch] = target.split('-');
+if (!SYSTEMS[system] || !['x64', 'arm64'].includes(arch)) throw new Error('Name a target, such as win-x64 or mac-arm64');
+const file = downloaderArchive(SYSTEMS[system], arch);
 
 const release = `https://github.com/yt-dlp/yt-dlp/releases/download/${VERSION}`;
 const source = `https://raw.githubusercontent.com/yt-dlp/yt-dlp/${VERSION}`;
