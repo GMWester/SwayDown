@@ -1,0 +1,9 @@
+node_modules/
+# compiled app, installers, and the downloaded or built parts that go into them
+dist/
+release/
+build/
+# data of a development run
+.swaydown-dev/
+.superpowers/
+.DS_Store

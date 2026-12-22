@@ -1,0 +1,32 @@
+{
+  "name": "swaydown",
+  "productName": "SwayDown",
+  "version": "0.1.0",
+  "description": "YouTube with built-in blocking, account-free downloads, background play and plain share links.",
+  "license": "GPL-3.0-or-later",
+  "author": "SwayDown contributors",
+  "homepage": "https://github.com/GMWester/SwayDown",
+  "repository": "github:GMWester/SwayDown",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "test": "node --test \"tests/unit/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@ghostery/adblocker": "2.20.3",
+    "@types/node": "24.19.5",
+    "@types/yauzl": "3.4.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "preact": "11.3.0",
+    "typescript": "7.1.2",
+    "yauzl": "3.4.0"
+  }
+}
