@@ -6,6 +6,8 @@ on:
   push:
   workflow_dispatch:
 
+# This repository names its commits with SHA-256, which actions/checkout understands from v6.0.3.
+
 permissions:
   contents: read
 
@@ -19,8 +21,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npx install-electron
@@ -38,8 +40,8 @@ jobs:
       matrix:
         target: [win-x64, win-arm64, mac-x64, mac-arm64, linux-x64, linux-arm64]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         id: built
         with:
           path: build/media
@@ -48,7 +50,7 @@ jobs:
         run: |
           pip install --quiet --break-system-packages ziglang==0.17.1
           ZIG=$(python3 -c 'import ziglang, os; print(os.path.dirname(ziglang.__file__))') tools/media/build.sh ${{ matrix.target }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: media-${{ matrix.target }}
           path: build/media
@@ -70,11 +72,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { pattern: 'media-${{ matrix.system }}-*', path: build/media, merge-multiple: true }
       # Artifacts lose the permission to run.
       - run: chmod +x build/media/*/ffmpeg*
@@ -86,13 +88,13 @@ jobs:
       - run: node tools/make-portable.mjs ${{ matrix.system }}-x64
       - run: node tools/make-portable.mjs ${{ matrix.system }}-arm64
       - run: ls -la release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SwayDown-${{ matrix.system }}-x64
           path: release/SwayDown-*-${{ matrix.system }}-x64*
           if-no-files-found: error
           compression-level: 0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SwayDown-${{ matrix.system }}-arm64
           path: release/SwayDown-*-${{ matrix.system }}-arm64*
@@ -118,10 +120,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { name: 'SwayDown-${{ matrix.target }}', path: release }
       - run: ls -la release
 
