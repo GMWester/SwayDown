@@ -6,6 +6,7 @@ const base: Whereabouts = {
   platform: 'linux',
   executable: '/opt/SwayDown/swaydown',
   packaged: true,
+  portableBuild: false,
   projectFolder: '/work/swaydown',
   userFolder: '/home/ana/.config/SwayDown',
   hasMarker: () => false,
@@ -42,6 +43,32 @@ test('on a Mac the portable data sits beside the app, never inside it', () => {
       hasMarker: (folder) => folder === '/Volumes/USB/SwayDown',
     }),
     { kind: 'portable', folder: '/Volumes/USB/SwayDown/data', downloads: '/Volumes/USB/SwayDown/downloads' },
+  );
+});
+
+test('on Linux the portable program sits one folder down, behind its launcher', () => {
+  const executable = '/media/usb/SwayDown/app/swaydown';
+  assert.deepEqual(
+    chooseDataFolder({ ...base, executable, hasMarker: (folder) => folder === '/media/usb/SwayDown' }),
+    { kind: 'portable', folder: '/media/usb/SwayDown/data', downloads: '/media/usb/SwayDown/downloads' },
+  );
+  assert.notEqual(
+    chooseDataFolder({ ...base, executable: '/media/usb/SwayDown/other/swaydown', hasMarker: (f) => f === '/media/usb/SwayDown' }).kind,
+    'portable',
+    'a marker somewhere above is not enough',
+  );
+});
+
+test('a portable Mac app that macOS runs from a hidden copy cannot see its folder, and says so', () => {
+  const hidden = '/private/var/folders/ab/T/AppTranslocation/1234/d/SwayDown.app/Contents/MacOS/SwayDown';
+  assert.deepEqual(chooseDataFolder({ ...base, ...mac, executable: hidden, portableBuild: true }), {
+    problem: 'mac-hidden-copy',
+    folder: '/private/var/folders/ab/T/AppTranslocation/1234/d',
+  });
+  assert.equal(
+    chooseDataFolder({ ...base, ...mac, executable: hidden }).kind,
+    'user-folder',
+    'an ordinary version does not mind',
   );
 });
 

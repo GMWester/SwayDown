@@ -6,9 +6,11 @@ import { join } from 'node:path';
 import { app, dialog, ipcMain, shell } from 'electron';
 import type { AppActions, AppState } from '../shared/contract.ts';
 import { findDataFolder, useDataFolder } from './data-folder.ts';
+import { toolPaths } from './downloads/processes.ts';
 import { MainWindow } from './main-window.ts';
 import { setApplicationMenu } from './menus.ts';
 import { isSwayPage } from './navigation.ts';
+import { selfTest } from './self-test.ts';
 import { SettingsStore } from './settings-store.ts';
 import { registerUiScheme, serveUi } from './ui-server.ts';
 import { openYouTubeSession } from './youtube-session.ts';
@@ -19,7 +21,7 @@ registerUiScheme();
 
 const place = findDataFolder(app);
 if (place.problem) {
-  explainAndLeave(place.folder);
+  explainAndLeave(place.problem, place.folder);
 } else {
   useDataFolder(app, place.folder);
   // A second SwayDown hands over to the first and leaves.
@@ -29,6 +31,13 @@ if (place.problem) {
 
 function start(dataFolder: string): void {
   const settings = new SettingsStore(dataFolder);
+  const tools = toolPaths({
+    platform: process.platform,
+    arch: process.arch,
+    resources: process.resourcesPath,
+    project: app.isPackaged ? null : app.getAppPath(),
+    engine: process.execPath,
+  });
   let main: MainWindow | null = null;
   const session = openYouTubeSession(() => main?.window ?? null);
 
@@ -60,17 +69,27 @@ function start(dataFolder: string): void {
   app.on('second-instance', () => window.show());
   app.on('activate', () => window.show());
   app.on('window-all-closed', () => app.quit());
-  void window.open();
+  void window.open().then(() => {
+    const report = process.env['SWAYDOWN_SELF_TEST'];
+    if (report) void selfTest(report, window, tools, dataFolder);
+  });
 }
 
-function explainAndLeave(folder: string): void {
+function explainAndLeave(problem: 'portable-not-writable' | 'mac-hidden-copy', folder: string): void {
   // The engine insists on some folder; this one is thrown away by the system.
   useDataFolder(app, mkdtempSync(join(tmpdir(), 'swaydown-')));
+  const [title, text] =
+    problem === 'mac-hidden-copy'
+      ? [
+          'One more step before the first start',
+          'macOS is running this portable version from a hidden copy, so it can\'t reach its own folder.\n\nOpen Terminal, type the line below with a space at the end, drag the SwayDown folder into the window, and press Return. Then open SwayDown again.\n\nxattr -cr',
+        ]
+      : [
+          "SwayDown can't save to its folder",
+          `This portable version keeps everything in its own folder, and that folder can't be written to:\n\n${folder}\n\nMove it somewhere you can save files, such as your Documents folder, and open it again.`,
+        ];
   void app.whenReady().then(() => {
-    dialog.showErrorBox(
-      "SwayDown can't save to its folder",
-      `This portable version keeps everything in its own folder, and that folder can't be written to:\n\n${folder}\n\nMove it somewhere you can save files, such as your Documents folder, and open it again.`,
-    );
+    dialog.showErrorBox(title, text);
     app.quit();
   });
 }

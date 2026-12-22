@@ -1,0 +1,59 @@
+appId: io.github.gmwester.swaydown
+productName: SwayDown
+copyright: GPL-3.0-or-later
+directories:
+  output: release
+  buildResources: apps/desktop/assets
+
+# esbuild has already put everything the app needs into dist/
+files:
+  - dist/**
+  - apps/desktop/assets/*.png
+  - package.json
+  - '!node_modules'
+npmRebuild: false
+electronLanguages: [en-US, en-GB]
+publish: null
+
+extraResources:
+  - from: build/media/${os}-${arch}
+    to: media
+  - from: build/downloader/${os}-${arch}
+    to: downloader
+  - from: LICENSE
+    to: LICENSE.txt
+
+artifactName: SwayDown-${version}-${os}-${arch}.${ext}
+
+win:
+  icon: apps/desktop/assets/icon.png
+  target: nsis
+nsis:
+  artifactName: SwayDown-${version}-${os}-${arch}-installer.${ext}
+  # For the person installing it only: no administrator needed, and the app can write to its folder.
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  include: apps/desktop/installer.nsh
+
+mac:
+  icon: apps/desktop/assets/icon-mac.png
+  category: public.app-category.video
+  target: dmg
+  minimumSystemVersion: '12.0'
+  # Signed without an Apple account: enough to run, not enough to skip the warning on first start.
+  identity: '-'
+  hardenedRuntime: false
+  extendInfo:
+    NSMicrophoneUsageDescription: YouTube uses the microphone when you search by voice.
+    NSCameraUsageDescription: YouTube uses the camera when you go live or record.
+
+linux:
+  icon: apps/desktop/assets/icon.png
+  executableName: swaydown
+  category: AudioVideo
+  synopsis: YouTube with blocking, downloads and background play built in
+  description: YouTube with built-in blocking, account-free downloads, background play and plain share links.
+  maintainer: SwayDown contributors
+  target: [AppImage, deb]

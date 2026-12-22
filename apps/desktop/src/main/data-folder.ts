@@ -14,6 +14,8 @@ export interface Whereabouts {
   /** Path of the AppImage file, which Linux tells the app when it runs from one. */
   appImage?: string | undefined;
   packaged: boolean;
+  /** Whether this build was made to be portable, whatever is next to it. */
+  portableBuild: boolean;
   projectFolder: string;
   /** Where the system wants this person's app data. */
   userFolder: string;
@@ -25,10 +27,10 @@ export interface Whereabouts {
 export type DataPlace =
   /** `downloads` is null when finished videos belong in the person's own Downloads folder. */
   | { kind: 'portable' | 'beside-app' | 'user-folder'; folder: string; downloads: string | null; problem?: never }
-  | { problem: 'portable-not-writable'; folder: string };
+  | { kind?: never; problem: 'portable-not-writable' | 'mac-hidden-copy'; folder: string };
 
 export function chooseDataFolder(where: Whereabouts): DataPlace {
-  const { join, dirname, resolve } = where.platform === 'win32' ? win32 : posix;
+  const { join, dirname, basename, resolve } = where.platform === 'win32' ? win32 : posix;
   if (where.override) return { kind: 'user-folder', folder: where.override, downloads: null };
   if (!where.packaged) {
     return { kind: 'user-folder', folder: join(where.projectFolder, '.swaydown-dev'), downloads: null };
@@ -41,10 +43,17 @@ export function chooseDataFolder(where: Whereabouts): DataPlace {
   // From an AppImage the program runs in a temporary mount, so only the file's own place counts.
   if (where.appImage) return beside(join(dirname(where.appImage), 'SwayDown-data')) ?? userFolder;
 
+  let appFolder = dirname(where.executable);
   // A Mac app is a folder itself: .../SwayDown.app/Contents/MacOS/SwayDown
-  const appFolder =
-    where.platform === 'darwin' ? resolve(dirname(where.executable), '../../..') : dirname(where.executable);
+  if (where.platform === 'darwin') appFolder = resolve(appFolder, '../../..');
+  // The portable Linux version starts through a launcher: SwayDown/SwayDown runs SwayDown/app/swaydown
+  if (where.platform === 'linux' && basename(appFolder) === 'app') appFolder = dirname(appFolder);
 
+  // macOS runs a downloaded app from a read-only copy until it is told to trust it, and the
+  // app then cannot see what is next to the real one.
+  if (where.portableBuild && appFolder.includes('/AppTranslocation/')) {
+    return { problem: 'mac-hidden-copy', folder: appFolder };
+  }
   if (where.hasMarker(appFolder)) {
     const folder = join(appFolder, 'data');
     return where.canWrite(folder)
@@ -62,6 +71,7 @@ export function findDataFolder(app: App): DataPlace {
     executable: app.getPath('exe'),
     appImage: process.env['APPIMAGE'],
     packaged: app.isPackaged,
+    portableBuild: app.isPackaged && existsSync(join(process.resourcesPath, PORTABLE_MARKER)),
     projectFolder: app.getAppPath(),
     userFolder: join(app.getPath('appData'), 'SwayDown'),
     override: process.env['SWAYDOWN_DATA'],
