@@ -20,6 +20,8 @@ extraResources:
     to: media
   - from: build/downloader/${os}-${arch}
     to: downloader
+  - from: build/lists
+    to: lists
   - from: LICENSE
     to: LICENSE.txt
 

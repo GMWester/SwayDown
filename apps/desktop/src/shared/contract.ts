@@ -9,6 +9,7 @@ export interface AppState {
   trouble: 'offline' | 'unreachable' | null;
   /** Something the person should know, shown until they close it. */
   notice: { text: string; detail: string } | null;
+  blocking: { enabled: boolean; /** Requests stopped since SwayDown was opened. */ blocked: number };
 }
 
 export interface AppActions {

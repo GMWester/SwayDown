@@ -57,8 +57,9 @@ appTest('pages from the internet get no access to the computer', () =>
 
 appTest('links to other sites open in the person\'s browser and YouTube stays put', () =>
   running(async (it) => {
-    await press(it.youtube, '#other', '#other-tab', '#counted');
-    await until(async () => (await it.opened()).length === 3, 'three links to open outside');
+    await press(it.youtube, ['#other', '#other-tab', '#counted'], (index) =>
+      until(async () => (await it.opened()).length === index + 1, `link ${index + 1} to open outside`),
+    );
     assert.deepEqual(await it.opened(), ['https://example.com/a', 'https://example.com/b', 'https://example.com/c']);
     assert.equal(it.youtube.url(), 'https://www.youtube.com/');
   }));
@@ -172,9 +173,9 @@ appTest('everything it saves is in its one folder', async () => {
         return false;
       }
     });
-  // Linux keeps these two for all programs together, and they are made before any code of ours runs.
-  // The portable version redirects the second one; see tests/packaging.
-  const shared = /pki\/nssdb|mesa_shader_cache/;
+  // Linux keeps these for all programs together, and they are made before any code of ours runs.
+  // The portable version redirects the graphics cache; see tests/packaging.
+  const shared = /pki\/nssdb|fontconfig|mesa_shader_cache/;
   assert.deepEqual(files(home).filter((name) => !shared.test(name)), [], 'nothing in the home folder');
   assert.deepEqual(files(temp).filter((name) => !name.startsWith('playwright')), [], 'nothing in the system\'s temporary folder');
   assert.ok(files(data).length > 0);

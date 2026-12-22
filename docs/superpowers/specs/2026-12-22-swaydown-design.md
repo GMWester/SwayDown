@@ -209,8 +209,9 @@ lists, downloader updates, the download list, logs, and unfinished downloads.
   it can use their account. The app and the README say this.
 - Outside SwayDown's control: entries the installer needs for uninstalling,
   and small files the system makes for every app (window preferences on macOS; on
-  Linux a certificate list and, for installed versions, the graphics driver's
-  cache).
+  Linux a certificate list, the font cache and, for installed versions, the
+  graphics driver's cache). On Linux other programs have usually made these
+  already.
 
 ## Phones (after desktop)
 

@@ -34,6 +34,7 @@ function check(result: SelfTestResult): void {
   assert.equal(result.media, '8.0.1');
   assert.match(result.downloader, /^\d{4}\.\d{2}\.\d{2}/);
   assert.match(result.engine, /^\d+\.\d+\.\d+$/, 'the downloader can use the engine');
+  assert.equal(result.blocking, 'ready');
 }
 
 test('the packaged app is complete', { skip: !program }, () => {
@@ -67,7 +68,7 @@ test('the portable version is complete and keeps everything in its folder', { sk
     const strays = [home, temporary].flatMap((path) =>
       readdirSync(path, { recursive: true, encoding: 'utf8' }).filter((name) => statSync(join(path, name)).isFile()),
     );
-    assert.deepEqual(strays.filter((name) => !name.includes('pki/nssdb')), [], 'only the certificate list Linux shares between browsers');
+    assert.deepEqual(strays.filter((name) => !/pki\/nssdb|fontconfig/.test(name)), [], 'only what Linux keeps for all programs together');
   }
   assert.ok(dirname(result.data).startsWith(work));
 });

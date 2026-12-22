@@ -17,6 +17,7 @@ const ICONS = {
   forward: 'M9 5l7 7-7 7',
   reload: 'M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5',
   close: 'M6 6l12 12M18 6L6 18',
+  shield: 'M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z',
 };
 
 function Bar() {
@@ -45,6 +46,10 @@ function Bar() {
             </button>
           </div>
         )}
+        <button class="shield" aria-label={`${state.blocking.blocked} blocked`} title="Ads and trackers blocked since you opened SwayDown">
+          <Icon path={ICONS.shield} />
+          {state.blocking.blocked || ''}
+        </button>
       </header>
       {trouble && (
         <main>

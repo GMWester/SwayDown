@@ -1,10 +1,13 @@
 // SwayDown for Windows, macOS and Linux.
 
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { app, dialog, ipcMain, shell } from 'electron';
+import { app, dialog, ipcMain, net, shell } from 'electron';
 import type { AppActions, AppState } from '../shared/contract.ts';
+import { attachBlocker, buildOnThread } from './blocking/attach.ts';
+import { Blocker } from './blocking/blocker.ts';
+import { ListStore } from './blocking/lists.ts';
 import { findDataFolder, useDataFolder } from './data-folder.ts';
 import { toolPaths } from './downloads/processes.ts';
 import { MainWindow } from './main-window.ts';
@@ -41,6 +44,20 @@ function start(dataFolder: string): void {
   let main: MainWindow | null = null;
   const session = openYouTubeSession(() => main?.window ?? null);
 
+  const bundledLists = app.isPackaged
+    ? join(process.resourcesPath, 'lists')
+    : join(app.getAppPath(), 'build', 'lists');
+  const listFolder = join(dataFolder, 'lists');
+  const build = buildOnThread(__dirname);
+  const blocker = new Blocker({
+    lists: new ListStore({ folder: listFolder, bundled: bundledLists, fetch: (url, init) => net.fetch(url, init) }),
+    folder: listFolder,
+    prebuilt: bundledLists,
+    fixes: readFileSync(join(__dirname, 'page-fixes.json'), 'utf8'),
+    build,
+  });
+  attachBlocker(blocker, session);
+
   const actions: AppActions = {
     back: () => main?.youtube.webContents.navigationHistory.goBack(),
     forward: () => main?.youtube.webContents.navigationHistory.goForward(),
@@ -48,7 +65,11 @@ function start(dataFolder: string): void {
     tryAgain: () => main?.tryAgain(),
     closeNotice: () => main?.setNotice(null),
   };
-  const state = (): AppState => ({ platform: process.platform, ...window.state() });
+  const state = (): AppState => ({
+    platform: process.platform,
+    ...window.state(),
+    blocking: { enabled: settings.get().blocking.enabled, blocked: blocker.blocked },
+  });
   const ui = serveUi(join(__dirname, 'ui'), state, actions);
 
   const window = new MainWindow({
@@ -69,9 +90,22 @@ function start(dataFolder: string): void {
   app.on('second-instance', () => window.show());
   app.on('activate', () => window.show());
   app.on('window-all-closed', () => app.quit());
-  void window.open().then(() => {
+  let counted: NodeJS.Timeout | null = null;
+  blocker.onCount(() => {
+    // A page can have hundreds of requests stopped in a moment. The bar needs to hear of it once.
+    counted ??= setTimeout(() => {
+      counted = null;
+      ui.push();
+    }, 250);
+  });
+
+  // YouTube opens only when the blocker is ready, so that the first video has no ads either.
+  void blocker.start(settings.get().blocking).catch(console.error).then(async () => {
+    await window.open();
+    void blocker.refresh();
+    setInterval(() => void blocker.refresh(), 3600_000).unref();
     const report = process.env['SWAYDOWN_SELF_TEST'];
-    if (report) void selfTest(report, window, tools, dataFolder);
+    if (report) void selfTest(report, { window, tools, data: dataFolder, blocker, build });
   });
 }
 

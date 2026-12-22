@@ -1,11 +1,16 @@
 // Runs beside every page in the YouTube view, out of that page's reach.
 // On anything that is not YouTube itself, such as Google's sign-in, it does nothing.
 
-import { ipcRenderer } from 'electron';
+import { ipcRenderer, webFrame } from 'electron';
 import { followTheme } from '../../../../packages/page/src/isolated/theme.ts';
 import { isSwayPage } from '../main/navigation.ts';
 
 if (isSwayPage(location.href)) {
+  // Asked for and run before the page's own first script, which is where YouTube reads its ads.
+  const { scripts, css } = ipcRenderer.sendSync('youtube:start') as { scripts: string; css: string };
+  if (scripts) void webFrame.executeJavaScript(scripts);
+  if (css) webFrame.insertCSS(css, { cssOrigin: 'user' });
+
   addEventListener('DOMContentLoaded', () => followTheme((dark) => ipcRenderer.send('youtube:dark', dark)), {
     once: true,
   });

@@ -19,7 +19,7 @@ await rm('dist', { recursive: true, force: true });
 await Promise.all([
   build({
     ...common,
-    entryPoints: { main: `${desktop}/main/index.ts` },
+    entryPoints: { main: `${desktop}/main/index.ts`, 'blocking-worker': `${desktop}/main/blocking/worker.ts` },
     outdir: 'dist',
     outExtension: { '.js': '.cjs' },
     platform: 'node',
@@ -49,4 +49,5 @@ await Promise.all([
     jsxImportSource: 'preact',
   }),
   cp(`${desktop}/ui/bar.html`, 'dist/ui/bar.html'),
+  cp('apps/desktop/assets/blocking/page-fixes.json', 'dist/page-fixes.json'),
 ]);

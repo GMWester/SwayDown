@@ -5,6 +5,8 @@
 
 import { writeFileSync } from 'node:fs';
 import { app } from 'electron';
+import type { Blocker } from './blocking/blocker.ts';
+import type { BuildEngine } from './blocking/build-engine.ts';
 import { runTool, type ToolPaths } from './downloads/processes.ts';
 import type { MainWindow } from './main-window.ts';
 
@@ -23,9 +25,14 @@ export interface SelfTestResult {
   downloader: string;
   /** Version of the JavaScript engine the downloader found in SwayDown, or what it said instead. */
   engine: string;
+  /** "ready" when ads would be blocked and lists can be updated, or what is missing. */
+  blocking: string;
 }
 
-export async function selfTest(file: string, window: MainWindow, tools: ToolPaths, data: string): Promise<void> {
+export async function selfTest(
+  file: string,
+  { window, tools, data, blocker, build }: { window: MainWindow; tools: ToolPaths; data: string; blocker: Blocker; build: BuildEngine },
+): Promise<void> {
   const bar = window.window.webContents;
   const [media, downloader, engine] = await Promise.all([
     runTool(tools.media, ['-hide_banner', '-version']),
@@ -44,7 +51,18 @@ export async function selfTest(file: string, window: MainWindow, tools: ToolPath
     media: /ffmpeg version (\S+)/.exec(media.out)?.[1] ?? media.err,
     downloader: downloader.code === 0 ? downloader.out.trim() : downloader.err,
     engine: /JS runtimes: .*?node-([\d.]+)/.exec(engine.err)?.[1] ?? engine.err.slice(-2000),
+    blocking: await checkBlocking(blocker, build).catch(String),
   };
   writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
   app.quit();
+}
+
+async function checkBlocking(blocker: Blocker, build: BuildEngine): Promise<string> {
+  const page = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
+  if (blocker.decide({ url: 'https://googleads.g.doubleclick.net/pagead/id', type: 'xhr', page }).action === 'allow') {
+    return 'lets ads through';
+  }
+  if (!blocker.forPage(page).scripts) return 'has no fixes for YouTube';
+  const built = await build({ texts: ['||ads.example^'], fixes: '{"redirects":[],"scriptlets":[]}' });
+  return built.length ? 'ready' : 'cannot build an engine';
 }

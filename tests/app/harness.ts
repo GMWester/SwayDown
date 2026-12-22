@@ -129,14 +129,17 @@ export async function pageAt(app: ElectronApplication, matches: (url: string) =>
  * Real mouse clicks, for links the app is expected to refuse. The places are looked up first:
  * after a refused page change the test tool waits for it forever before looking at the page again.
  */
-export async function press(page: Page, ...selectors: string[]): Promise<void> {
+export async function press(page: Page, selectors: string[], afterEach?: (index: number) => Promise<unknown>): Promise<void> {
   const places = [];
   for (const selector of selectors) {
     const box = await page.locator(selector).boundingBox();
     if (!box) throw new Error(`${selector} is not on screen`);
     places.push([box.x + box.width / 2, box.y + box.height / 2] as const);
   }
-  for (const [x, y] of places) await page.mouse.click(x, y);
+  for (const [index, [x, y]] of places.entries()) {
+    await page.mouse.click(x, y);
+    await afterEach?.(index);
+  }
 }
 
 /** Polls until the check gives something truthy, and returns it. */
