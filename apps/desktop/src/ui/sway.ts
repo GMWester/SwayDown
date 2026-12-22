@@ -28,8 +28,24 @@ export const sway = new Proxy({} as Answered<AppActions>, {
 export function useAppState(): AppState | null {
   const [state, setState] = useState<AppState | null>(null);
   useEffect(() => {
-    window.sway.onState(setState);
-    void window.sway.state().then(setState);
+    const take = (next: AppState) => {
+      wear(next);
+      setState(next);
+    };
+    window.sway.onState(take);
+    void window.sway.state().then(take);
   }, []);
   return state;
+}
+
+let worn: string[] = [];
+
+/** Puts the theme on this page, or takes it off again. */
+function wear({ colors, dark }: AppState): void {
+  const page = document.documentElement;
+  page.classList.toggle('dark', dark);
+  for (const name of worn) page.style.removeProperty(name);
+  worn = Object.keys(colors ?? {});
+  for (const [name, value] of Object.entries(colors ?? {})) page.style.setProperty(name, value);
+  page.classList.toggle('themed', colors !== null);
 }

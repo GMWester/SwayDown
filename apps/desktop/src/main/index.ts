@@ -3,9 +3,10 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { app, dialog, ipcMain, net, shell, type IpcMainEvent } from 'electron';
+import { app, dialog, ipcMain, net, shell, webContents, type IpcMainEvent } from 'electron';
 import { parseYouTubeUrl } from '../../../../packages/core/src/youtube-url.ts';
 import type { AppActions, AppState } from '../shared/contract.ts';
+import { Appearance } from './appearance.ts';
 import { attachBlocker, buildOnThread } from './blocking/attach.ts';
 import { Blocker, listsInUse } from './blocking/blocker.ts';
 import { FILTER_LISTS, ListStore } from './blocking/lists.ts';
@@ -42,6 +43,8 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
   let main: MainWindow | null = null;
   const session = openYouTubeSession(() => main?.window ?? null);
 
+  const appearance = new Appearance({ dataFolder, look: () => settings.get().look, fetch: (url) => session.fetch(url) });
+
   // ---- blocking
 
   const resources = (name: string) => (app.isPackaged ? join(process.resourcesPath, name) : join(app.getAppPath(), 'build', name));
@@ -55,7 +58,7 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     build,
   });
   attachBlocker(blocker, session);
-  servePageScripts(join(__dirname, 'page'), session, blocker, settings);
+  servePageScripts(join(__dirname, 'page'), session, blocker, settings, appearance);
   let blocking = settings.get().blocking;
   settings.onChange((now) => {
     if (JSON.stringify(now.blocking) === JSON.stringify(blocking)) return;
@@ -91,6 +94,10 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     session,
     settings,
     preloads: join(__dirname, 'preload'),
+    colors() {
+      const { palette, own } = appearance;
+      return palette && own && { dark: palette.dark, background: palette.background, symbols: own['--ink']! };
+    },
     openOutside: (url) => void shell.openExternal(url),
     onChange: tell,
     onPage: (address) => {
@@ -178,6 +185,7 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     return {
       platform: process.platform,
       ...window.state(),
+      colors: appearance.own,
       onScreen: downloadable(onScreen()),
       subject: downloads.subject,
       downloads: downloads.queue.list(),
@@ -204,10 +212,33 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
   blocker.onCount(tell);
   const menuActions = { ...actions, openOutside: (url: string) => void shell.openExternal(url) };
   setApplicationMenu(menuActions);
-  for (const { webContents } of [youtube, window.panel]) followRightClicks(webContents, window.window, menuActions);
+  for (const view of [youtube, window.panel]) followRightClicks(view.webContents, window.window, menuActions);
 
   // What the code beside YouTube's page has to say. Nothing else is listened to.
   const fromYouTube = (event: IpcMainEvent) => event.sender === youtube.webContents && isSwayPage(event.senderFrame?.url ?? '');
+
+  // Every page of YouTube's wears the theme: the one in the window, pop-ups, and the live chat inside them.
+  const paint = () => {
+    for (const contents of webContents.getAllWebContents().filter((one) => one.session === session)) {
+      for (const frame of contents.mainFrame.framesInSubtree) {
+        if (isSwayPage(frame.url)) frame.send('youtube:colors', appearance.forPage(frame.url));
+      }
+    }
+  };
+  let look = settings.get().look;
+  settings.onChange((now) => {
+    if (JSON.stringify(now.look) === JSON.stringify(look)) return;
+    look = now.look;
+    window.paint();
+    paint();
+  });
+  ipcMain.on('youtube:sheets', (event, sheets: unknown) => {
+    const page = event.senderFrame?.url ?? '';
+    if (event.sender.session !== session || !isSwayPage(page) || !Array.isArray(sheets)) return;
+    void appearance.learn(page, sheets.filter((sheet) => typeof sheet === 'string')).then((news) => {
+      if (news && appearance.palette) paint();
+    }, console.error);
+  });
   ipcMain.on('youtube:dark', (event, dark: unknown) => {
     if (fromYouTube(event)) window.setDark(dark === true);
   });

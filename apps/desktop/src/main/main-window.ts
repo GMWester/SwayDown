@@ -16,16 +16,26 @@ export const HOME = 'https://www.youtube.com/';
 const OFFLINE_ERRORS = new Set([-7, -21, -105, -106, -109, -118, -137]);
 const CANCELLED = -3;
 
+/** YouTube's own two. */
 const COLORS = {
   dark: { background: '#0f0f0f', symbols: '#f1f1f1' },
   light: { background: '#ffffff', symbols: '#0f0f0f' },
 };
+
+/** The colours of a theme, as far as the window itself needs them. */
+export interface WindowColors {
+  dark: boolean;
+  background: string;
+  symbols: string;
+}
 
 export interface MainWindowOptions {
   session: Session;
   settings: SettingsStore;
   /** Folder with the built preload scripts. */
   preloads: string;
+  /** The theme's colours, or null to go along with YouTube's. */
+  colors(): WindowColors | null;
   openOutside(url: string): void;
   /** Called whenever something the bar shows has changed. */
   onChange(): void;
@@ -73,6 +83,8 @@ export class MainWindow {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      // For pages within the page, such as the live chat. They get no more rights than any other page.
+      nodeIntegrationInSubFrames: true,
       // A hidden or covered window must not slow the video down.
       backgroundThrottling: false,
     };
@@ -143,9 +155,15 @@ export class MainWindow {
     this.#options.onChange();
   }
 
+  /** YouTube says whether it is dark. */
   setDark(dark: boolean): void {
     if (dark === this.#dark) return;
     this.#dark = dark;
+    this.paint();
+  }
+
+  /** Puts the current colours on the window itself. */
+  paint(): void {
     const { background, symbols } = this.#colors();
     this.window.setBackgroundColor(background);
     this.youtube.setBackgroundColor(background);
@@ -158,7 +176,7 @@ export class MainWindow {
   state(): Pick<AppState, 'dark' | 'navigation' | 'trouble' | 'notice' | 'panel'> {
     const { webContents } = this.youtube;
     return {
-      dark: this.#dark,
+      dark: this.#colors().dark,
       navigation: {
         back: webContents.navigationHistory.canGoBack(),
         forward: webContents.navigationHistory.canGoForward(),
@@ -242,8 +260,8 @@ export class MainWindow {
     this.panel.setBounds({ x: width - panel, y: BAR_HEIGHT, width: panel, height: Math.max(0, height - BAR_HEIGHT) });
   }
 
-  #colors() {
-    return this.#dark ? COLORS.dark : COLORS.light;
+  #colors(): WindowColors {
+    return this.#options.colors() ?? { dark: this.#dark, ...(this.#dark ? COLORS.dark : COLORS.light) };
   }
 
   /** Where the window was, unless that screen is no longer there. */

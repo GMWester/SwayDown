@@ -31,7 +31,6 @@ function Downloads({ downloads, open }: { downloads: AppState['downloads']; open
 function Bar() {
   const state = useAppState();
   if (!state) return null;
-  document.documentElement.classList.toggle('dark', state.dark);
   const { navigation, notice, trouble, panel, blocking, downloads, onScreen } = state;
   const download = onScreen === 'playlist' ? 'Download this playlist' : 'Download this video';
   const toggle = (section: Section) => (panel === section ? sway.closePanel() : sway.openPanel(section));

@@ -3,19 +3,32 @@
 
 import { ipcRenderer, webFrame } from 'electron';
 import { pageButtons, type WantedButtons } from '../../../../packages/page/src/isolated/buttons.ts';
+import { pageColors, type PageColors } from '../../../../packages/page/src/isolated/colors.ts';
 import { followTheme } from '../../../../packages/page/src/isolated/theme.ts';
 import { isSwayPage } from '../main/navigation.ts';
 import type { PageStart } from '../main/page-scripts.ts';
 
 if (isSwayPage(location.href)) {
   // Asked for and run before the page's own first script, which is where YouTube reads its ads.
-  const { scripts, css, buttons } = ipcRenderer.sendSync('youtube:start') as PageStart;
+  const { scripts, css, buttons, colors } = ipcRenderer.sendSync('youtube:start') as PageStart;
+  const insert = (rules: string) => {
+    const key = webFrame.insertCSS(rules, { cssOrigin: 'user' });
+    return () => webFrame.removeInsertedCSS(key);
+  };
   if (scripts) void webFrame.executeJavaScript(scripts);
-  if (css) webFrame.insertCSS(css, { cssOrigin: 'user' });
+  if (css) insert(css);
+  const paint = pageColors(insert);
+  paint(colors);
+  ipcRenderer.on('youtube:colors', (_event, next: PageColors | null) => paint(next));
 
   addEventListener(
     'DOMContentLoaded',
     () => {
+      const sheets = document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href]');
+      ipcRenderer.send('youtube:sheets', [...sheets].map(({ href }) => href));
+      // The live chat and other pages within the page need no more than this.
+      if (window !== window.top) return;
+
       followTheme((dark) => ipcRenderer.send('youtube:dark', dark));
       const show = pageButtons((address) => ipcRenderer.send('youtube:download', address));
       show(buttons);

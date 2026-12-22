@@ -107,35 +107,35 @@ jobs:
           chmod +x release/*.AppImage
           SWAYDOWN_APP="$PWD/$(ls release/*.AppImage)" xvfb-run -a node --test tests/packaging/packaged.test.ts
 
-  # Temporary: finds out why installing takes minutes on Windows for ARM.
+  # Temporary: finds out why the installer test takes minutes on Windows for ARM.
   measure:
-    name: Time the installer on ARM
+    name: Time the installer on ARM (${{ matrix.how }})
     needs: package
     if: inputs.system == 'win'
     runs-on: ${{ inputs.arm64 }}
-    timeout-minutes: 25
+    timeout-minutes: 12
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        how: [shell to temp, node to temp, node to drive, after portable]
     steps:
       - uses: actions/download-artifact@v8
         with: { name: SwayDown-win-arm64, path: release }
       - shell: pwsh
         run: |
           $installer = (Get-ChildItem release/*-installer.exe).FullName
-          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled, AMRunningMode, BehaviorMonitorEnabled
-          Get-CimInstance Win32_Processor | Format-List Name, NumberOfCores
-          function Install($name, $folder) {
-            $time = [Diagnostics.Stopwatch]::StartNew()
-            $run = Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser', "/D=$folder" -PassThru
-            while (-not $run.HasExited -and $time.Elapsed.TotalSeconds -lt 500) {
-              Start-Sleep 5
-              $out = Get-ChildItem "$env:TEMP\ns*.tmp\7z-out" -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Sum Length
-              $in = Get-ChildItem $folder -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Sum Length
-              '{0,-12}{1,5:n0} s   unpacked {2,5:n0} MB, {3,5} files   installed {4,5:n0} MB, {5,5} files   CPU {6:n0} s' -f $name, $time.Elapsed.TotalSeconds, ($out.Sum / 1MB), $out.Count, ($in.Sum / 1MB), $in.Count, $run.TotalProcessorTime.TotalSeconds
-            }
+          $folder = if ('${{ matrix.how }}' -eq 'node to drive') { 'C:\try\one' } else { "$env:TEMP\sway-install\SwayDown" }
+          if ('${{ matrix.how }}' -eq 'after portable') {
+            Expand-Archive release/*-portable.zip C:\portable
+            $env:SWAYDOWN_SELF_TEST = 'C:\portable\report.json'
+            Start-Process (Get-ChildItem C:\portable -Recurse -Filter SwayDown.exe).FullName -Wait
+            $env:SWAYDOWN_SELF_TEST = ''
           }
-          Install 'scanner on' 'C:\try\one'
-          Set-MpPreference -DisableRealtimeMonitoring $true
-          Get-MpComputerStatus | Format-List RealTimeProtectionEnabled
-          Install 'scanner off' 'C:\try\two'
-          New-Item -ItemType Directory C:\try\native | Out-Null
-          '7-Zip built for this processor: ' + (Measure-Command { 7z x -y -oC:\try\native $installer | Out-Null; Get-ChildItem C:\try\native -Recurse -Filter *.7z | ForEach-Object { 7z x -y -oC:\try\native\app $_.FullName | Out-Null } }).TotalSeconds
+          Set-Content run.cjs "const t = Date.now(); const r = require('child_process').spawnSync(process.argv[2], ['/S', '/currentuser', '/D=' + process.argv[3]], { timeout: 420000, windowsVerbatimArguments: true }); console.log('status', r.status, Math.round((Date.now() - t) / 1000) + ' s');"
+          foreach ($round in 1, 2) {
+            $time = [Diagnostics.Stopwatch]::StartNew()
+            if ('${{ matrix.how }}' -eq 'shell to temp') { Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser', "/D=$folder" -Wait }
+            else { node run.cjs $installer $folder }
+            'round {0}: {1:n0} s, {2} files' -f $round, $time.Elapsed.TotalSeconds, (Get-ChildItem $folder -Recurse -File -ErrorAction SilentlyContinue).Count
+          }

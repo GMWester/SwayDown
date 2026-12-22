@@ -7,7 +7,7 @@ import { appTest, html, launchApp, until, type LaunchOptions, type Running } fro
 /** The parts of YouTube's pages that matter here, with the names YouTube gives them. */
 const ROW = `
   <ytd-watch-metadata><div id="actions"><div id="menu"><ytd-menu-renderer>
-    <div id="top-level-buttons-computed"><yt-button-view-model><button aria-label="Share" style="height: 43px">Share</button></yt-button-view-model></div>
+    <div id="top-level-buttons-computed"><yt-button-view-model><button aria-label="Share">Share</button></yt-button-view-model></div>
     <div id="flexible-item-buttons"><ytd-download-button-renderer><button aria-label="Download" onclick="window.upsell = true">Download</button></ytd-download-button-renderer></div>
   </ytd-menu-renderer></div></div></ytd-watch-metadata>`;
 const SHELF = `
@@ -50,8 +50,12 @@ appTest('one Download button under every video, in place of YouTube\'s own', () 
     await own(it).waitFor();
     assert.equal(await own(it).count(), 1);
     assert.equal(await it.youtube.locator('ytd-download-button-renderer').isVisible(), false);
-    const heights = await Promise.all([own(it), it.youtube.getByRole('button', { name: 'Share' })].map(async (one) => (await one.boundingBox())!.height));
-    assert.equal(heights[0], heights[1], 'as tall as its neighbours');
+    // YouTube's styles often arrive after its buttons.
+    await it.youtube.addStyleTag({ content: '#actions { display: flex; align-items: center } #actions button { height: 43px } #menu { height: 36px }' });
+    await until(async () => {
+      const [ours, theirs] = await Promise.all([own(it), it.youtube.getByRole('button', { name: 'Share' })].map((one) => one.boundingBox()));
+      return ours!.height === 43 && theirs!.height === 43 && ours!.y === theirs!.y;
+    }, 'it to be as tall as its neighbours, and level with them');
     await own(it).click();
     await panelShows(it, /Big Buck Bunny/);
 

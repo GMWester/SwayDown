@@ -1,5 +1,7 @@
 // Everything a person can change, and what to do with a settings file that is not right.
 
+import { FIRST_OWN_COLORS, type Look } from './themes.ts';
+
 /** The download choices remembered from one video to the next. */
 export interface Preferences {
   /** The highest picture to save, by height, or only the sound. */
@@ -16,6 +18,7 @@ export interface Preferences {
 export interface Settings {
   version: 1;
   window: { width: number; height: number; x: number | null; y: number | null; maximized: boolean };
+  look: Look;
   page: { downloadButtons: boolean; thumbnailButtons: boolean; cleanLinks: boolean; keepPlaying: boolean };
   background: { keepPlayingWhenClosed: boolean };
   downloads: {
@@ -36,6 +39,7 @@ export function defaultSettings(): Settings {
   return {
     version: 1,
     window: { width: 1280, height: 800, x: null, y: null, maximized: false },
+    look: { theme: 'youtube', colors: { ...FIRST_OWN_COLORS } },
     page: { downloadButtons: true, thumbnailButtons: true, cleanLinks: true, keepPlaying: true },
     background: { keepPlayingWhenClosed: true },
     downloads: {
@@ -60,8 +64,9 @@ export function defaultSettings(): Settings {
 /** Good values are kept, missing or wrong ones become the default, unknown ones are dropped. Never throws. */
 export function repairSettings(raw: unknown): Settings {
   const fallback = defaultSettings();
-  const { window, page, background, downloads, blocking } = record(raw);
+  const { window, look, page, background, downloads, blocking } = record(raw);
   const w = record(window);
+  const colors = record(record(look)['colors']);
   const p = record(page);
   const d = record(downloads);
   const last = record(d['last']);
@@ -74,6 +79,15 @@ export function repairSettings(raw: unknown): Settings {
       x: numberOr(w['x'], null),
       y: numberOr(w['y'], null),
       maximized: flag(w['maximized'], fallback.window.maximized),
+    },
+    look: {
+      theme: oneOf(record(look)['theme'], ['youtube', 'gray', 'black', 'custom'], fallback.look.theme),
+      colors: {
+        background: colorOr(colors['background'], fallback.look.colors.background),
+        boxes: colorOr(colors['boxes'], fallback.look.colors.boxes),
+        text: colorOr(colors['text'], fallback.look.colors.text),
+        accent: colorOr(colors['accent'], fallback.look.colors.accent),
+      },
     },
     page: {
       downloadButtons: flag(p['downloadButtons'], fallback.page.downloadButtons),
@@ -134,6 +148,10 @@ function numberOr<T extends number | null>(value: unknown, fallback: T, least = 
 
 function oneOf<T>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.includes(value as T) ? (value as T) : fallback;
+}
+
+function colorOr(value: unknown, fallback: string): string {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback;
 }
 
 function strings(value: unknown): string[] {

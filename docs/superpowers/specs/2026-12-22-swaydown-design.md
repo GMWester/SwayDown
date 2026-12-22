@@ -145,9 +145,16 @@ mixed from the four, so a page never ends up half recoloured. SwayDown says so
 when the text would be hard to read on the chosen background, and one button
 goes back to the colours it started with.
 
-YouTube paints its pages from named colour values. SwayDown gives those names
-other values; if YouTube renames one, that part keeps YouTube's own colour and
-nothing breaks.
+YouTube paints its pages from named colour values, most of them with coded
+names (`--tffc2fd3a644f6275`) that can change with any release. What a name
+stands for shows in its dark value, though: `#0f0f0f` is always the page,
+`#212121` a box, `#f1f1f1` the text. So SwayDown reads YouTube's own style
+sheet once per release, keeps the names it finds in the data folder, and
+replaces them by what they stand for. Sites of YouTube's whose colours it cannot
+read keep their own.
+
+SwayDown's bar and panel shift a colour until it can be read, so somebody who
+picks black on black can still find the way back.
 
 ### Sign-in
 

@@ -1,23 +1,23 @@
 /* The strip above YouTube. It wears YouTube's own colours, so the two look like one window. */
 
 :root {
-  --ground: #ffffff;
+  --page: #ffffff;
   --ink: #0f0f0f;
-  --quiet: #606060;
-  --hover: rgb(0 0 0 / 7%);
+  --page-quiet: #606060;
+  --page-hover: rgb(0 0 0 / 7%);
   --own: #0d3b36;
   color-scheme: light;
 }
 :root.dark {
-  --ground: #0f0f0f;
+  --page: #0f0f0f;
   --ink: #f1f1f1;
-  --quiet: #aaaaaa;
-  --hover: rgb(255 255 255 / 12%);
+  --page-quiet: #aaaaaa;
+  --page-hover: rgb(255 255 255 / 12%);
   --own: #8df7cd;
   color-scheme: dark;
 }
 
-body { height: 100vh; display: flex; flex-direction: column; background: var(--ground); color: var(--ink); }
+body { height: 100vh; display: flex; flex-direction: column; background: var(--page); color: var(--ink); }
 
 header {
   flex: 0 0 44px;
@@ -30,9 +30,9 @@ header {
   -webkit-app-region: drag;
 }
 header button { -webkit-app-region: no-drag; }
-header button:hover:enabled { background: var(--hover); }
+header button:hover:enabled { background: var(--page-hover); }
 header button:disabled { opacity: 0.32; }
-header button[aria-pressed='true'] { background: var(--hover); }
+header button[aria-pressed='true'] { background: var(--page-hover); }
 .own { color: var(--own); }
 .grow { flex: 1; }
 
@@ -50,12 +50,12 @@ header button[aria-pressed='true'] { background: var(--hover); }
   max-width: 60vw;
   padding-left: 14px;
   border-radius: 17px;
-  background: var(--hover);
+  background: var(--page-hover);
   -webkit-app-region: no-drag;
 }
 .notice span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 main { flex: 1; display: grid; place-content: center; justify-items: start; gap: 6px; padding: 24px; }
 main h1 { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
-main p { margin: 0; max-width: 44ch; color: var(--quiet); font-size: 15px; }
-main button { margin-top: 14px; padding: 9px 18px; border-radius: 10px; background: var(--own); color: var(--ground); font-weight: 600; }
+main p { margin: 0; max-width: 44ch; color: var(--page-quiet); font-size: 15px; }
+main button { margin-top: 14px; padding: 9px 18px; border-radius: 10px; background: var(--own); color: var(--page); font-weight: 600; }

@@ -1,5 +1,6 @@
-/* SwayDown's own colours and controls. The panel is always this green, whatever theme YouTube
-   uses, so it is clear what belongs to YouTube and what to SwayDown. */
+/* SwayDown's own colours and controls. Until somebody picks a theme the panel is this green, whether
+   YouTube is light or dark, so it is clear what belongs to YouTube and what to SwayDown. A theme
+   replaces each of these colours; see ownColors in packages/core/src/themes.ts. */
 
 @font-face {
   font-family: 'Bricolage';
@@ -17,14 +18,18 @@
 }
 
 :root {
-  --lagoon: #0d3b36;
-  --deep: #082f2b;
-  --kelp: #1b534a;
+  --ground: #0d3b36;
+  /* Fields, and what lies behind things. */
+  --well: #082f2b;
+  /* Buttons and chosen rows. */
+  --raised: #1b534a;
   --line: #2d675d;
-  --mint: #8df7cd;
-  --foam: #ecfff7;
-  --reed: #a8cfc3;
-  --coral: #ffb8a3;
+  --accent: #8df7cd;
+  --accent-hover: #a9ffdd;
+  --on-accent: #082f2b;
+  --text: #ecfff7;
+  --quiet: #a8cfc3;
+  --problem: #ffb8a3;
   --type: 'Bricolage', system-ui, 'Segoe UI', sans-serif;
 }
 

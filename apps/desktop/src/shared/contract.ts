@@ -18,8 +18,10 @@ export type Subject =
 
 export interface AppState {
   platform: string;
-  /** Follows YouTube's own light or dark theme. */
+  /** Whether the page is dark, by the theme or by YouTube's own choice. */
   dark: boolean;
+  /** The theme's colours for the bar and the panel. Null for the ones they come with. */
+  colors: Record<string, string> | null;
   navigation: { back: boolean; forward: boolean; loading: boolean };
   /** What the page on screen is about, if it can be downloaded. */
   onScreen: 'video' | 'playlist' | null;

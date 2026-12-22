@@ -11,7 +11,8 @@ const THEIR_MENU_ITEM = 'ytd-menu-service-item-download-renderer';
 const SETTLE = 200;
 
 const CSS = `
-  :host { display: block; flex: none; margin-left: 8px; }
+  /* Takes no height of its own: YouTube's buttons stand out below their row, and this one has to stay level with them. */
+  :host { display: block; flex: none; align-self: flex-start; height: 0; margin-left: 8px; }
   button {
     display: flex; align-items: center; gap: 6px; height: var(--height, 36px); padding: 0 16px 0 12px; border: 0; border-radius: 99px;
     font: 500 14px/1 Roboto, Arial, sans-serif; white-space: nowrap; cursor: pointer;
@@ -33,20 +34,23 @@ export function watchButton(download: (address: string) => void): PagePart {
   const hideTheirs = new CSSStyleSheet();
   hideTheirs.replaceSync(`${ROW}:has(sway-button) :is(${THEIR_BUTTONS}) { display: none !important; }`);
 
+  // As tall as YouTube's own buttons, which it changes now and then, and which it only styles once
+  // they are there.
+  let neighbour: HTMLElement | null = null;
+  const sizes = new ResizeObserver(() => {
+    if (neighbour?.offsetHeight) element.style.setProperty('--height', `${neighbour.offsetHeight}px`);
+  });
   let settling = 0;
-  let sized = false;
   const place = () => {
     settling = 0;
     const row = document.querySelector(ROW);
     if (!row) return;
-    if (element.parentElement !== row) {
-      row.append(element);
-      sized = false;
-    }
-    // As tall as YouTube's own, which it changes now and then.
-    const height = sized ? 0 : (row.querySelector('button')?.offsetHeight ?? 0);
-    if (height) element.style.setProperty('--height', `${height}px`);
-    sized ||= height > 0;
+    if (element.parentElement !== row) row.append(element);
+    const beside = row.querySelector('button');
+    if (beside === neighbour) return;
+    neighbour = beside;
+    sizes.disconnect();
+    if (beside) sizes.observe(beside);
   };
   // YouTube builds its page bit by bit, and rebuilds parts of it whenever it likes.
   const watcher = new MutationObserver(() => (settling ||= window.setTimeout(place, SETTLE)));
@@ -76,6 +80,8 @@ export function watchButton(download: (address: string) => void): PagePart {
     },
     off() {
       watcher.disconnect();
+      sizes.disconnect();
+      neighbour = null;
       clearTimeout(settling);
       settling = 0;
       element.remove();

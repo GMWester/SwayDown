@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import type { AppState } from '../../shared/contract.ts';
 import { Pick, Switch } from '../parts.tsx';
 import { sway } from '../sway.ts';
+import { LookSettings } from './look.tsx';
 
 export function SettingsSection({ state }: { state: AppState }) {
   const { settings, places, versions } = state;
@@ -11,6 +12,8 @@ export function SettingsSection({ state }: { state: AppState }) {
   const change = sway.changeSettings;
   return (
     <div class="section" role="tabpanel" aria-labelledby="tab-settings">
+      <LookSettings look={settings.look} />
+
       <h2>Downloads</h2>
       <div class="setting">
         <span>
