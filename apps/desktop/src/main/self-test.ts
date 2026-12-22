@@ -63,6 +63,6 @@ async function checkBlocking(blocker: Blocker, build: BuildEngine): Promise<stri
     return 'lets ads through';
   }
   if (!blocker.forPage(page).scripts) return 'has no fixes for YouTube';
-  const built = await build({ texts: ['||ads.example^'], fixes: '{"redirects":[],"scriptlets":[]}' });
+  const built = await build({ lists: ['||ads.example^'], ownRules: '', fixes: '{"redirects":[],"scriptlets":[]}' });
   return built.length ? 'ready' : 'cannot build an engine';
 }

@@ -137,7 +137,7 @@ export class Blocker {
       }
     }
     const texts = await Promise.all(listsInUse(settings).map((id) => lists.load(id)));
-    const built = await build({ texts: [...texts, settings.ownRules], fixes });
+    const built = await build({ lists: texts, ownRules: settings.ownRules, fixes });
     const engine = FiltersEngine.deserialize(built);
     try {
       writeFileSync(join(folder, `${name}.next`), built);

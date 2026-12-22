@@ -35,7 +35,8 @@ export const FILTER_LISTS: readonly FilterList[] = [
     title: "Peter Lowe's list",
     about: 'Ad and tracking servers',
     urls: [
-      'https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=1&mimetype=plaintext',
+      // Not the format uBlock asks for: this engine does not read that one.
+      'https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=1&mimetype=plaintext',
       'https://raw.githubusercontent.com/ghostery/adblocker/master/packages/adblocker/assets/peter-lowe/serverlist.txt',
     ],
     onByDefault: true,

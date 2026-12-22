@@ -12,12 +12,15 @@ import { defaultSettings, type Settings } from '../../packages/core/src/settings
 const project = join(import.meta.dirname, '../..');
 const fixes = readFileSync(join(project, 'apps/desktop/assets/blocking/page-fixes.json'), 'utf8');
 const WATCH = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
+// Links to videos carry the time they stop working, some hours from now.
+const SOON = Math.round(Date.now() / 1000) + 6 * 3600;
+const VIDEO = `https://rr3---sn-p5qlsn7l.googlevideo.com/videoplayback?expire=${SOON}&ei=x&ip=203.0.113.7&id=o-AbC&itag=399&source=youtube&requiressl=yes&mime=video%2Fmp4&c=WEB&n=x`;
 
-function make(folder = mkdtempSync(join(tmpdir(), 'sway-blocker-'))) {
+function make(folder = mkdtempSync(join(tmpdir(), 'sway-blocker-')), moreRules = '') {
   const bundled = mkdtempSync(join(tmpdir(), 'sway-bundled-'));
   for (const { id } of FILTER_LISTS) {
     const text = id === 'ublock-filters' ? readFileSync(join(project, 'tests/fixtures/lists/youtube.txt'), 'utf8') : `! ${id}\n||${id}.example^\n`;
-    writeFileSync(join(bundled, `${id}.txt`), text);
+    writeFileSync(join(bundled, `${id}.txt`), id === 'ublock-quick-fixes' ? `${text}${moreRules}\n` : text);
   }
   const lists = new ListStore({ folder, bundled, fetch: async () => new Response('', { status: 500 }) });
   const built: EngineSource[] = [];
@@ -51,7 +54,7 @@ test('blocks ads and lets YouTube work', async () => {
   for (const url of [
     'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
     'https://www.youtube.com/youtubei/v1/browse',
-    'https://rr3---sn-x.googlevideo.com/videoplayback?itag=22',
+    VIDEO,
     'https://i.ytimg.com/vi/x/hqdefault.jpg',
     // Without these two YouTube keeps no watch history, and custom feeds need it.
     'https://www.youtube.com/api/stats/playback?ns=yt',
@@ -137,6 +140,56 @@ test('starts from the engine it saved, and rebuilds only when something changed'
   assert.equal(ask(second.blocker, 'https://googleads.g.doubleclick.net/pagead/id'), 'stopped');
   await second.blocker.apply(options({ ownRules: '||new.example^' }));
   assert.equal(second.built.length, 1);
+});
+
+test('a list that would stop YouTube itself from working loses that rule, and only that one', async () => {
+  const { blocker } = make(
+    undefined,
+    [
+      '||googlevideo.com/videoplayback$xhr',
+      '||googlevideo.com/videoplayback*ctier=L&$xhr',
+      '||youtube.com/youtubei/v1/player',
+      '||youtube.com/api/stats/watchtime',
+      '||new-ads.example^',
+    ].join('\n'),
+  );
+  await blocker.start(options());
+  assert.equal(ask(blocker, VIDEO), 'allow');
+  assert.equal(ask(blocker, 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false'), 'allow');
+  assert.equal(ask(blocker, 'https://www.youtube.com/api/stats/watchtime?ns=yt'), 'allow');
+  assert.equal(ask(blocker, `${VIDEO}&ctier=L&x`), 'stopped', 'a stream that is an ad still is one');
+  assert.equal(ask(blocker, 'https://new-ads.example/x'), 'stopped');
+});
+
+test('rules this engine would misread are left out', async () => {
+  // The first is word for word from uBlock's main list on 2026-12-22. Read wrongly, it blocks every
+  // address with "de" in it, such as "videoplayback" and "desktop". The second is like it, for "ru":
+  // that would hit a thumbnail here and there, whenever a video's id happens to hold those letters.
+  const misread = String.raw`/^https:\/\/[0-9a-z]{6,12}\.(?:com|de|in)(?:\/[a-z]{2,10}){1,3}(?:\?id=\d+)?$/$script,xhr,3p,match-case,from=~edu|~gov,to=com|de|in,ipaddress=/^64\.120\.116\.15[34]$/`;
+  const alike = misread.replaceAll('com|de|in', 'com|ru|in').replace('64', '65');
+  const { blocker } = make(undefined, [misread, alike, '||new-ads.example^'].join('\n'));
+  await blocker.start(options());
+  for (const url of [VIDEO, 'https://www.youtube.com/s/desktop/1/index.js', 'https://yt3.ggpht.com/abcde=s88', 'https://www.gstatic.com/codec/decoder.js', 'https://i.ytimg.com/vi/aqzruKE-bpKQ/hqdefault.jpg']) {
+    assert.equal(ask(blocker, url), 'allow', url);
+    assert.equal(ask(blocker, url, 'script'), 'allow', url);
+  }
+  assert.equal(ask(blocker, 'https://new-ads.example/x'), 'stopped');
+});
+
+test('dropping harmful rules is quick, however many there are', async () => {
+  // Alike enough for the engine to merge them into one, which then cannot be removed by name.
+  const parts = ['/videoplayback', '/videoplayback?', '/videoplayback?expire', '/videoplayback?expire=', 'com/videoplayback', 'com/videoplayback?'];
+  const { blocker } = make(undefined, parts.map((part) => `${part}$xhr`).join('\n'));
+  const started = performance.now();
+  await blocker.start(options());
+  assert.equal(ask(blocker, VIDEO), 'allow');
+  assert.ok(performance.now() - started < 3000, `took ${Math.round(performance.now() - started)} ms`);
+});
+
+test('a person may stop anything, even what YouTube needs', async () => {
+  const { blocker } = make();
+  await blocker.start(options({ ownRules: '||youtube.com/api/stats/watchtime' }));
+  assert.equal(ask(blocker, 'https://www.youtube.com/api/stats/watchtime?ns=yt'), 'stopped');
 });
 
 test('tells when the count changes', async () => {
