@@ -52,10 +52,10 @@
 package.json, tsconfig.json, build.mjs      one package; esbuild builds everything into dist/
 packages/core/src/                          pure logic, no Node or DOM
   youtube-url.ts  clean-links.ts  settings.ts
-  video-options.ts  choices.ts  progress.ts  mkv.ts  problems.ts  file-names.ts  cookies.ts  rules.ts
+  video-options.ts  choices.ts  progress.ts  mkv.ts  problems.ts  file-names.ts  cookies.ts  rules.ts  themes.ts
 packages/page/src/                          run inside YouTube's page
   main-world/clean-share.ts  main-world/keep-playing.ts
-  isolated/watch-button.ts  isolated/thumbnail-button.ts  isolated/picker.ts  isolated/theme.ts
+  isolated/watch-button.ts  isolated/thumbnail-button.ts  isolated/picker.ts  isolated/theme.ts  isolated/colors.ts
 apps/desktop/src/main/
   index.ts            starts everything
   data-folder.ts      the one place everything is saved
@@ -288,7 +288,20 @@ class DownloaderUpdates { current(): { path; version }; check(): Promise<'update
 - [ ] **Step 2: Layout-change test** (Review Focus 5): on a page without any known button row nothing throws, and the bar, thumbnails and right-click still work.
 - [ ] **Step 3: Implement, run, check against the real site as far as it loads here, commit** `Start downloads from anywhere in YouTube`.
 
-### Task 10: Watch downloads in the app, also offline
+### Task 10: Themes
+
+**Files:**
+- Create: `packages/core/src/themes.ts`, `packages/page/src/isolated/colors.ts`
+- Modify: `packages/core/src/settings.ts`, `page-scripts.ts`, `preload/youtube.ts`, `main-window.ts`, `ui/{theme,bar,panel}.css`, `ui/sections/settings.tsx`
+- Test: `tests/unit/themes.test.ts`, `tests/app/themes.test.ts`
+
+**Interfaces — Consumes:** Task 8's bar and panel. **Produces:** `Settings.look: { theme: 'youtube'|'gray'|'black'|'custom'; colors: { background; boxes; text; accent } }`; `paletteFor(look): Palette | null` (null: YouTube's own); `youtubeCss(palette): string`; `contrast(a, b): number`.
+
+- [ ] **Step 1: Failing unit tests:** gray is neutral (red, green and blue equal in every surface); black has `#000000` as its background; custom colours lead to surfaces between background and text, and count as dark or light by their background; text stays readable (contrast at least 4.5) in both built-in themes, quieter text too; wrong colours in the settings file fall back; the page rules cover each of YouTube's current names for backgrounds, text, lines, menus and frosted glass.
+- [ ] **Step 2: Failing app tests** on a page that paints itself the way YouTube does: each theme changes the page, the bar, the panel and the window's own background; it is there before the first script runs; a change shows without a reload and going back leaves nothing behind; YouTube switching itself to light does not undo a dark theme; choosing a colour saves it; unreadable choices are pointed out; nothing happens on Google's sign-in pages.
+- [ ] **Step 3: Implement, run, screenshot real YouTube and the panel in every theme, look at them, commit** `Add dark gray, black and custom themes`.
+
+### Task 11: Watch downloads in the app, also offline
 
 **Files:**
 - Create: `apps/desktop/src/main/downloads/media-files.ts`, `apps/desktop/src/ui/{library,player}.tsx`
@@ -301,7 +314,7 @@ class DownloaderUpdates { current(): { path; version }; check(): Promise<'update
 - [ ] **Step 2: Failing app tests** with a real small `.mkv` (two audio tracks, two subtitles): it plays and seeks; the second audio track can be chosen; subtitles show; the position is remembered after closing; with every request failing, the window shows the downloads with their pictures and one can be played; when the connection is back "Go to YouTube" works; starting a download's playback pauses YouTube; a deleted file says so and offers to remove it; surround sound the engine cannot decode offers the person's own player; a YouTube page cannot read `sway-media:` addresses.
 - [ ] **Step 3: Implement, run, screenshot, look, commit** `Watch downloads in the app, also offline`.
 
-### Task 11: Click to hide
+### Task 12: Click to hide
 
 **Files:** Create `packages/page/src/isolated/picker.ts`; modify `ui/sections/blocking.tsx`. Test: `tests/app/picker.test.ts`, `tests/unit/selector.test.ts`.
 
@@ -310,7 +323,7 @@ class DownloaderUpdates { current(): { path; version }; check(): Promise<'update
 - [ ] **Step 1: Failing tests:** picking outlines the element under the pointer; clicking shows a preview with Hide, Wider, Narrower and Cancel; Hide adds `www.youtube.com##...` to own rules and it stays hidden after a reload; Escape cancels and leaves no trace; the page's own click does not fire.
 - [ ] **Step 2: Implement, run, commit** `Add click to hide`.
 
-### Task 12: Background play
+### Task 13: Background play
 
 **Files:** Create `apps/desktop/src/main/background.ts`; modify `menus.ts`. Test: `tests/unit/background.test.ts`, `tests/app/background.test.ts`.
 
@@ -320,11 +333,11 @@ class DownloaderUpdates { current(): { path; version }; check(): Promise<'update
 - [ ] **Step 2:** Keyboard shortcuts and menus: back, forward, reload, zoom, download this video (`Ctrl/Cmd+D`), pop-out player, copy and paste. Media keys work through the engine.
 - [ ] **Step 3: Implement, run, commit** `Keep playing in the background`.
 
-### Task 13: Finish and hand over
+### Task 14: Finish and hand over
 
 **Files:** `README.md`, `NOTICE.md`, `CLAUDE.md`; workflow fixes.
 
 - [ ] **Step 1:** README: what it is, how to install on each system including the warnings unsigned apps cause, what it cannot do, how to build. NOTICE: every bundled part with its licence and source.
 - [ ] **Step 2:** Full run: `npm run check`, `npm run test:app`, `npm run test:integration`, all six self-tests green in the workflow.
-- [ ] **Step 3:** Go through the spec's "What was asked for" list item by item (all eleven) with evidence, and list what only a home connection can confirm.
+- [ ] **Step 3:** Go through the spec's "What was asked for" list item by item (all twelve) with evidence, and list what only a home connection can confirm.
 - [ ] **Step 4:** Review the whole branch, fix what it finds, push, hand over the installers.

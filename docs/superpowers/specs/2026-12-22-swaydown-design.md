@@ -27,6 +27,9 @@ What was asked for:
     every download. (Added 2026-12-22, after approval.)
 11. Without an internet connection, downloaded videos can be watched inside the
     app. (Added 2026-12-22, after approval.)
+12. Themes: a dark mode in neutral gray, a black one for OLED screens, and one
+    where people choose the colours themselves. (Added 2026-12-22, after
+    approval.)
 
 ## Goals
 
@@ -121,6 +124,30 @@ The panel holds four things: this video's download choices, the list of
 downloads, blocking, and settings. In full screen only the video shows.
 
 Links that leave YouTube open in the person's normal browser.
+
+### Themes
+
+Settings, under Look, offers four:
+
+| Theme | What it does |
+|---|---|
+| Same as YouTube | YouTube's own light or dark, as set on YouTube. The start setting. |
+| Dark gray | Neutral grays without any tint. |
+| Black | Pure black behind everything, for OLED screens. Boxes and menus are only just lighter. |
+| Your own colours | Pick the background, the boxes, the text and the accent. |
+
+A theme covers YouTube's pages, the bar, the panel, the player for downloads
+and the window's own buttons. It never touches Google's sign-in pages. It is in
+place before a page first shows, and a change shows at once, without a reload.
+
+With your own colours, everything else (menus, lines, hover, quieter text) is
+mixed from the four, so a page never ends up half recoloured. SwayDown says so
+when the text would be hard to read on the chosen background, and one button
+goes back to the colours it started with.
+
+YouTube paints its pages from named colour values. SwayDown gives those names
+other values; if YouTube renames one, that part keeps YouTube's own colour and
+nothing breaks.
 
 ### Sign-in
 
