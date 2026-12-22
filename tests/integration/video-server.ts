@@ -95,7 +95,7 @@ function trickle(response: ServerResponse, body: Buffer): void {
       response.end();
       return;
     }
-    response.write(body.subarray(sent, sent + 512));
-    sent += 512;
+    response.write(body.subarray(sent, sent + 1024));
+    sent += 1024;
   }, 100);
 }

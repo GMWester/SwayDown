@@ -1,5 +1,6 @@
 // Asks YouTube about videos and fetches their parts, by running yt-dlp.
 
+import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { MkvInput } from '../../../../../packages/core/src/mkv.ts';
@@ -89,6 +90,13 @@ export class Downloader {
           available: !/^\[(private|deleted) video\]$/i.test(title ?? ''),
         })),
     };
+  }
+
+  /** Puts a sign-in where the downloader can read it, for as long as one question takes. */
+  async lend(cookies: string): Promise<{ file: string; takeBack(): Promise<void> }> {
+    const file = join(this.#options.cache, `sign-in-${randomUUID()}.txt`);
+    await writeFile(file, cookies, { mode: 0o600 });
+    return { file, takeBack: () => rm(file, { force: true }) };
   }
 
   /** Fetches the chosen parts, each into a file of its own. */

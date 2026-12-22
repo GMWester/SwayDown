@@ -17,7 +17,7 @@ export const tools = toolPaths({
 
 /** What is inside a finished file, read back by the media tool. */
 export function lookInside(file: string) {
-  const { stderr } = spawnSync(tools.media, ['-hide_banner', '-i', file], { encoding: 'utf8' });
+  const stderr = spawnSync(tools.media, ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr.replaceAll('\r', '');
   const streams = [...stderr.matchAll(/Stream #0:\d+(?:\((\w+)\))?: (\w+): (\w+)([^\n]*)(?:\n\s+Metadata:\n((?:\s{6,}\S[^\n]*\n)*))?/g)].map(
     ([, language, kind, codec, rest, tags]) => ({
       kind: kind!.toLowerCase(),

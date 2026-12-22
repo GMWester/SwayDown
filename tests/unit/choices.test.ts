@@ -92,8 +92,8 @@ test('says in a few words what was chosen', () => {
   const say = (choice: Parameters<typeof describeChoice>[1], info = dubbed()) => describeChoice(options(info), choice);
   assert.equal(say({ video: '399', audio: ['251'], subtitles: [] }, fourK()), '1080p60');
   assert.equal(say({ video: null, audio: ['251'], subtitles: [] }, fourK()), 'Sound only');
-  assert.equal(say({ video: '335', audio: ['251-1', '251-0'], subtitles: [key('English'), key('Spanish (automatic)')] }), '1080p60 HDR · Spanish, English · 2 subtitles');
-  assert.equal(say({ video: '136', audio: ['251-2'], subtitles: [key('English')] }), '720p · Japanese · 1 subtitle');
+  assert.equal(say({ video: '335', audio: ['251-1', '251-0'], subtitles: [key('English'), key('Spanish (automatic)')] }), '1080p60 HDR, Spanish and English, 2 subtitles');
+  assert.equal(say({ video: '136', audio: ['251-2'], subtitles: [key('English')] }), '720p, Japanese, 1 subtitle');
 });
 
 test('notices when a choice is no longer there', () => {
@@ -107,4 +107,18 @@ test('notices when a choice is no longer there', () => {
   ]) {
     assert.equal(isPossible(options(), choice), false, JSON.stringify(choice));
   }
+});
+
+test('what a video lacks does not change what is wanted next time', () => {
+  const before = prefs({ maxHeight: 2160, audioLanguages: ['ja'], audioQuality: 'surround', subtitleLanguages: ['fr'], automaticSubtitles: true });
+  const old = options(onlyCombined());
+  assert.deepEqual(rememberChoice(old, defaultChoice(old, before), before), before, 'an old video in 240p, taken as offered');
+  const limited = options(short());
+  assert.deepEqual(rememberChoice(limited, defaultChoice(limited, before), before), before);
+
+  // Changing one thing changes that one thing.
+  const video = options(dubbed());
+  const { audio, subtitles } = defaultChoice(video, before);
+  const after = rememberChoice(video, { video: '136', audio, subtitles }, before);
+  assert.deepEqual(after, { ...before, maxHeight: 720, maxFps: 30 });
 });

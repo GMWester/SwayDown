@@ -20,6 +20,11 @@ const cases: [kind: string, said: string][] = [
   ['offline', "ERROR: Unable to download webpage: <urlopen error [Errno 11001] getaddrinfo failed>"],
   ['offline', 'ERROR: unable to download video data: [Errno 101] Network is unreachable'],
   ['offline', 'ERROR: [download] Got error: The read operation timed out. Giving up after 10 retries'],
+  // Windows says these in the person's own language, but always with the number.
+  ['offline', 'ERROR: Unable to download API page: [WinError 10061] No connection could be made because the target machine actively refused it (caused by TransportError)'],
+  ['offline', 'ERROR: [WinError 10060] Ein Verbindungsversuch ist fehlgeschlagen'],
+  ['offline', 'ERROR: unable to download video data: [WinError 10054] An existing connection was forcibly closed by the remote host'],
+  ['folder', "ERROR: unable to open for writing: [WinError 5] Zugriff verweigert: 'E:\\\\x.part'"],
   ['disk-full', 'ERROR: unable to write data: [Errno 28] No space left on device'],
   ['disk-full', 'OSError: [WinError 112] There is not enough space on the disk'],
   ['folder', "ERROR: unable to open for writing: [Errno 13] Permission denied: '/media/x/video.part'"],

@@ -18,6 +18,7 @@ concurrency:
 jobs:
   check:
     name: Tests
+    needs: media
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -28,6 +29,9 @@ jobs:
       - run: npx install-electron
       - run: npm run check
       - run: node tools/fetch-lists.mjs
+      - uses: actions/download-artifact@v8
+        with: { name: media-linux-x64, path: build/media }
+      - run: chmod +x build/media/*/ffmpeg
       # Ubuntu does not let programs outside its list use the engine's sandbox.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run test:app

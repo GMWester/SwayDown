@@ -15,31 +15,45 @@ export function defaultChoice(options: VideoOptions, prefs: Preferences): Choice
   };
 }
 
-/** The preferences that lead to this choice, for next time. */
+/**
+ * The preferences for next time. Only what somebody actually changed counts: a video that has
+ * nothing better than 240p must not turn 240p into a wish.
+ */
 export function rememberChoice(options: VideoOptions, choice: Choice, before: Preferences): Preferences {
+  const offered = defaultChoice(options, before);
+  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((one) => b.includes(one));
+  return {
+    ...before,
+    ...(choice.video === offered.video ? {} : pictureWish(options, choice)),
+    ...(same(choice.audio, offered.audio) ? {} : soundWish(options, choice)),
+    ...(same(choice.subtitles, offered.subtitles) ? {} : subtitleWish(options, choice)),
+  };
+}
+
+function pictureWish(options: VideoOptions, choice: Choice): Partial<Preferences> {
   const quality = options.qualities.find(({ formatId }) => formatId === choice.video);
+  return quality ? { maxHeight: quality.lines, maxFps: quality.fps > 30 ? 60 : 30, hdr: quality.hdr } : { maxHeight: 'audio' };
+}
+
+function soundWish(options: VideoOptions, choice: Choice): Partial<Preferences> {
   const picked = options.audio.flatMap((track) =>
     track.qualities.filter(({ formatId }) => choice.audio.includes(formatId)).map((sound) => ({ track, sound })),
   );
-  const sound = picked[0];
-  const smallest = sound?.track.qualities.filter(({ kind }) => kind === 'normal').at(-1);
-  const subtitles = options.subtitles.filter(({ key }) => choice.subtitles.includes(key));
+  const [first] = picked;
+  if (!first) return {};
+  const { track, sound } = first;
+  const smallest = track.qualities.filter(({ kind }) => kind === 'normal').at(-1);
   return {
-    maxHeight: quality ? quality.lines : choice.audio.length ? 'audio' : before.maxHeight,
-    maxFps: quality ? (quality.fps > 30 ? 60 : 30) : before.maxFps,
-    hdr: quality ? quality.hdr : before.hdr,
-    audioLanguages: picked.length
-      ? picked.map(({ track }) => (track.original ? ORIGINAL : (track.language ?? ORIGINAL)))
-      : before.audioLanguages,
-    audioQuality: !sound
-      ? before.audioQuality
-      : sound.sound.kind !== 'normal'
-        ? sound.sound.kind
-        : sound.sound === smallest && sound.sound !== sound.track.qualities[0]
-          ? 'small'
-          : 'best',
-    subtitleLanguages: subtitles.map(({ language }) => language),
-    automaticSubtitles: subtitles.length ? subtitles.some(({ automatic }) => automatic) : before.automaticSubtitles,
+    audioLanguages: picked.map(({ track: { original, language } }) => (original ? ORIGINAL : (language ?? ORIGINAL))),
+    audioQuality: sound.kind !== 'normal' ? sound.kind : sound === smallest && sound !== track.qualities[0] ? 'small' : 'best',
+  };
+}
+
+function subtitleWish(options: VideoOptions, choice: Choice): Partial<Preferences> {
+  const chosen = options.subtitles.filter(({ key }) => choice.subtitles.includes(key));
+  return {
+    subtitleLanguages: chosen.map(({ language }) => language),
+    ...(chosen.length ? { automaticSubtitles: chosen.some(({ automatic }) => automatic) } : {}),
   };
 }
 
@@ -54,7 +68,7 @@ export function isPossible(options: VideoOptions, choice: Choice): boolean {
   );
 }
 
-/** A few words about a choice, such as "1080p60 · Spanish, English · 2 subtitles". */
+/** A few words about a choice, such as "1080p60, Spanish and English, 2 subtitles". */
 export function describeChoice(options: VideoOptions, choice: Choice): string {
   const quality = options.qualities.find(({ formatId }) => formatId === choice.video);
   const tracks = options.audio.filter(({ qualities }) => qualities.some(({ formatId }) => choice.audio.includes(formatId)));
@@ -62,10 +76,12 @@ export function describeChoice(options: VideoOptions, choice: Choice): string {
   const count = choice.subtitles.length;
   return [
     quality?.label ?? 'Sound only',
-    ...(tracks.length > 1 || tracks.some(({ original }) => !original) ? [[...new Set(languages)].join(', ')] : []),
+    ...(tracks.length > 1 || tracks.some(({ original }) => !original) ? [and.format(new Set(languages))] : []),
     ...(count ? [count === 1 ? '1 subtitle' : `${count} subtitles`] : []),
-  ].join(' · ');
+  ].join(', ');
 }
+
+const and = new Intl.ListFormat('en', { type: 'conjunction' });
 
 /** The size of the finished file, or null when YouTube did not say. */
 export function estimateBytes(options: VideoOptions, choice: Choice): number | null {

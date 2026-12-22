@@ -1,0 +1,31 @@
+// SwayDown's icons, drawn with one pen.
+
+const PATHS = {
+  back: 'M15 5l-7 7 7 7',
+  forward: 'M9 5l7 7-7 7',
+  reload: 'M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5',
+  close: 'M6 6l12 12M18 6L6 18',
+  shield: 'M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z',
+  list: 'M4 6h16M4 12h8M4 18h6M16 12.5v7l5-3.5z',
+  sliders: 'M4 7h8M18 7h2M4 17h2M12 17h8M15 7m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M9 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  folder: 'M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12L10 5H4.5A1.5 1.5 0 0 0 3 6.5z',
+  stop: 'M7 7h10v10H7z',
+  play: 'M8 5.5v13l11-6.5z',
+} as const;
+
+export function Glyph({ name }: { name: keyof typeof PATHS }) {
+  return (
+    <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+/** The arrow from SwayDown's icon. It stands for downloading everywhere. */
+export function Mark() {
+  return (
+    <svg class="glyph mark" viewBox="120 120 784 784" aria-hidden="true">
+      <path d="M560 214C410 262 344 356 420 452C486 536 566 560 520 786M338 640L516 806L676 624" />
+    </svg>
+  );
+}

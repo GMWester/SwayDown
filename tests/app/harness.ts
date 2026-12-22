@@ -2,7 +2,7 @@
 // The app itself is untouched: the engine is told to look up every host on this machine.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:https';
 import type { IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import { _electron, type ElectronApplication, type Page } from 'playwright-core';
+import { downloaderName } from '../../apps/desktop/src/main/downloads/processes.ts';
 
 export const root = resolve(import.meta.dirname, '../..');
 const electronPath: string = createRequire(import.meta.url)('electron');
@@ -43,12 +44,20 @@ export interface Running {
   opened(): Promise<string[]>;
   data: string;
   home: string;
+  /** Where finished videos go in tests. */
+  videos: string;
+  /** SwayDown's panel, opened at one of its sections. */
+  panel(section: 'This video' | 'Downloads' | 'Blocking' | 'Settings'): Promise<Page>;
+  /** What the downloader was told to do. */
+  asked(): { args: string[]; account: string | null }[];
   close(): Promise<void>;
 }
 
 export interface LaunchOptions {
   site?: Site;
   data?: string;
+  /** Settings to start with. */
+  settings?: Record<string, unknown>;
   env?: Record<string, string>;
   flags?: string[];
 }
@@ -81,6 +90,13 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Running> {
   const internet = await startInternet(options.site ?? (() => html('<h1>YouTube stand-in</h1>')), requests);
   const data = options.data ?? temporaryFolder('data');
   const home = temporaryFolder('home');
+  const videos = temporaryFolder('videos');
+  if (options.settings) {
+    const downloads = { folder: videos, ...(options.settings['downloads'] as object | undefined) };
+    writeFileSync(join(data, 'settings.json'), JSON.stringify({ ...options.settings, downloads }));
+  }
+  const log = join(data, 'asked.log');
+  putFakeDownloader(data);
 
   const app = await _electron.launch({
     executablePath: electronPath,
@@ -92,7 +108,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Running> {
       ...(options.flags ?? []),
       root,
     ],
-    env: { ...cleanEnvironment(), HOME: home, SWAYDOWN_DATA: data, ...options.env },
+    env: { ...cleanEnvironment(), HOME: home, SWAYDOWN_DATA: data, FAKE_LOG: log, ...options.env },
   });
   await app.evaluate(({ shell }) => {
     const opened: string[] = [];
@@ -110,6 +126,21 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Running> {
     requests,
     data,
     home,
+    videos,
+    async panel(section) {
+      const button = { 'This video': 'Download this video', Downloads: /^Downloads$|downloads? running$/, Blocking: /blocked$/, Settings: 'Settings' }[section];
+      await bar.getByRole('button', { name: button }).click();
+      const panel = await pageAt(app, (url) => url.startsWith('sway://ui/panel.html'));
+      await panel.getByRole('tab', { name: section, exact: true, selected: true }).waitFor();
+      return panel;
+    },
+    asked: () => {
+      try {
+        return readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { args: string[]; account: string | null });
+      } catch {
+        return [];
+      }
+    },
     opened: () => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened),
     async close() {
       if (closed) return;
@@ -118,6 +149,14 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Running> {
       internet.stop();
     },
   };
+}
+
+/** SwayDown uses the newest downloader it finds in its data folder, so that is where the stand-in goes. */
+function putFakeDownloader(data: string): void {
+  const folder = join(data, 'downloader', '9999.1.1');
+  mkdirSync(folder, { recursive: true });
+  const program = join(folder, downloaderName(process.platform, process.arch));
+  writeFileSync(program, `#!/usr/bin/env node\nimport(${JSON.stringify(join(root, 'tests/app/fake-downloader.mjs'))});\n`, { mode: 0o755 });
 }
 
 /** Waits for one of the app's pages by its address. */

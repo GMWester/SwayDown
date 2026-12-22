@@ -2,12 +2,15 @@
 
 import { join } from 'node:path';
 import { BrowserWindow, nativeTheme, net, screen, WebContentsView, type Rectangle, type Session } from 'electron';
-import { UI_ORIGIN, type AppState } from '../shared/contract.ts';
+import { UI_ORIGIN, type AppState, type Section } from '../shared/contract.ts';
 import { guard } from './guard.ts';
 import type { SettingsStore } from './settings-store.ts';
 import { watchSignIn } from './sign-in.ts';
 
 export const BAR_HEIGHT = 44;
+export const PANEL_WIDTH = 408;
+/** How long the panel takes to slide away. */
+const PANEL_LEAVES = 170;
 export const HOME = 'https://www.youtube.com/';
 
 const OFFLINE_ERRORS = new Set([-7, -21, -105, -106, -109, -118, -137]);
@@ -26,12 +29,17 @@ export interface MainWindowOptions {
   openOutside(url: string): void;
   /** Called whenever something the bar shows has changed. */
   onChange(): void;
+  /** Called with the address whenever YouTube shows another page. */
+  onPage(address: string): void;
 }
 
 export class MainWindow {
   readonly window: BrowserWindow;
   readonly youtube: WebContentsView;
+  readonly #panel: WebContentsView;
   readonly #options: MainWindowOptions;
+  #section: Section | null = null;
+  #panelLeaving: NodeJS.Timeout | undefined;
   #dark = nativeTheme.shouldUseDarkColors;
   #trouble: AppState['trouble'] = null;
   #notice: AppState['notice'] = null;
@@ -42,6 +50,7 @@ export class MainWindow {
     this.#options = options;
     const colors = this.#colors();
     const mac = process.platform === 'darwin';
+    const ownPages = { preload: join(options.preloads, 'ui.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false };
     this.window = new BrowserWindow({
       ...this.#savedPlace(),
       minWidth: 560,
@@ -53,7 +62,7 @@ export class MainWindow {
       ...(mac
         ? { trafficLightPosition: { x: 14, y: 14 } }
         : { titleBarOverlay: { color: colors.background, symbolColor: colors.symbols, height: BAR_HEIGHT } }),
-      webPreferences: { preload: join(options.preloads, 'ui.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
+      webPreferences: ownPages,
     });
     this.window.setMenuBarVisibility(false);
     if (options.settings.get().window.maximized) this.window.maximize();
@@ -71,6 +80,11 @@ export class MainWindow {
     this.youtube.setBackgroundColor(colors.background);
     this.window.contentView.addChildView(this.youtube);
 
+    this.#panel = new WebContentsView({ webPreferences: ownPages });
+    this.#panel.setBackgroundColor('#00000000');
+    this.#panel.setVisible(false);
+    this.window.contentView.addChildView(this.#panel);
+
     guard(this.youtube.webContents, options.openOutside, {
       autoHideMenuBar: true,
       backgroundColor: colors.background,
@@ -83,7 +97,10 @@ export class MainWindow {
 
   async open(): Promise<void> {
     this.window.once('ready-to-show', () => this.window.show());
-    await this.window.loadURL(`${UI_ORIGIN}bar.html`);
+    await Promise.all([
+      this.window.loadURL(`${UI_ORIGIN}bar.html`),
+      this.#panel.webContents.loadURL(`${UI_ORIGIN}panel.html`),
+    ]);
     this.go(HOME);
   }
 
@@ -100,6 +117,25 @@ export class MainWindow {
 
   tryAgain(): void {
     this.go(this.#failedAddress);
+  }
+
+  openPanel(section: Section): void {
+    clearTimeout(this.#panelLeaving);
+    this.#section = section;
+    this.#panel.setVisible(!this.#videoFillsWindow);
+    this.#panel.webContents.focus();
+    this.#options.onChange();
+  }
+
+  closePanel(): void {
+    if (!this.#section) return;
+    this.#section = null;
+    this.#options.onChange();
+    this.#panelLeaving = setTimeout(() => {
+      if (this.window.isDestroyed()) return;
+      this.#panel.setVisible(false);
+      this.youtube.webContents.focus();
+    }, PANEL_LEAVES);
   }
 
   setNotice(notice: AppState['notice']): void {
@@ -119,7 +155,7 @@ export class MainWindow {
     this.#options.onChange();
   }
 
-  state(): Pick<AppState, 'dark' | 'navigation' | 'trouble' | 'notice'> {
+  state(): Pick<AppState, 'dark' | 'navigation' | 'trouble' | 'notice' | 'panel'> {
     const { webContents } = this.youtube;
     return {
       dark: this.#dark,
@@ -130,6 +166,7 @@ export class MainWindow {
       },
       trouble: this.#trouble,
       notice: this.#notice,
+      panel: this.#section,
     };
   }
 
@@ -138,9 +175,15 @@ export class MainWindow {
     const changed = () => this.#options.onChange();
     webContents.on('did-start-loading', changed);
     webContents.on('did-stop-loading', changed);
-    webContents.on('did-navigate-in-page', changed);
+    webContents.on('did-navigate-in-page', (_event, address, isMainFrame) => {
+      if (isMainFrame) this.#options.onPage(address);
+      changed();
+    });
     webContents.on('page-title-updated', (_event, title) => this.window.setTitle(title || 'SwayDown'));
-    webContents.on('did-navigate', () => this.#setTrouble(net.isOnline() ? null : 'offline'));
+    webContents.on('did-navigate', (_event, address) => {
+      this.#options.onPage(address);
+      this.#setTrouble(net.isOnline() ? null : 'offline');
+    });
     webContents.on('did-fail-load', (_event, code, _description, address, isMainFrame) => {
       if (!isMainFrame || code === CANCELLED) return;
       this.#failedAddress = address || HOME;
@@ -187,6 +230,7 @@ export class MainWindow {
 
   #fill(fills: boolean): void {
     this.#videoFillsWindow = fills;
+    this.#panel.setVisible(!fills && this.#section !== null);
     this.#layOut();
   }
 
@@ -194,6 +238,8 @@ export class MainWindow {
     const [width = 0, height = 0] = this.window.getContentSize();
     const top = this.#videoFillsWindow ? 0 : BAR_HEIGHT;
     this.youtube.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+    const panel = Math.min(PANEL_WIDTH, width);
+    this.#panel.setBounds({ x: width - panel, y: BAR_HEIGHT, width: panel, height: Math.max(0, height - BAR_HEIGHT) });
   }
 
   #colors() {

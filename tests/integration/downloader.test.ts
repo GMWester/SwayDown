@@ -25,6 +25,12 @@ const busy = (folder: string) => {
   }
 };
 
+const isOffline = (error: unknown) => {
+  assert.ok(error instanceof DownloadProblem, String(error));
+  assert.equal(error.problem.kind, 'offline', error.problem.detail);
+  return true;
+};
+
 const everything = (info = server.video()) => {
   const options = readOptions(info, 'smallest');
   return { info, options, choice: { video: '137', audio: ['251-1', '140-0'], subtitles: options.subtitles.map(({ key }) => key) } };
@@ -132,7 +138,7 @@ test('says what is wrong when the server cannot be reached', { timeout: 30_000 }
   try {
     await assert.rejects(
       make(0).fetch({ info, options, choice: { video: null, audio: ['251-1'], subtitles: [] }, work: temp('work') }, () => {}, AbortSignal.timeout(25_000)),
-      (error: unknown) => error instanceof DownloadProblem && error.problem.kind === 'offline',
+      isOffline,
     );
   } finally {
     await server.up();
@@ -145,12 +151,12 @@ test('describes a video it is given the address of, and explains when it cannot'
   const info = await downloader.describe(address);
   assert.equal(info.id, 'picture');
   assert.equal(info.title, 'picture');
-  await assert.rejects(downloader.describe('https://127.0.0.1:1/nothing'), (error: unknown) => error instanceof DownloadProblem && error.problem.kind === 'offline');
+  await assert.rejects(downloader.describe('https://127.0.0.1:1/nothing'), isOffline);
 });
 
 test('makes subtitles the built-in player can show', { timeout: 10_000 }, async () => {
   const output = join(temp('vtt'), 'en.vtt');
   await toWebVtt(tools.media, 'tests/fixtures/media/en.srt', output);
-  assert.match(readFileSync(output, 'utf8'), /^WEBVTT\n\n00:00\.500 --> 00:02\.000\nHello there\n/);
+  assert.match(readFileSync(output, 'utf8').replaceAll('\r', ''), /^WEBVTT\n\n00:00\.500 --> 00:02\.000\nHello there\n/);
   assert.equal(existsSync(output), true);
 });

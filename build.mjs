@@ -53,14 +53,16 @@ await Promise.all([
   }),
   build({
     ...common,
-    entryPoints: { bar: `${desktop}/ui/bar.tsx` },
+    entryPoints: { bar: `${desktop}/ui/bar.tsx`, panel: `${desktop}/ui/panel.tsx` },
     outdir: 'dist/ui',
     platform: 'browser',
     target: 'chrome150',
     format: 'esm',
     jsx: 'automatic',
     jsxImportSource: 'preact',
+    loader: { '.woff2': 'file' },
+    assetNames: 'files/[name]',
   }),
-  cp(`${desktop}/ui/bar.html`, 'dist/ui/bar.html'),
+  ...['bar', 'panel'].map((page) => cp(`${desktop}/ui/${page}.html`, `dist/ui/${page}.html`)),
   cp('apps/desktop/assets/blocking/page-fixes.json', 'dist/page-fixes.json'),
 ]);

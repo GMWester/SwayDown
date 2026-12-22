@@ -1,7 +1,7 @@
 // The whole way from "Download" to a finished .mkv, with the real tools.
 
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { Downloader } from '../../apps/desktop/src/main/downloads/downloader.ts';
@@ -44,7 +44,7 @@ test('saves a dubbed video with subtitles, and all that is needed to watch it of
   const { streams, chapters } = lookInside(item().file!);
   assert.deepEqual(streams.map(({ kind, language }) => `${kind} ${language ?? ''}`.trim()), ['video', 'audio spa', 'audio eng', 'subtitle eng', 'subtitle spa']);
   assert.equal(chapters.length, 2);
-  assert.equal(item().label, '1080p · Spanish, English · 2 subtitles');
+  assert.equal(item().label, '1080p, Spanish and English, 2 subtitles');
   assert.deepEqual(readFileSync(item().picture!), readFileSync('tests/fixtures/media/thumbnail.jpg'));
   assert.deepEqual(item().subtitles.map(({ label }) => label), ['English', 'Spanish (automatic)']);
   assert.match(readFileSync(item().subtitles[1]!.file, 'utf8'), /Hola/);
@@ -53,21 +53,27 @@ test('saves a dubbed video with subtitles, and all that is needed to watch it of
 
 test('goes on after SwayDown was closed in the middle', { timeout: 40_000 }, async () => {
   server.moods.set('sound-es.webm', 'slow');
+  server.asked.length = 0;
   const first = make();
   const id = first.queue.add({ url: 'x', title: 'x', wishes });
   const work = join(first.folder, 'work', id);
-  const half = await until(() => {
+  const arrived = () => {
     try {
-      return readdirSync(work).find((name) => name.startsWith('251-1') && name.endsWith('.part'));
+      const half = readdirSync(work).find((name) => name.startsWith('251-1') && name.endsWith('.part'));
+      return half ? statSync(join(work, half)).size : 0;
     } catch {
-      return undefined;
+      return 0;
     }
-  }, 'the sound to begin', 15_000);
+  };
+  await until(() => server.asked.some(({ path }) => path === 'sound-es.webm'), 'the sound to begin', 15_000);
   // Long enough for a few kilobytes, far too short for all of it.
   await new Promise((done) => setTimeout(done, 900));
   await first.queue.stopAll();
   assert.deepEqual(readdirSync(first.save), [], 'no half film is left where films go');
-  assert.ok(readFileSync(join(work, half)).length > 1000, 'what had arrived is on the disk');
+  // The downloader keeps the last bit in memory and saves it when it is asked to stop. Windows has
+  // no way to ask, so there that bit, up to 128 KB, is fetched again.
+  const asksFirst = process.platform !== 'win32';
+  if (asksFirst) assert.ok(arrived() > 1000, 'what had arrived is kept');
 
   server.moods.clear();
   server.asked.length = 0;
@@ -77,6 +83,6 @@ test('goes on after SwayDown was closed in the middle', { timeout: 40_000 }, asy
   await until(() => ['done', 'failed'].includes(item().state), 'it to finish', 20_000);
   assert.equal(item().state, 'done');
   assert.ok(!server.asked.some(({ path }) => path === 'picture.mp4'), 'what was complete is not fetched again');
-  assert.ok(server.asked.some(({ path, range }) => path === 'sound-es.webm' && /^bytes=[1-9]/.test(range ?? '')));
+  if (asksFirst) assert.ok(server.asked.some(({ path, range }) => path === 'sound-es.webm' && /^bytes=[1-9]/.test(range ?? '')));
   assert.equal(lookInside(item().file!).streams.length, 5);
 });

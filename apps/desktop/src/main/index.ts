@@ -2,14 +2,15 @@
 
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { app, dialog, ipcMain, net, shell } from 'electron';
 import type { AppActions, AppState } from '../shared/contract.ts';
 import { attachBlocker, buildOnThread } from './blocking/attach.ts';
-import { Blocker } from './blocking/blocker.ts';
-import { ListStore } from './blocking/lists.ts';
-import { findDataFolder, useDataFolder } from './data-folder.ts';
+import { Blocker, listsInUse } from './blocking/blocker.ts';
+import { FILTER_LISTS, ListStore } from './blocking/lists.ts';
+import { findDataFolder, useDataFolder, type DataPlace } from './data-folder.ts';
 import { toolPaths } from './downloads/processes.ts';
+import { Downloads } from './downloads/service.ts';
 import { MainWindow } from './main-window.ts';
 import { setApplicationMenu } from './menus.ts';
 import { isSwayPage } from './navigation.ts';
@@ -29,12 +30,40 @@ if (place.problem) {
 } else {
   useDataFolder(app, place.folder);
   // A second SwayDown hands over to the first and leaves.
-  if (app.requestSingleInstanceLock()) void app.whenReady().then(() => start(place.folder));
+  if (app.requestSingleInstanceLock()) void app.whenReady().then(() => start(place));
   else app.quit();
 }
 
-function start(dataFolder: string): void {
+function start(place: Extract<DataPlace, { problem?: never }>): void {
+  const dataFolder = place.folder;
   const settings = new SettingsStore(dataFolder);
+  const fetch = (url: string, init?: { signal: AbortSignal }) => net.fetch(url, init);
+  let main: MainWindow | null = null;
+  const session = openYouTubeSession(() => main?.window ?? null);
+
+  // ---- blocking
+
+  const resources = (name: string) => (app.isPackaged ? join(process.resourcesPath, name) : join(app.getAppPath(), 'build', name));
+  const build = buildOnThread(__dirname);
+  const lists = new ListStore({ folder: join(dataFolder, 'lists'), bundled: resources('lists'), fetch });
+  const blocker = new Blocker({
+    lists,
+    folder: join(dataFolder, 'lists'),
+    prebuilt: resources('lists'),
+    fixes: readFileSync(join(__dirname, 'page-fixes.json'), 'utf8'),
+    build,
+  });
+  attachBlocker(blocker, session);
+  servePageScripts(join(__dirname, 'page'), session, blocker, settings);
+  let blocking = settings.get().blocking;
+  settings.onChange((now) => {
+    if (JSON.stringify(now.blocking) === JSON.stringify(blocking)) return;
+    blocking = now.blocking;
+    void blocker.apply(blocking).then(() => blocker.refresh(), console.error).then(tell);
+  });
+
+  // ---- downloads
+
   const tools = toolPaths({
     platform: process.platform,
     arch: process.arch,
@@ -42,73 +71,175 @@ function start(dataFolder: string): void {
     project: app.isPackaged ? null : app.getAppPath(),
     engine: process.execPath,
   });
-  let main: MainWindow | null = null;
-  const session = openYouTubeSession(() => main?.window ?? null);
-
-  const bundledLists = app.isPackaged
-    ? join(process.resourcesPath, 'lists')
-    : join(app.getAppPath(), 'build', 'lists');
-  const listFolder = join(dataFolder, 'lists');
-  const build = buildOnThread(__dirname);
-  const blocker = new Blocker({
-    lists: new ListStore({ folder: listFolder, bundled: bundledLists, fetch: (url, init) => net.fetch(url, init) }),
-    folder: listFolder,
-    prebuilt: bundledLists,
-    fixes: readFileSync(join(__dirname, 'page-fixes.json'), 'utf8'),
-    build,
+  const downloads = new Downloads({
+    dataFolder,
+    tools,
+    bundledVersion: readVersion(join(dirname(tools.downloader), 'version.txt')),
+    settings,
+    usualFolder: place.downloads ?? app.getPath('downloads'),
+    fetch,
+    // Everything YouTube itself would be sent. Asking by domain leaves out some of its cookies.
+    cookies: () => session.cookies.get({ url: 'https://www.youtube.com/' }),
+    onChange: tell,
   });
-  attachBlocker(blocker, session);
-  servePageScripts(join(__dirname, 'page'), session, blocker, settings);
+  settings.onChange(() => downloads.queue.settingsChanged());
 
-  const actions: AppActions = {
-    back: () => main?.youtube.webContents.navigationHistory.goBack(),
-    forward: () => main?.youtube.webContents.navigationHistory.goForward(),
-    reload: () => main?.youtube.webContents.reload(),
-    tryAgain: () => main?.tryAgain(),
-    closeNotice: () => main?.setNotice(null),
-  };
-  const state = (): AppState => ({
-    platform: process.platform,
-    ...window.state(),
-    blocking: { enabled: settings.get().blocking.enabled, blocked: blocker.blocked },
-  });
-  const ui = serveUi(join(__dirname, 'ui'), state, actions);
+  // ---- the window
 
   const window = new MainWindow({
     session,
     settings,
     preloads: join(__dirname, 'preload'),
     openOutside: (url) => void shell.openExternal(url),
-    onChange: () => main && ui.push(),
+    onChange: tell,
+    onPage: (address) => {
+      if (main?.state().panel === 'download') void downloads.look(address);
+    },
   });
   main = window;
-  setApplicationMenu(actions);
+  const { youtube } = window;
+  const open = (id: string) => downloads.queue.list().find((item) => item.id === id)?.file ?? null;
 
+  const actions: AppActions = {
+    back: () => youtube.webContents.navigationHistory.goBack(),
+    forward: () => youtube.webContents.navigationHistory.goForward(),
+    reload: () => youtube.webContents.reload(),
+    tryAgain: () => window.tryAgain(),
+    closeNotice: () => window.setNotice(null),
+
+    openPanel(section) {
+      if (section === 'download') void downloads.look(youtube.webContents.getURL());
+      window.openPanel(section);
+    },
+    closePanel: () => window.closePanel(),
+
+    lookWithAccount: () => void downloads.lookWithAccount(),
+    download(choice) {
+      downloads.download(choice);
+      window.openPanel('downloads');
+    },
+    stopDownload: (id) => downloads.queue.cancel(id),
+    retryDownload: (id, useAccount) => downloads.queue.retry(id, useAccount ? { useAccount } : {}),
+    forgetDownload: (id) => downloads.queue.remove(id),
+    watchDownload(id) {
+      const file = open(id);
+      if (file) void shell.openPath(file);
+    },
+    showDownload(id) {
+      const file = open(id);
+      if (file) shell.showItemInFolder(file);
+    },
+
+    changeSettings: (change) => void settings.update(change),
+    async chooseDownloadFolder() {
+      const { canceled, filePaths } = await dialog.showOpenDialog(window.window, {
+        title: 'Save downloads to',
+        defaultPath: downloads.folder,
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      if (!canceled && filePaths[0]) settings.update({ downloads: { folder: filePaths[0] } });
+    },
+    openDataFolder: () => void shell.openPath(dataFolder),
+    async updateLists() {
+      const { updated, failed } = await blocker.refresh(true);
+      tell();
+      return updated.length > 0 || failed.length === 0;
+    },
+    async updateDownloader() {
+      const result = await downloads.updates.check(true);
+      tell();
+      return result;
+    },
+  };
+
+  const state = (): AppState => {
+    const now = settings.get();
+    const inUse = listsInUse(now.blocking);
+    return {
+      platform: process.platform,
+      ...window.state(),
+      subject: downloads.subject,
+      downloads: downloads.queue.list(),
+      blocking: {
+        enabled: now.blocking.enabled,
+        blocked: blocker.blocked,
+        lists: FILTER_LISTS.map(({ id, title, about }) => ({ id, title, about, on: inUse.includes(id) })),
+        ownRules: now.blocking.ownRules,
+        updatedAt: lists.updatedAt(inUse),
+      },
+      settings: now,
+      places: { downloads: downloads.folder, data: dataFolder, portable: place.kind === 'portable' },
+      versions: { app: app.getVersion(), engine: process.versions.chrome ?? '', downloader: downloads.updates.current().version },
+    };
+  };
+  const ui = serveUi(join(__dirname, 'ui'), state, actions);
+  const push = atMostEvery(100, () => ui.push());
+  function tell(): void {
+    if (main) push();
+  }
+
+  settings.onChange(tell);
+  blocker.onCount(tell);
+  setApplicationMenu(actions);
   ipcMain.on('youtube:dark', (event, dark: unknown) => {
-    if (event.sender === window.youtube.webContents && isSwayPage(event.senderFrame?.url ?? '')) {
-      window.setDark(dark === true);
-    }
+    if (event.sender === youtube.webContents && isSwayPage(event.senderFrame?.url ?? '')) window.setDark(dark === true);
   });
+
+  // ---- coming and going
+
   app.on('second-instance', () => window.show());
   app.on('activate', () => window.show());
   app.on('window-all-closed', () => app.quit());
-  let counted: NodeJS.Timeout | null = null;
-  blocker.onCount(() => {
-    // A page can have hundreds of requests stopped in a moment. The bar needs to hear of it once.
-    counted ??= setTimeout(() => {
-      counted = null;
-      ui.push();
-    }, 250);
+  let ready = false;
+  app.on('will-quit', (event) => {
+    if (ready) return;
+    // Downloads get a moment to put what they have on the disk, but not forever.
+    event.preventDefault();
+    const moment = new Promise((done) => setTimeout(done, 5000));
+    void Promise.race([downloads.queue.stopAll(), moment]).finally(() => {
+      ready = true;
+      // Not at once: the engine ignores being told to quit until it is done hearing "not yet".
+      setImmediate(() => app.quit());
+    });
   });
 
   // YouTube opens only when the blocker is ready, so that the first video has no ads either.
-  void blocker.start(settings.get().blocking).catch(console.error).then(async () => {
+  void blocker.start(blocking).catch(console.error).then(async () => {
     await window.open();
-    void blocker.refresh();
-    setInterval(() => void blocker.refresh(), 3600_000).unref();
+    const keepFresh = () => {
+      void blocker.refresh().then(tell);
+      void downloads.updates.check().then(tell);
+    };
     const report = process.env['SWAYDOWN_SELF_TEST'];
-    if (report) void selfTest(report, { window, tools, data: dataFolder, blocker, build });
+    if (report) return selfTest(report, { window, tools, data: dataFolder, blocker, build });
+    keepFresh();
+    setInterval(keepFresh, 3600_000).unref();
   });
+}
+
+function readVersion(file: string): string {
+  try {
+    return readFileSync(file, 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
+/** Runs something at once, and again later if it was asked for in the meantime. */
+function atMostEvery(pause: number, run: () => void): () => void {
+  let resting = false;
+  let wanted = false;
+  return function again() {
+    if (resting) return void (wanted = true);
+    resting = true;
+    run();
+    setTimeout(() => {
+      resting = false;
+      if (!wanted) return;
+      wanted = false;
+      again();
+    }, pause);
+  };
 }
 
 function explainAndLeave(problem: 'portable-not-writable' | 'mac-hidden-copy', folder: string): void {
@@ -118,7 +249,7 @@ function explainAndLeave(problem: 'portable-not-writable' | 'mac-hidden-copy', f
     problem === 'mac-hidden-copy'
       ? [
           'One more step before the first start',
-          'macOS is running this portable version from a hidden copy, so it can\'t reach its own folder.\n\nOpen Terminal, type the line below with a space at the end, drag the SwayDown folder into the window, and press Return. Then open SwayDown again.\n\nxattr -cr',
+          "macOS is running this portable version from a hidden copy, so it can't reach its own folder.\n\nOpen Terminal, type the line below with a space at the end, drag the SwayDown folder into the window, and press Return. Then open SwayDown again.\n\nxattr -cr",
         ]
       : [
           "SwayDown can't save to its folder",

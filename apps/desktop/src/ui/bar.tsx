@@ -1,54 +1,76 @@
 // The strip above YouTube, and what shows in YouTube's place when it can't be reached.
 
 import { render } from 'preact';
+import type { AppState, Section } from '../shared/contract.ts';
+import './theme.css';
 import './bar.css';
+import { Glyph, Mark } from './glyphs.tsx';
 import { sway, useAppState } from './sway.ts';
 
-function Icon({ path }: { path: string }) {
+const ACTIVE = ['waiting', 'preparing', 'downloading', 'saving'];
+
+function Downloads({ downloads, open }: { downloads: AppState['downloads']; open: boolean }) {
+  const active = downloads.filter(({ state }) => ACTIVE.includes(state));
+  const name = active.length ? `${active.length} download${active.length === 1 ? '' : 's'} running` : 'Downloads';
+  const total = active.reduce((sum, item) => sum + (item.total ?? 0), 0);
+  const done = active.reduce((sum, item) => sum + (item.total ? item.done : 0), 0);
+  const around = 2 * Math.PI * 14;
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d={path} />
-    </svg>
+    <button class={`round ${active.length ? 'running' : ''}`} aria-label={name} title={name} aria-pressed={open} onClick={() => sway.openPanel('downloads')}>
+      <Glyph name="list" />
+      {active.length > 0 && (
+        <svg class="ring" viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="14" stroke-opacity="0.25" />
+          <circle cx="16" cy="16" r="14" stroke-dasharray={around} stroke-dashoffset={around * (1 - (total ? done / total : 0))} />
+        </svg>
+      )}
+    </button>
   );
 }
-
-const ICONS = {
-  back: 'M15 5l-7 7 7 7',
-  forward: 'M9 5l7 7-7 7',
-  reload: 'M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5',
-  close: 'M6 6l12 12M18 6L6 18',
-  shield: 'M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z',
-};
 
 function Bar() {
   const state = useAppState();
   if (!state) return null;
   document.documentElement.classList.toggle('dark', state.dark);
-  const { navigation, notice, trouble } = state;
+  const { navigation, notice, trouble, panel, blocking, downloads } = state;
+  const toggle = (section: Section) => (panel === section ? sway.closePanel() : sway.openPanel(section));
   return (
     <>
       <header>
-        <button class="icon" aria-label="Back" title="Back" disabled={!navigation.back} onClick={() => sway.back()}>
-          <Icon path={ICONS.back} />
+        <button class="round" aria-label="Back" title="Back" disabled={!navigation.back} onClick={() => sway.back()}>
+          <Glyph name="back" />
         </button>
-        <button class="icon" aria-label="Forward" title="Forward" disabled={!navigation.forward} onClick={() => sway.forward()}>
-          <Icon path={ICONS.forward} />
+        <button class="round" aria-label="Forward" title="Forward" disabled={!navigation.forward} onClick={() => sway.forward()}>
+          <Glyph name="forward" />
         </button>
-        <button class="icon" aria-label="Reload" title="Reload" onClick={() => sway.reload()}>
-          <Icon path={ICONS.reload} />
+        <button class="round" aria-label="Reload" title="Reload" onClick={() => sway.reload()}>
+          <Glyph name="reload" />
         </button>
         <div class="grow" />
         {notice && (
           <div class="notice" role="status" title={notice.detail}>
             <span>{notice.text}</span>
-            <button class="icon" aria-label="Close message" onClick={() => sway.closeNotice()}>
-              <Icon path={ICONS.close} />
+            <button class="round" aria-label="Close message" onClick={() => sway.closeNotice()}>
+              <Glyph name="close" />
             </button>
           </div>
         )}
-        <button class="shield" aria-label={`${state.blocking.blocked} blocked`} title="Ads and trackers blocked since you opened SwayDown">
-          <Icon path={ICONS.shield} />
-          {state.blocking.blocked || ''}
+        <button class="round own" aria-label="Download this video" title="Download this video" aria-pressed={panel === 'download'} onClick={() => toggle('download')}>
+          <Mark />
+        </button>
+        <Downloads downloads={downloads} open={panel === 'downloads'} />
+        <button
+          class="count"
+          aria-label={blocking.enabled ? `${blocking.blocked} blocked` : 'Nothing is blocked'}
+          title={blocking.enabled ? 'Ads and trackers blocked since you opened SwayDown' : 'Blocking is off'}
+          aria-pressed={panel === 'blocking'}
+          onClick={() => toggle('blocking')}
+        >
+          <Glyph name="shield" />
+          {blocking.enabled ? blocking.blocked || '' : 'Off'}
+        </button>
+        <button class="round" aria-label="Settings" title="Settings" aria-pressed={panel === 'settings'} onClick={() => toggle('settings')}>
+          <Glyph name="sliders" />
         </button>
       </header>
       {trouble && (
@@ -59,9 +81,7 @@ function Bar() {
               ? 'Connect to the internet to watch YouTube.'
               : 'Your connection works, but YouTube could not be reached.'}
           </p>
-          <button class="solid" onClick={() => sway.tryAgain()}>
-            Try again
-          </button>
+          <button onClick={() => sway.tryAgain()}>Try again</button>
         </main>
       )}
     </>
