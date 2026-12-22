@@ -84,6 +84,8 @@ appTest('full screen covers the bar and leaving it brings the bar back', () =>
       return now.view.y === 0 && now;
     }, 'the video to cover the window');
     assert.deepEqual(full.view, { x: 0, y: 0, width: full.width, height: full.height });
+    // The window changes a moment before the page considers itself full screen.
+    await it.youtube.waitForFunction(() => document.fullscreenElement);
     await it.youtube.evaluate(() => document.exitFullscreen());
     await until(async () => (await viewBounds(it)).view.y === BAR, 'the bar to come back');
   }));
