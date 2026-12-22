@@ -106,6 +106,7 @@ legend { padding: 0 0 6px; font-size: 15px; font-weight: 640; }
 .quiet .choice input { margin-top: 1px; }
 .quiet small { display: block; font-size: 13px; color: var(--reed); }
 .more { margin: 6px 0 0 30px; }
+legend + .more { margin: 0; }
 
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 44px; padding: 6px 0; }
 .setting b { display: block; font-weight: 500; }
@@ -140,6 +141,11 @@ legend { padding: 0 0 6px; font-size: 15px; font-weight: 640; }
 .item .do .round { width: 28px; height: 28px; margin: -2px 0 -2px -5px; color: var(--reed); }
 .item .do .round:hover { background: var(--kelp); color: var(--foam); }
 .item .do .round .glyph { width: 17px; height: 17px; }
+.items + .items .item:first-child { box-shadow: 0 -1px 0 var(--kelp); }
+.paused { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; padding: 12px 14px; border-radius: 10px; background: var(--deep); font-size: 13px; }
+.paused p { flex: 1; color: var(--foam); }
+.videos { position: relative; }
+.videos > .word { position: absolute; right: 0; margin-top: -30px; }
 .items-head { display: flex; justify-content: space-between; align-items: baseline; color: var(--reed); }
 
 /* The line that gives SwayDown its look: it sways while something is on its way, and lies still

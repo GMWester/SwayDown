@@ -1,5 +1,7 @@
 // What is being saved, and what has been.
 
+import { memo } from 'preact/compat';
+import { useState } from 'preact/hooks';
 import { bytes } from '../../../../../packages/core/src/format.ts';
 import { parseYouTubeUrl } from '../../../../../packages/core/src/youtube-url.ts';
 import type { AppState } from '../../shared/contract.ts';
@@ -9,10 +11,17 @@ import { sway } from '../sway.ts';
 type Item = AppState['downloads'][number];
 
 const ACTIVE = ['waiting', 'preparing', 'downloading', 'saving'];
+/** How many rows of each kind show before somebody asks for all of them. */
+const MOST_WAITING = 10;
+const MOST_ENDED = 60;
 
 export function DownloadsSection({ state }: { state: AppState }) {
-  const { downloads } = state;
+  const { downloads, paused } = state;
   const active = downloads.filter((item) => ACTIVE.includes(item.state));
+  const running = active.filter((item) => item.state !== 'waiting');
+  // The list is newest first, and the oldest gets the next turn.
+  const waiting = active.filter((item) => item.state === 'waiting').reverse();
+  const ended = downloads.filter((item) => !ACTIVE.includes(item.state));
   return (
     <div class="section" role="tabpanel" aria-labelledby="tab-downloads">
       {!downloads.length && (
@@ -24,21 +33,50 @@ export function DownloadsSection({ state }: { state: AppState }) {
       {active.length > 1 && (
         <div class="items-head">
           <span>{active.length} on their way</span>
-          <button class="word" onClick={() => active.forEach(({ id }) => void sway.stopDownload(id))}>
+          <button class="word" onClick={() => sway.stopAllDownloads()}>
             Stop all
           </button>
         </div>
       )}
-      <ul class="items">
-        {downloads.map((item) => (
-          <Row key={item.id} item={item} />
-        ))}
-      </ul>
+      {paused && (
+        <div class="paused">
+          <p>{paused.message}</p>
+          <button class="plain" onClick={() => sway.goOnDownloading()}>
+            Go on
+          </button>
+        </div>
+      )}
+      <Rows items={running} most={Infinity} />
+      <Rows items={waiting} most={MOST_WAITING} more="waiting" />
+      <Rows items={ended} most={MOST_ENDED} more="earlier ones" />
     </div>
   );
 }
 
-function Row({ item }: { item: Item }) {
+function Rows({ items, most, more }: { items: Item[]; most: number; more?: string }) {
+  const [all, setAll] = useState(false);
+  if (!items.length) return null;
+  const shown = all ? items : items.slice(0, most);
+  return (
+    <>
+      <ul class="items">
+        {shown.map((item) => (
+          <Row key={item.id} item={item} />
+        ))}
+      </ul>
+      {items.length > shown.length && (
+        <button class="word" onClick={() => setAll(true)}>
+          Show {items.length - shown.length} more {more}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Every update brings a new copy of the whole list, so rows are compared by what is in them. */
+const Row = memo(RowOf, (before: { item: Item }, after: { item: Item }) => JSON.stringify(before.item) === JSON.stringify(after.item));
+
+function RowOf({ item }: { item: Item }) {
   const { id, title, state } = item;
   const target = parseYouTubeUrl(item.url);
   const picture = target?.kind === 'video' && <img src={`https://i.ytimg.com/vi/${target.videoId}/mqdefault.jpg`} alt="" loading="lazy" />;

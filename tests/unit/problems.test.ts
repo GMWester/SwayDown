@@ -6,6 +6,8 @@ const cases: [kind: string, said: string][] = [
   ['needs-account', 'ERROR: [youtube] x: Sign in to confirm your age. This video may be inappropriate for some users. Use --cookies-from-browser or --cookies'],
   ['needs-account', "ERROR: [youtube] x: Private video. Sign in if you've been granted access to this video. Use --cookies"],
   ['needs-account', 'ERROR: [youtube] x: Join this channel to get access to members-only content like this video, and other exclusive perks.'],
+  ['needs-account', 'ERROR: [youtube:tab] WL: YouTube said: The playlist does not exist.'],
+  ['needs-account', 'ERROR: [youtube:tab] PLx: YouTube said: This playlist is private.'],
   ['robot-check', 'ERROR: [youtube] x: Sign in to confirm you’re not a bot. This helps protect our community. Use --cookies-from-browser or --cookies'],
   ['robot-check', "ERROR: [youtube] x: Sign in to confirm you're not a bot"],
   ['robot-check', 'ERROR: [youtube] x: Video unavailable. YouTube is requiring a captcha challenge before playback'],

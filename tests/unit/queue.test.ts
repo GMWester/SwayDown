@@ -24,7 +24,7 @@ async function until<T>(check: () => T, what: string): Promise<NonNullable<T>> {
 }
 
 /** A downloader whose fetching goes on until the test says how it ends. */
-function make(options: { folder?: string; save?: string; atOnce?: number; tools?: Partial<QueueTools>; free?: number; updates?: () => Promise<boolean> } = {}) {
+function make(options: { folder?: string; save?: string; atOnce?: number; tools?: Partial<QueueTools>; free?: number; updates?: () => Promise<boolean>; pace?: { free: number; pause: number } } = {}) {
   const folder = options.folder ?? temp('queue');
   const save = options.save ?? temp('videos');
   const running: { job: FetchJob; progress: (progress: FetchProgress) => void; finish(): void; fail(error: Error): void; cookiesSeen: string | null }[] = [];
@@ -55,6 +55,7 @@ function make(options: { folder?: string; save?: string; atOnce?: number; tools?
     settings: () => ({ folder: save, atOnce: options.atOnce ?? 2, prefer: 'smallest' }),
     free: async () => options.free ?? Infinity,
     ...(options.updates ? { update: options.updates } : {}),
+    ...(options.pace ? { pace: options.pace } : {}),
   });
   const add = (id: string, more: Partial<DownloadRequest> = {}) => queue.add({ url: `https://www.youtube.com/watch?v=${id}`, title: id, wishes, ...more });
   const item = (id: string) => queue.list().find((one) => one.id === id)!;
@@ -315,4 +316,77 @@ test('tells about every change', async () => {
   await until(() => item(id).state === 'done', 'it to finish');
   assert.deepEqual([...new Set(heard)], ['waiting', 'preparing', 'downloading', 'saving', 'done']);
   await queue.stopAll();
+});
+
+test('when YouTube holds back, the rest waits instead of failing one after another', async () => {
+  const { add, item, running, queue } = make({ atOnce: 1 });
+  const ids = ['a', 'b', 'c'].map((id) => add(id));
+  (await until(() => running[0], 'it to start')).fail(new DownloadProblem(explainProblem("Sign in to confirm you're not a bot")));
+  await until(() => queue.paused, 'the queue to pause');
+  await new Promise((done) => setTimeout(done, 30));
+  assert.deepEqual(ids.map((id) => item(id).state), ['failed', 'waiting', 'waiting']);
+  assert.equal(queue.paused?.kind, 'robot-check');
+  queue.goOn();
+  assert.equal(queue.paused, null);
+  await until(() => running.length === 2, 'the next to start');
+  assert.deepEqual(ids.map((id) => item(id).state).sort(), ['downloading', 'waiting', 'waiting'], 'the one that failed gets another turn too');
+  await queue.stopAll();
+});
+
+test('a single download that fails holds nothing up', async () => {
+  const { add, item, running, queue } = make();
+  const id = add('a');
+  (await until(() => running[0], 'it to start')).fail(offline());
+  await until(() => item(id).state === 'failed', 'it to fail');
+  assert.equal(queue.paused, null);
+  add('b');
+  await until(() => running[1], 'the next to start');
+  await queue.stopAll();
+});
+
+test('adds a whole playlist in one go, in order', () => {
+  const { queue } = make({ atOnce: 1 });
+  let changes = 0;
+  queue.onChange(() => (changes += 1));
+  queue.addAll(Array.from({ length: 500 }, (_, i) => ({ url: `https://www.youtube.com/watch?v=v${i}`, title: `Video ${i}`, wishes })));
+  assert.equal(queue.list().length, 500);
+  assert.ok(changes < 5, `${changes} changes`);
+  assert.equal(queue.list().at(-1)!.title, 'Video 0', 'the first one is the oldest, so it goes first');
+});
+
+test('stopping everything at once also takes back what still waits', async () => {
+  const { queue, item, running } = make({ atOnce: 1 });
+  queue.addAll(['a', 'b', 'c'].map((id) => ({ url: `https://www.youtube.com/watch?v=${id}`, title: id, wishes })));
+  await until(() => running[0], 'the first to start');
+  assert.match(running[0]!.job.info.webpage_url!, /v=a$/);
+  let changes = 0;
+  queue.onChange(() => (changes += 1));
+  queue.cancelAll();
+  await until(() => queue.active === 0, 'all to stop');
+  assert.deepEqual(queue.list().map(({ id, state, interrupted }) => [item(id).title, state, interrupted]), [['c', 'cancelled', false], ['b', 'cancelled', false], ['a', 'cancelled', false]]);
+  assert.ok(changes < 4, `${changes} changes`);
+});
+
+test('after a good number of videos it takes its time, because YouTube only hands out so many an hour', async () => {
+  const { queue, running, asked } = make({ atOnce: 3, pace: { free: 2, pause: 150 } });
+  queue.addAll(['a', 'b', 'c', 'd'].map((id) => ({ url: `https://www.youtube.com/watch?v=${id}`, title: id, wishes })));
+  await until(() => running.length === 2, 'the first two to start');
+  await new Promise((done) => setTimeout(done, 60));
+  assert.equal(asked.length, 2, 'the third waits although there is room for it');
+  await until(() => running.length === 3, 'the third to start after a pause');
+  assert.equal(asked.length, 3);
+  await queue.stopAll();
+  await new Promise((done) => setTimeout(done, 200));
+  assert.equal(asked.length, 3, 'nothing starts after closing');
+});
+
+test('a long list is written to the disk once for many changes, and always before closing', async () => {
+  const { queue, folder } = make({ atOnce: 1 });
+  const file = join(folder, 'downloads.json');
+  queue.addAll(Array.from({ length: 300 }, (_, i) => ({ url: `https://www.youtube.com/watch?v=v${i}`, title: `Video ${i}`, wishes })));
+  await until(() => existsSync(file), 'the list to be saved');
+  assert.equal((JSON.parse(readFileSync(file, 'utf8')) as unknown[]).length, 300);
+  queue.cancelAll();
+  await queue.stopAll();
+  assert.ok((JSON.parse(readFileSync(file, 'utf8')) as { state: string }[]).every(({ state }) => state === 'cancelled'));
 });

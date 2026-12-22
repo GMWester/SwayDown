@@ -1,24 +1,28 @@
 // What SwayDown's own pages (the bar and the panel) are told, and what they may ask for.
 
 import type { Problem } from '../../../../packages/core/src/problems.ts';
-import type { Settings, SettingsChange } from '../../../../packages/core/src/settings.ts';
+import type { Preferences, Settings, SettingsChange } from '../../../../packages/core/src/settings.ts';
 import type { Choice, VideoOptions } from '../../../../packages/core/src/video-options.ts';
+import type { Playlist } from '../main/downloads/downloader.ts';
 import type { DownloadItem } from '../main/downloads/queue.ts';
 
 export type Section = 'download' | 'downloads' | 'blocking' | 'settings';
 
-/** What the Download section is about. */
+/** What the first section of the panel is about. */
 export type Subject =
   | { state: 'none' }
-  | { state: 'looking' }
-  | { state: 'video'; options: VideoOptions; choice: Choice; usesAccount: boolean }
-  | { state: 'problem'; problem: Problem };
+  | { state: 'looking'; at: 'video' | 'playlist' }
+  | { state: 'video'; options: VideoOptions; choice: Choice; usesAccount: boolean; playlistId: string | null }
+  | { state: 'playlist'; id: string; playlist: Playlist; wishes: Preferences; usesAccount: boolean }
+  | { state: 'problem'; at: 'video' | 'playlist'; problem: Problem };
 
 export interface AppState {
   platform: string;
   /** Follows YouTube's own light or dark theme. */
   dark: boolean;
   navigation: { back: boolean; forward: boolean; loading: boolean };
+  /** What the page on screen is about, if it can be downloaded. */
+  onScreen: 'video' | 'playlist' | null;
   /** Why YouTube is not on screen, when it is not. */
   trouble: 'offline' | 'unreachable' | null;
   /** Something the person should know, shown until they close it. */
@@ -27,6 +31,8 @@ export interface AppState {
   subject: Subject;
   /** Newest first. */
   downloads: DownloadItem[];
+  /** Why the waiting downloads are not being started, when YouTube wants a break. */
+  paused: Problem | null;
   blocking: {
     enabled: boolean;
     /** Requests stopped since SwayDown was opened. */
@@ -51,10 +57,17 @@ export interface AppActions {
   openPanel(section: Section): void;
   closePanel(): void;
 
-  /** Finds out again what the video can be saved as, this time through the person's account. */
+  /** Shows what an address can be saved as, or the page on screen. */
+  look(address?: string): void;
+  lookAgain(): void;
+  /** Looks again, this time through the person's account. */
   lookWithAccount(): void;
   download(choice: Choice): void;
+  /** Saves these videos of the playlist on show, given by their places in it. */
+  downloadPlaylist(places: number[], wishes: Preferences): void;
   stopDownload(id: string): void;
+  stopAllDownloads(): void;
+  goOnDownloading(): void;
   retryDownload(id: string, useAccount?: boolean): void;
   forgetDownload(id: string): Promise<void>;
   watchDownload(id: string): void;

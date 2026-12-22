@@ -9,11 +9,11 @@ import { Glyph } from './glyphs.tsx';
 import { BlockingSection } from './sections/blocking.tsx';
 import { DownloadsSection } from './sections/downloads.tsx';
 import { SettingsSection } from './sections/settings.tsx';
-import { VideoSection } from './sections/video.tsx';
+import { isAboutPlaylist, SubjectSection } from './sections/subject.tsx';
 import { sway, useAppState } from './sway.ts';
 
 const SECTIONS: { id: Section; name: string; show: (props: { state: AppState }) => preact.JSX.Element }[] = [
-  { id: 'download', name: 'This video', show: VideoSection },
+  { id: 'download', name: 'This video', show: SubjectSection },
   { id: 'downloads', name: 'Downloads', show: DownloadsSection },
   { id: 'blocking', name: 'Blocking', show: BlockingSection },
   { id: 'settings', name: 'Settings', show: SettingsSection },
@@ -50,7 +50,7 @@ function Panel() {
         <div role="tablist" aria-label="SwayDown" onKeyDown={step} style="display: contents">
           {SECTIONS.map(({ id, name }) => (
             <button key={id} id={`tab-${id}`} role="tab" aria-selected={id === current.id} tabIndex={id === current.id ? 0 : -1} onClick={() => sway.openPanel(id)}>
-              {name}
+              {id === 'download' && isAboutPlaylist(state) ? 'This playlist' : name}
             </button>
           ))}
         </div>

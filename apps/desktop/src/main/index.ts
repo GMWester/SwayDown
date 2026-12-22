@@ -3,7 +3,8 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { app, dialog, ipcMain, net, shell } from 'electron';
+import { app, dialog, ipcMain, net, shell, type IpcMainEvent } from 'electron';
+import { parseYouTubeUrl } from '../../../../packages/core/src/youtube-url.ts';
 import type { AppActions, AppState } from '../shared/contract.ts';
 import { attachBlocker, buildOnThread } from './blocking/attach.ts';
 import { Blocker, listsInUse } from './blocking/blocker.ts';
@@ -12,7 +13,7 @@ import { findDataFolder, useDataFolder, type DataPlace } from './data-folder.ts'
 import { toolPaths } from './downloads/processes.ts';
 import { Downloads } from './downloads/service.ts';
 import { MainWindow } from './main-window.ts';
-import { setApplicationMenu } from './menus.ts';
+import { followRightClicks, setApplicationMenu } from './menus.ts';
 import { isSwayPage } from './navigation.ts';
 import { servePageScripts } from './page-scripts.ts';
 import { selfTest } from './self-test.ts';
@@ -93,11 +94,18 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     openOutside: (url) => void shell.openExternal(url),
     onChange: tell,
     onPage: (address) => {
-      if (main?.state().panel === 'download') void downloads.look(address);
+      if (main?.state().panel !== 'download') return;
+      // What somebody picked from a thumbnail stays until another video is opened.
+      if (!aboutPage && !downloadable(address)) return;
+      aboutPage = true;
+      void downloads.look(address);
     },
   });
   main = window;
   const { youtube } = window;
+  const onScreen = () => youtube.webContents.getURL();
+  /** Whether the panel is about the page on screen, or about something picked by itself. */
+  let aboutPage = true;
   const open = (id: string) => downloads.queue.list().find((item) => item.id === id)?.file ?? null;
 
   const actions: AppActions = {
@@ -108,17 +116,29 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     closeNotice: () => window.setNotice(null),
 
     openPanel(section) {
-      if (section === 'download') void downloads.look(youtube.webContents.getURL());
+      if (section === 'download' && aboutPage) void downloads.look(onScreen());
       window.openPanel(section);
     },
     closePanel: () => window.closePanel(),
 
+    look(address = onScreen()) {
+      aboutPage = address === onScreen();
+      void downloads.look(address);
+      window.openPanel('download');
+    },
+    lookAgain: () => void downloads.lookAgain(),
     lookWithAccount: () => void downloads.lookWithAccount(),
     download(choice) {
       downloads.download(choice);
       window.openPanel('downloads');
     },
+    downloadPlaylist(places, wishes) {
+      downloads.downloadPlaylist(places, wishes);
+      window.openPanel('downloads');
+    },
     stopDownload: (id) => downloads.queue.cancel(id),
+    stopAllDownloads: () => downloads.queue.cancelAll(),
+    goOnDownloading: () => downloads.queue.goOn(),
     retryDownload: (id, useAccount) => downloads.queue.retry(id, useAccount ? { useAccount } : {}),
     forgetDownload: (id) => downloads.queue.remove(id),
     watchDownload(id) {
@@ -158,8 +178,10 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     return {
       platform: process.platform,
       ...window.state(),
+      onScreen: downloadable(onScreen()),
       subject: downloads.subject,
       downloads: downloads.queue.list(),
+      paused: downloads.queue.paused,
       blocking: {
         enabled: now.blocking.enabled,
         blocked: blocker.blocked,
@@ -180,10 +202,19 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
 
   settings.onChange(tell);
   blocker.onCount(tell);
-  setApplicationMenu(actions);
+  const menuActions = { ...actions, openOutside: (url: string) => void shell.openExternal(url) };
+  setApplicationMenu(menuActions);
+  for (const { webContents } of [youtube, window.panel]) followRightClicks(webContents, window.window, menuActions);
+
+  // What the code beside YouTube's page has to say. Nothing else is listened to.
+  const fromYouTube = (event: IpcMainEvent) => event.sender === youtube.webContents && isSwayPage(event.senderFrame?.url ?? '');
   ipcMain.on('youtube:dark', (event, dark: unknown) => {
-    if (event.sender === youtube.webContents && isSwayPage(event.senderFrame?.url ?? '')) window.setDark(dark === true);
+    if (fromYouTube(event)) window.setDark(dark === true);
   });
+  ipcMain.on('youtube:download', (event, address: unknown) => {
+    if (fromYouTube(event) && typeof address === 'string') actions.look(address);
+  });
+  settings.onChange(({ page }) => youtube.webContents.send('youtube:buttons', page));
 
   // ---- coming and going
 
@@ -215,6 +246,12 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     keepFresh();
     setInterval(keepFresh, 3600_000).unref();
   });
+}
+
+/** What an address can be downloaded as. */
+function downloadable(address: string): AppState['onScreen'] {
+  const kind = parseYouTubeUrl(address)?.kind;
+  return kind === 'video' || kind === 'playlist' ? kind : null;
 }
 
 function readVersion(file: string): string {

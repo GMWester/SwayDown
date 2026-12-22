@@ -21,6 +21,11 @@ export function parseYouTubeUrl(input: string): YouTubeTarget | null {
   return { kind: 'other' };
 }
 
+/** A mix goes on for as long as somebody listens, so there is no whole to save. YouTube Music's own albums and lists do end. */
+export function isEndless(playlistId: string): boolean {
+  return /^(RD(?!CLAK)|UL)/.test(playlistId);
+}
+
 export function watchUrl(videoId: string): string {
   return `https://www.youtube.com/watch?v=${videoId}`;
 }

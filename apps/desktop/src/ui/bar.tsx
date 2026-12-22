@@ -32,7 +32,8 @@ function Bar() {
   const state = useAppState();
   if (!state) return null;
   document.documentElement.classList.toggle('dark', state.dark);
-  const { navigation, notice, trouble, panel, blocking, downloads } = state;
+  const { navigation, notice, trouble, panel, blocking, downloads, onScreen } = state;
+  const download = onScreen === 'playlist' ? 'Download this playlist' : 'Download this video';
   const toggle = (section: Section) => (panel === section ? sway.closePanel() : sway.openPanel(section));
   return (
     <>
@@ -55,7 +56,7 @@ function Bar() {
             </button>
           </div>
         )}
-        <button class="round own" aria-label="Download this video" title="Download this video" aria-pressed={panel === 'download'} onClick={() => toggle('download')}>
+        <button class="round own" aria-label={download} title={download} aria-pressed={panel === 'download'} onClick={() => (panel === 'download' ? sway.closePanel() : sway.look())}>
           <Mark />
         </button>
         <Downloads downloads={downloads} open={panel === 'downloads'} />

@@ -25,6 +25,8 @@ const KNOWN: [pattern: RegExp, kind: ProblemKind, message: string][] = [
     'YouTube wants to be sure you are not a robot. Waiting a while usually helps, and so does using your account for this download.'],
   [/confirm your age|age-restricted|inappropriate for some users/i, 'needs-account',
     'YouTube only shows this video to signed-in people who are old enough.'],
+  [/playlist (does not exist|is private|type is unviewable)|channel\/playlist does not exist/i, 'needs-account',
+    'This playlist is private, or it is gone. If it is yours, your account can open it.'],
   [/private video/i, 'needs-account', 'This video is private. Only people it was shared with can download it.'],
   [/members-only|available to this channel's members/i, 'needs-account', "This video is for the channel's members."],
   [/live event will begin|premieres in|premiere will begin/i, 'upcoming', "This video hasn't started yet. It can be downloaded once it is over."],

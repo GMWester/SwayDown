@@ -36,7 +36,7 @@ export interface MainWindowOptions {
 export class MainWindow {
   readonly window: BrowserWindow;
   readonly youtube: WebContentsView;
-  readonly #panel: WebContentsView;
+  readonly panel: WebContentsView;
   readonly #options: MainWindowOptions;
   #section: Section | null = null;
   #panelLeaving: NodeJS.Timeout | undefined;
@@ -80,10 +80,10 @@ export class MainWindow {
     this.youtube.setBackgroundColor(colors.background);
     this.window.contentView.addChildView(this.youtube);
 
-    this.#panel = new WebContentsView({ webPreferences: ownPages });
-    this.#panel.setBackgroundColor('#00000000');
-    this.#panel.setVisible(false);
-    this.window.contentView.addChildView(this.#panel);
+    this.panel = new WebContentsView({ webPreferences: ownPages });
+    this.panel.setBackgroundColor('#00000000');
+    this.panel.setVisible(false);
+    this.window.contentView.addChildView(this.panel);
 
     guard(this.youtube.webContents, options.openOutside, {
       autoHideMenuBar: true,
@@ -99,7 +99,7 @@ export class MainWindow {
     this.window.once('ready-to-show', () => this.window.show());
     await Promise.all([
       this.window.loadURL(`${UI_ORIGIN}bar.html`),
-      this.#panel.webContents.loadURL(`${UI_ORIGIN}panel.html`),
+      this.panel.webContents.loadURL(`${UI_ORIGIN}panel.html`),
     ]);
     this.go(HOME);
   }
@@ -122,8 +122,8 @@ export class MainWindow {
   openPanel(section: Section): void {
     clearTimeout(this.#panelLeaving);
     this.#section = section;
-    this.#panel.setVisible(!this.#videoFillsWindow);
-    this.#panel.webContents.focus();
+    this.panel.setVisible(!this.#videoFillsWindow);
+    this.panel.webContents.focus();
     this.#options.onChange();
   }
 
@@ -133,7 +133,7 @@ export class MainWindow {
     this.#options.onChange();
     this.#panelLeaving = setTimeout(() => {
       if (this.window.isDestroyed()) return;
-      this.#panel.setVisible(false);
+      this.panel.setVisible(false);
       this.youtube.webContents.focus();
     }, PANEL_LEAVES);
   }
@@ -230,7 +230,7 @@ export class MainWindow {
 
   #fill(fills: boolean): void {
     this.#videoFillsWindow = fills;
-    this.#panel.setVisible(!fills && this.#section !== null);
+    this.panel.setVisible(!fills && this.#section !== null);
     this.#layOut();
   }
 
@@ -239,7 +239,7 @@ export class MainWindow {
     const top = this.#videoFillsWindow ? 0 : BAR_HEIGHT;
     this.youtube.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
     const panel = Math.min(PANEL_WIDTH, width);
-    this.#panel.setBounds({ x: width - panel, y: BAR_HEIGHT, width: panel, height: Math.max(0, height - BAR_HEIGHT) });
+    this.panel.setBounds({ x: width - panel, y: BAR_HEIGHT, width: panel, height: Math.max(0, height - BAR_HEIGHT) });
   }
 
   #colors() {

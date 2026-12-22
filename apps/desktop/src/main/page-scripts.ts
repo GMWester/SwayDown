@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ipcMain, type Session } from 'electron';
+import type { WantedButtons } from '../../../../packages/page/src/isolated/buttons.ts';
 import type { Blocker } from './blocking/blocker.ts';
 import { isSwayPage } from './navigation.ts';
 import type { SettingsStore } from './settings-store.ts';
@@ -11,6 +12,7 @@ export interface PageStart {
   /** Runs in the page itself, before anything of its own. */
   scripts: string;
   css: string;
+  buttons: WantedButtons;
 }
 
 export function servePageScripts(folder: string, session: Session, blocker: Blocker, settings: SettingsStore): void {
@@ -21,7 +23,7 @@ export function servePageScripts(folder: string, session: Session, blocker: Bloc
   ipcMain.on('youtube:start', (event) => {
     const page = event.senderFrame?.url ?? '';
     if (event.sender.session !== session || !isSwayPage(page)) {
-      event.returnValue = { scripts: '', css: '' } satisfies PageStart;
+      event.returnValue = { scripts: '', css: '', buttons: { downloadButtons: false, thumbnailButtons: false } } satisfies PageStart;
       return;
     }
     const wanted = settings.get().page;
@@ -29,6 +31,7 @@ export function servePageScripts(folder: string, session: Session, blocker: Bloc
     event.returnValue = {
       scripts: [scripts, wanted.cleanLinks && own.cleanLinks, wanted.keepPlaying && own.keepPlaying].filter(Boolean).join('\n'),
       css,
+      buttons: { downloadButtons: wanted.downloadButtons, thumbnailButtons: wanted.thumbnailButtons },
     } satisfies PageStart;
   });
 }

@@ -74,7 +74,22 @@ export interface QueueOptions {
   update?(): Promise<boolean>;
   /** Room left on the disk that holds a folder, in bytes. */
   free?(folder: string): Promise<number>;
+  pace?: Pace;
 }
+
+/**
+ * YouTube turns away whoever asks for more than about 300 videos an hour. This many an hour go as
+ * fast as they can; after that there is a pause, in milliseconds, before each one.
+ */
+interface Pace {
+  free: number;
+  pause: number;
+}
+
+const PACE: Pace = { free: 40, pause: 15_000 };
+const HOUR = 3600_000;
+/** How long changes to the list are collected before it is written. */
+const SAVE_AFTER = 250;
 
 interface Entry extends DownloadItem {
   request: DownloadRequest;
@@ -101,6 +116,11 @@ export class DownloadQueue {
   #entries: Entry[];
   #turn = 0;
   #closing = false;
+  #paused: Problem | null = null;
+  /** When videos were started in the last hour, oldest first. */
+  #starts: number[] = [];
+  #nextLater: NodeJS.Timeout | undefined;
+  #saveLater: NodeJS.Timeout | undefined;
 
   constructor(options: QueueOptions) {
     this.#options = options;
@@ -116,7 +136,12 @@ export class DownloadQueue {
   }
 
   add(request: DownloadRequest): string {
-    const entry: Entry = {
+    return this.addAll([request])[0]!;
+  }
+
+  /** Adds many at once, such as a playlist. The first one goes first. */
+  addAll(requests: DownloadRequest[]): string[] {
+    const entries = requests.map((request): Entry => ({
       id: randomUUID().slice(0, 8),
       url: request.url,
       title: request.title,
@@ -133,11 +158,11 @@ export class DownloadQueue {
       position: 0,
       request,
       turn: (this.#turn += 1),
-    };
-    this.#entries.unshift(entry);
+    }));
+    this.#entries.unshift(...entries.toReversed());
     this.#changed();
     this.#next();
-    return entry.id;
+    return entries.map(({ id }) => id);
   }
 
   cancel(id: string): void {
@@ -147,6 +172,31 @@ export class DownloadQueue {
     if (entry?.state !== 'waiting') return;
     entry.state = 'cancelled';
     this.#changed();
+  }
+
+  cancelAll(): void {
+    this.#paused = null;
+    for (const entry of this.#entries) {
+      if (entry.state === 'waiting') entry.state = 'cancelled';
+    }
+    this.#changed();
+    for (const { stop } of this.#running.values()) stop.abort(new Stopped(true));
+  }
+
+  /** Why nothing new is started, when YouTube wants a break. */
+  get paused(): Problem | null {
+    return this.#paused;
+  }
+
+  /** Tries again after a pause, with those YouTube turned away as well. */
+  goOn(): void {
+    if (!this.#paused) return;
+    this.#paused = null;
+    for (const entry of this.#entries) {
+      if (entry.state === 'failed' && entry.problem?.kind === 'robot-check') Object.assign(entry, FRESH);
+    }
+    this.#changed();
+    this.#next();
   }
 
   retry(id: string, change: { useAccount?: boolean } = {}): void {
@@ -175,7 +225,7 @@ export class DownloadQueue {
     const entry = this.#find(id);
     if (!entry) return;
     entry.position = seconds;
-    this.#save();
+    this.#saveLater ??= setTimeout(() => this.#saveNow(), SAVE_AFTER);
   }
 
   /** Starts more at once after that setting was raised. */
@@ -186,6 +236,7 @@ export class DownloadQueue {
   /** Stops everything because SwayDown closes. What was fetched so far is kept for next time. */
   async stopAll(): Promise<void> {
     this.#closing = true;
+    clearTimeout(this.#nextLater);
     for (const entry of this.#entries) {
       if (entry.state === 'waiting') Object.assign(entry, { state: 'cancelled', interrupted: true });
     }
@@ -194,7 +245,7 @@ export class DownloadQueue {
       return ended;
     });
     await Promise.all(ending);
-    this.#save();
+    this.#saveNow();
   }
 
   get active(): number {
@@ -208,10 +259,17 @@ export class DownloadQueue {
   // ---- running
 
   #next(): void {
-    if (this.#closing) return;
+    clearTimeout(this.#nextLater);
+    if (this.#closing || this.#paused) return;
     const waiting = this.#entries.filter(({ state }) => state === 'waiting').sort((a, b) => a.turn - b.turn);
     for (const entry of waiting) {
       if (this.#running.size >= this.#options.settings().atOnce) return;
+      const rest = this.#rest();
+      if (rest > 0) {
+        this.#nextLater = setTimeout(() => this.#next(), rest);
+        return;
+      }
+      this.#starts.push(Date.now());
       const stop = new AbortController();
       const ended = this.#run(entry, stop.signal).finally(() => {
         this.#running.delete(entry.id);
@@ -219,6 +277,14 @@ export class DownloadQueue {
       });
       this.#running.set(entry.id, { stop, ended });
     }
+  }
+
+  /** How long to wait before asking YouTube for another video. */
+  #rest(): number {
+    const { free, pause } = this.#options.pace ?? PACE;
+    const now = Date.now();
+    this.#starts = this.#starts.filter((time) => now - time < HOUR);
+    return this.#starts.length < free ? 0 : this.#starts.at(-1)! + pause - now;
   }
 
   async #run(entry: Entry, signal: AbortSignal): Promise<void> {
@@ -236,6 +302,8 @@ export class DownloadQueue {
     } catch (error) {
       if (!signal.aborted) {
         const why = error instanceof DownloadProblem ? error.problem : explainProblem(String(error));
+        // The rest would only be turned away too, and make YouTube more suspicious.
+        if (why.kind === 'robot-check' && this.#entries.some(({ state }) => state === 'waiting')) this.#paused = why;
         this.#set(entry, { state: 'failed', speed: null, problem: why });
         return;
       }
@@ -364,7 +432,7 @@ export class DownloadQueue {
   }
 
   #changed(): void {
-    this.#save();
+    this.#saveLater ??= setTimeout(() => this.#saveNow(), SAVE_AFTER);
     this.#tell();
   }
 
@@ -372,7 +440,9 @@ export class DownloadQueue {
     for (const listener of this.#listeners) listener();
   }
 
-  #save(): void {
+  #saveNow(): void {
+    clearTimeout(this.#saveLater);
+    this.#saveLater = undefined;
     try {
       saveJson(this.#file, this.#entries);
     } catch {
@@ -394,7 +464,8 @@ export class DownloadQueue {
 /** How every try begins. */
 const FRESH = { state: 'waiting', done: 0, total: null, speed: null, problem: null, interrupted: false } as const;
 
-function refuseImpossible(options: VideoOptions): void {
+/** Some videos can be looked at but not saved. */
+export function refuseImpossible(options: VideoOptions): void {
   if (options.live) {
     throw new DownloadProblem(problem('upcoming', 'live', 'This is live right now. It can be downloaded once it is over.'));
   }

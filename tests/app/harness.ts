@@ -47,7 +47,7 @@ export interface Running {
   /** Where finished videos go in tests. */
   videos: string;
   /** SwayDown's panel, opened at one of its sections. */
-  panel(section: 'This video' | 'Downloads' | 'Blocking' | 'Settings'): Promise<Page>;
+  panel(section: 'This video' | 'This playlist' | 'Downloads' | 'Blocking' | 'Settings'): Promise<Page>;
   /** What the downloader was told to do. */
   asked(): { args: string[]; account: string | null }[];
   close(): Promise<void>;
@@ -128,7 +128,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Running> {
     home,
     videos,
     async panel(section) {
-      const button = { 'This video': 'Download this video', Downloads: /^Downloads$|downloads? running$/, Blocking: /blocked$/, Settings: 'Settings' }[section];
+      const button = { 'This video': 'Download this video', 'This playlist': 'Download this playlist', Downloads: /^Downloads$|downloads? running$/, Blocking: /blocked$/, Settings: 'Settings' }[section];
       await bar.getByRole('button', { name: button }).click();
       const panel = await pageAt(app, (url) => url.startsWith('sway://ui/panel.html'));
       await panel.getByRole('tab', { name: section, exact: true, selected: true }).waitFor();

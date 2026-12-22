@@ -6,15 +6,16 @@ import { join } from 'node:path';
 import { defaultChoice, isPossible, rememberChoice } from '../../../../../packages/core/src/choices.ts';
 import { netscapeCookies } from '../../../../../packages/core/src/cookies.ts';
 import { explainProblem, problem } from '../../../../../packages/core/src/problems.ts';
+import type { Preferences } from '../../../../../packages/core/src/settings.ts';
 import { readOptions, type Choice, type RawInfo } from '../../../../../packages/core/src/video-options.ts';
-import { parseYouTubeUrl, watchUrl } from '../../../../../packages/core/src/youtube-url.ts';
+import { isEndless, parseYouTubeUrl, playlistUrl, watchUrl } from '../../../../../packages/core/src/youtube-url.ts';
 import type { Subject } from '../../shared/contract.ts';
 import type { SettingsStore } from '../settings-store.ts';
 import { Downloader, DownloadProblem, type Access } from './downloader.ts';
 import { DownloaderUpdates } from './downloader-updates.ts';
 import { toWebVtt, writeMkv } from './media-tool.ts';
 import { downloaderArchive, downloaderName, type ToolPaths } from './processes.ts';
-import { DownloadQueue } from './queue.ts';
+import { DownloadQueue, refuseImpossible } from './queue.ts';
 
 /** How long YouTube's answer about a video stays good. The links in it last a few hours. */
 const FRESH_FOR = 20 * 60_000;
@@ -88,46 +89,49 @@ export class Downloads {
   }
 
   /** Finds out what an address can be saved as, and shows it in the panel. */
-  async look(url: string, useAccount = false): Promise<void> {
-    const target = parseYouTubeUrl(url);
-    const address = target?.kind === 'video' ? watchUrl(target.videoId) : null;
-    if (address === this.#url && !useAccount && this.#subject.state !== 'problem') return;
-    this.#looking?.abort();
-    this.#url = address ?? '';
-    if (!address) return this.#show({ state: 'none' });
+  async look(address: string, useAccount = false): Promise<void> {
+    const target = parseYouTubeUrl(address);
+    if (!target || target.kind === 'other') {
+      this.#looking?.abort();
+      this.#url = '';
+      return this.#show({ state: 'none' });
+    }
+    const at = target.kind;
+    const url = at === 'video' ? watchUrl(target.videoId) : playlistUrl(target.playlistId);
+    const playlistId = at === 'video' && target.playlistId && !isEndless(target.playlistId) ? target.playlistId : null;
+    if (url === this.#url && !useAccount && this.#subject.state !== 'problem') {
+      if (this.#subject.state === 'video') this.#show({ ...this.#subject, playlistId });
+      return;
+    }
 
+    this.#looking?.abort();
+    this.#url = url;
     const looking = new AbortController();
     this.#looking = looking;
-    this.#show({ state: 'looking' });
+    this.#show({ state: 'looking', at });
     try {
-      const info = await this.#withAccess(useAccount, looking.signal, (access) => this.#describe(address, access));
-      if (looking.signal.aborted) return;
-      const { prefer, last } = this.#options.settings.get().downloads;
-      const options = readOptions(info, prefer);
-      const why = options.live
-        ? problem('upcoming', 'live', 'This is live right now. It can be downloaded once it is over.')
-        : options.copyProtected
-          ? problem('copy-protected', 'every version is copy-protected')
-          : !options.qualities.length && !options.audio.length
-            ? problem('unavailable', 'no versions', 'YouTube offers nothing to download for this video.')
-            : null;
-      this.#show(why ? { state: 'problem', problem: why } : { state: 'video', options, choice: defaultChoice(options, last), usesAccount: useAccount });
+      const subject = await this.#withAccess(useAccount, looking.signal, (access): Promise<Subject> =>
+        at === 'video' ? this.#lookAtVideo(url, playlistId, access) : this.#lookAtPlaylist(target.playlistId!, access),
+      );
+      if (!looking.signal.aborted) this.#show(subject);
     } catch (error) {
       if (looking.signal.aborted) return;
-      this.#show({ state: 'problem', problem: error instanceof DownloadProblem ? error.problem : explainProblem(String(error)) });
+      const why = error instanceof DownloadProblem ? error.problem : explainProblem(String(error));
+      this.#show({ state: 'problem', at, problem: why });
       // A newer downloader may already know what changed.
-      if (error instanceof DownloadProblem && error.problem.kind === 'outdated' && (await this.updates.check(true)) === 'updated') {
-        this.#url = '';
-        await this.look(url, useAccount);
-      }
+      if (why.kind === 'outdated' && (await this.updates.check(true)) === 'updated' && !looking.signal.aborted) await this.look(address, useAccount);
     }
+  }
+
+  lookAgain(): Promise<void> {
+    return this.look(this.#url);
   }
 
   lookWithAccount(): Promise<void> {
     return this.look(this.#url, true);
   }
 
-  /** Starts saving what the panel is showing. */
+  /** Starts saving the video on show. */
   download(choice: Choice): void {
     const { settings } = this.#options;
     if (this.#subject.state !== 'video' || !isPossible(this.#subject.options, choice)) return;
@@ -135,6 +139,46 @@ export class Downloads {
     const wishes = rememberChoice(options, choice, settings.get().downloads.last);
     settings.update({ downloads: { last: wishes } });
     this.queue.add({ url: options.url, title: options.title, choice, wishes, useAccount: usesAccount });
+  }
+
+  /** Starts saving videos of the playlist on show. An account that opened the playlist is not used for them. */
+  downloadPlaylist(places: number[], wishes: Preferences): void {
+    if (this.#subject.state !== 'playlist') return;
+    const { title, entries } = this.#subject.playlist;
+    this.#options.settings.update({ downloads: { last: wishes } });
+    const { last, playlistFolders } = this.#options.settings.get().downloads;
+    const chosen = new Set(places);
+    this.queue.addAll(
+      entries
+        .map((entry, index) => ({ ...entry, place: index + 1 }))
+        .filter(({ available, place }) => available && chosen.has(place))
+        .map((entry) => ({
+          url: watchUrl(entry.id),
+          title: entry.title,
+          wishes: last,
+          number: { place: entry.place, of: entries.length },
+          ...(playlistFolders ? { subfolder: title } : {}),
+        })),
+    );
+  }
+
+  async #lookAtVideo(url: string, playlistId: string | null, access: Access): Promise<Subject> {
+    const info = await this.#describe(url, access);
+    const { prefer, last } = this.#options.settings.get().downloads;
+    const options = readOptions(info, prefer);
+    refuseImpossible(options);
+    return { state: 'video', options, choice: defaultChoice(options, last), usesAccount: Boolean(access.cookies), playlistId };
+  }
+
+  async #lookAtPlaylist(id: string, access: Access): Promise<Subject> {
+    if (isEndless(id)) {
+      throw new DownloadProblem(problem('unavailable', id, 'This is a mix. YouTube makes it up as you listen, so there is no whole to save.'));
+    }
+    const playlist = await this.#downloader.describePlaylist(playlistUrl(id), access);
+    if (!playlist.entries.some(({ available }) => available)) {
+      throw new DownloadProblem(problem('unavailable', id, 'There is nothing in this playlist that can be downloaded.'));
+    }
+    return { state: 'playlist', id, playlist, wishes: this.#options.settings.get().downloads.last, usesAccount: Boolean(access.cookies) };
   }
 
   async #describe(url: string, access: Access = {}): Promise<RawInfo> {

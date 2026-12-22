@@ -1,70 +1,18 @@
-// What the video on screen can be saved as.
+// What a video can be saved as.
 
 import { useEffect, useState } from 'preact/hooks';
 import { estimateBytes } from '../../../../../packages/core/src/choices.ts';
 import { bytes, duration } from '../../../../../packages/core/src/format.ts';
-import type { ProblemKind } from '../../../../../packages/core/src/problems.ts';
 import type { AudioTrack, Choice, SubtitleTrack, VideoOptions, VideoQuality } from '../../../../../packages/core/src/video-options.ts';
-import type { AppState, Subject } from '../../shared/contract.ts';
+import { playlistUrl } from '../../../../../packages/core/src/youtube-url.ts';
+import type { Subject } from '../../shared/contract.ts';
+import { SaveBar } from '../parts.tsx';
 import { sway } from '../sway.ts';
 
 type Video = Extract<Subject, { state: 'video' }>;
 
-const HEADLINES: Record<ProblemKind, string> = {
-  'needs-account': 'This video needs an account',
-  'robot-check': 'YouTube is holding this back',
-  upcoming: 'Not yet',
-  unavailable: 'Not available',
-  'copy-protected': 'This one is protected',
-  offline: 'No connection',
-  'disk-full': 'The disk is full',
-  folder: 'That folder is locked',
-  outdated: 'YouTube changed something',
-  unknown: "That didn't work",
-};
-
-export function VideoSection({ state }: { state: AppState }) {
-  const { subject } = state;
-  if (subject.state === 'video') return <Choices key={subject.options.id} subject={subject} folder={state.places.downloads} />;
-  return (
-    <div class="section" role="tabpanel" aria-labelledby="tab-download">
-      {subject.state === 'looking' && (
-        <div class="tell">
-          <h1>Looking at this video</h1>
-          <div class="sway moving" style="--at: 100%; width: 120px" />
-        </div>
-      )}
-      {subject.state === 'none' && (
-        <div class="tell">
-          <h1>Open a video to download it</h1>
-          <p>Then pick a picture quality, languages and subtitles here. They all go into one file.</p>
-        </div>
-      )}
-      {subject.state === 'problem' && (
-        <div class="tell">
-          <h1>{HEADLINES[subject.problem.kind]}</h1>
-          <p>{subject.problem.message}</p>
-          {(subject.problem.kind === 'needs-account' || subject.problem.kind === 'robot-check') && (
-            <>
-              <button class="main" onClick={() => sway.lookWithAccount()}>
-                Use my account for this download
-              </button>
-              <p>SwayDown never uses your account for a download unless you say so.</p>
-            </>
-          )}
-          {['offline', 'outdated', 'unknown', 'robot-check'].includes(subject.problem.kind) && (
-            <button class="plain" onClick={() => sway.openPanel('download')}>
-              Try again
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Choices({ subject, folder }: { subject: Video; folder: string }) {
-  const { options, usesAccount } = subject;
+export function VideoSection({ subject, folder }: { subject: Video; folder: string }) {
+  const { options, usesAccount, playlistId } = subject;
   const [choice, setChoice] = useState<Choice>(subject.choice);
   useEffect(() => setChoice(subject.choice), [subject.usesAccount]);
   const size = estimateBytes(options, choice);
@@ -80,6 +28,11 @@ function Choices({ subject, folder }: { subject: Video; folder: string }) {
               {options.channel}
               {options.seconds !== null && `, ${duration(options.seconds)}`}
             </p>
+            {playlistId && (
+              <button class="word" onClick={() => sway.look(playlistUrl(playlistId))}>
+                Get the whole playlist
+              </button>
+            )}
           </div>
         </div>
         {usesAccount && <p style="margin-top: 14px">This download uses your account.</p>}
@@ -87,19 +40,9 @@ function Choices({ subject, folder }: { subject: Video; folder: string }) {
         <Sound options={options} choice={choice} change={(audio) => setChoice({ ...choice, audio })} />
         <Subtitles tracks={options.subtitles} chosen={choice.subtitles} change={(subtitles) => setChoice({ ...choice, subtitles })} />
       </div>
-      <div class="foot">
-        <div class="to">
-          <span>
-            Saves to <span class="path">{folder}</span>
-          </span>
-          <button class="word" onClick={() => sway.chooseDownloadFolder()}>
-            Change folder
-          </button>
-        </div>
-        <button class="main" disabled={nothing} onClick={() => sway.download(choice)}>
-          {nothing ? 'Pick a picture or a sound' : 'Download'} {size !== null && !nothing && <span>{bytes(size)}</span>}
-        </button>
-      </div>
+      <SaveBar folder={folder} disabled={nothing} save={() => sway.download(choice)}>
+        {nothing ? 'Pick a picture or a sound' : 'Download'} {size !== null && !nothing && <span>{bytes(size)}</span>}
+      </SaveBar>
     </>
   );
 }
