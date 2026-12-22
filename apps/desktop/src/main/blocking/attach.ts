@@ -2,8 +2,7 @@
 
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { ipcMain, type Session } from 'electron';
-import { isSwayPage } from '../navigation.ts';
+import type { Session } from 'electron';
 import type { Blocker } from './blocker.ts';
 import type { BuildEngine, EngineSource } from './build-engine.ts';
 
@@ -17,13 +16,6 @@ export function attachBlocker(blocker: Blocker, session: Session): void {
     if (decision.action === 'allow') done({});
     else if (decision.action === 'block') done({ cancel: true });
     else done({ redirectURL: decision.url });
-  });
-
-  // The page waits for this answer: anything later would come after YouTube's own first script.
-  ipcMain.on('youtube:start', (event) => {
-    const page = event.senderFrame?.url ?? '';
-    const own = event.sender.session === session && isSwayPage(page);
-    event.returnValue = own ? blocker.forPage(page) : { scripts: '', css: '' };
   });
 }
 

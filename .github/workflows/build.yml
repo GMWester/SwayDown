@@ -57,104 +57,21 @@ jobs:
           path: build/media
           retention-days: 1
 
-  package:
-    name: Package for ${{ matrix.name }}
+  # Each system is packaged and tried out by itself, so none has to wait for another's machine.
+  windows:
+    name: Windows
     needs: media
-    runs-on: ${{ matrix.machine }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Windows, system: win, machine: windows-2025 }
-          - { name: macOS, system: mac, machine: macos-15 }
-          - { name: Linux, system: linux, machine: ubuntu-24.04 }
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - uses: actions/download-artifact@v8
-        with: { pattern: 'media-${{ matrix.system }}-*', path: build/media, merge-multiple: true }
-      # Artifacts lose the permission to run.
-      - run: chmod +x build/media/*/ffmpeg*
-      - run: node tools/fetch-downloader.mjs ${{ matrix.system }}-x64
-      - run: node tools/fetch-downloader.mjs ${{ matrix.system }}-arm64
-      - run: node tools/fetch-lists.mjs
-      - run: node build.mjs --release
-      - run: npx electron-builder --${{ matrix.system }} --x64 --arm64 --publish never
-        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
-      - run: node tools/make-portable.mjs ${{ matrix.system }}-x64
-      - run: node tools/make-portable.mjs ${{ matrix.system }}-arm64
-      - run: ls -la release
-      - uses: actions/upload-artifact@v7
-        with:
-          name: SwayDown-${{ matrix.system }}-x64
-          path: release/SwayDown-*-${{ matrix.system }}-x64*
-          if-no-files-found: error
-          compression-level: 0
-      - uses: actions/upload-artifact@v7
-        with:
-          name: SwayDown-${{ matrix.system }}-arm64
-          path: release/SwayDown-*-${{ matrix.system }}-arm64*
-          if-no-files-found: error
-          compression-level: 0
+    uses: ./.github/workflows/system.yml
+    with: { system: win, machine: windows-2025, x64: windows-2025, arm64: windows-11-arm }
 
-  self-test:
-    name: Run on ${{ matrix.target }}
-    needs: package
-    runs-on: ${{ matrix.machine }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { target: win-x64, machine: windows-2025 }
-          - { target: win-arm64, machine: windows-11-arm }
-          - { target: mac-x64, machine: macos-15-intel }
-          - { target: mac-arm64, machine: macos-15 }
-          - { target: linux-x64, machine: ubuntu-24.04 }
-          - { target: linux-arm64, machine: ubuntu-24.04-arm }
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - uses: actions/download-artifact@v8
-        with: { name: 'SwayDown-${{ matrix.target }}', path: release }
-      - run: ls -la release
+  linux:
+    name: Linux
+    needs: media
+    uses: ./.github/workflows/system.yml
+    with: { system: linux, machine: ubuntu-24.04, x64: ubuntu-24.04, arm64: ubuntu-24.04-arm }
 
-      - name: Portable version
-        run: |
-          export SWAYDOWN_PORTABLE="$PWD/$(ls release/*-portable.*)"
-          if [ "$RUNNER_OS" = Linux ]; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-            xvfb-run -a node --test tests/packaging/packaged.test.ts
-          else
-            node --test tests/packaging/packaged.test.ts
-          fi
-
-      - name: Installer
-        if: runner.os == 'Windows'
-        run: SWAYDOWN_INSTALLER="$(cygpath -w "$PWD/$(ls release/*-installer.exe)")" node --test tests/packaging/windows-installer.test.ts
-
-      - name: Disk image
-        if: runner.os == 'macOS'
-        run: |
-          hdiutil attach -nobrowse -mountpoint /tmp/swaydown-image release/*.dmg
-          cp -R /tmp/swaydown-image/SwayDown.app /Applications/
-          SWAYDOWN_APP=/Applications/SwayDown.app/Contents/MacOS/SwayDown node --test tests/packaging/packaged.test.ts
-
-      - name: Package and AppImage
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ./release/*.deb libfuse2t64
-          SWAYDOWN_APP=/opt/SwayDown/swaydown xvfb-run -a node --test tests/packaging/packaged.test.ts
-          chmod +x release/*.AppImage
-          SWAYDOWN_APP="$PWD/$(ls release/*.AppImage)" xvfb-run -a node --test tests/packaging/packaged.test.ts
+  mac:
+    name: macOS
+    needs: media
+    uses: ./.github/workflows/system.yml
+    with: { system: mac, machine: macos-15, x64: macos-15-intel, arm64: macos-15 }

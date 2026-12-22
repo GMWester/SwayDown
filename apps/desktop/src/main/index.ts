@@ -13,6 +13,7 @@ import { toolPaths } from './downloads/processes.ts';
 import { MainWindow } from './main-window.ts';
 import { setApplicationMenu } from './menus.ts';
 import { isSwayPage } from './navigation.ts';
+import { servePageScripts } from './page-scripts.ts';
 import { selfTest } from './self-test.ts';
 import { SettingsStore } from './settings-store.ts';
 import { registerUiScheme, serveUi } from './ui-server.ts';
@@ -57,6 +58,7 @@ function start(dataFolder: string): void {
     build,
   });
   attachBlocker(blocker, session);
+  servePageScripts(join(__dirname, 'page'), session, blocker, settings);
 
   const actions: AppActions = {
     back: () => main?.youtube.webContents.navigationHistory.goBack(),

@@ -4,10 +4,11 @@
 import { ipcRenderer, webFrame } from 'electron';
 import { followTheme } from '../../../../packages/page/src/isolated/theme.ts';
 import { isSwayPage } from '../main/navigation.ts';
+import type { PageStart } from '../main/page-scripts.ts';
 
 if (isSwayPage(location.href)) {
   // Asked for and run before the page's own first script, which is where YouTube reads its ads.
-  const { scripts, css } = ipcRenderer.sendSync('youtube:start') as { scripts: string; css: string };
+  const { scripts, css } = ipcRenderer.sendSync('youtube:start') as PageStart;
   if (scripts) void webFrame.executeJavaScript(scripts);
   if (css) webFrame.insertCSS(css, { cssOrigin: 'user' });
 

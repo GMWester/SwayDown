@@ -1,0 +1,106 @@
+# Packages SwayDown for one system, then runs the result on real machines of both kinds.
+name: One system
+
+on:
+  workflow_call:
+    inputs:
+      system: { type: string, required: true, description: 'win, mac or linux' }
+      machine: { type: string, required: true, description: 'where to package' }
+      x64: { type: string, required: true, description: 'a machine with an Intel or AMD processor' }
+      arm64: { type: string, required: true, description: 'a machine with an ARM processor' }
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with: { pattern: 'media-${{ inputs.system }}-*', path: build/media, merge-multiple: true }
+      # Artifacts lose the permission to run.
+      - run: chmod +x build/media/*/ffmpeg*
+      - run: node tools/fetch-downloader.mjs ${{ inputs.system }}-x64
+      - run: node tools/fetch-downloader.mjs ${{ inputs.system }}-arm64
+      - run: node tools/fetch-lists.mjs
+      - run: node build.mjs --release
+      - run: npx electron-builder --${{ inputs.system }} --x64 --arm64 --publish never
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - run: node tools/make-portable.mjs ${{ inputs.system }}-x64
+      - run: node tools/make-portable.mjs ${{ inputs.system }}-arm64
+      - run: ls -la release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SwayDown-${{ inputs.system }}-x64
+          # Linux packages call the same processor by other names.
+          path: |
+            release/SwayDown-*-${{ inputs.system }}-x64*
+            release/SwayDown-*-${{ inputs.system }}-x86_64*
+            release/SwayDown-*-${{ inputs.system }}-amd64*
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SwayDown-${{ inputs.system }}-arm64
+          path: release/SwayDown-*-${{ inputs.system }}-arm64*
+          if-no-files-found: error
+          compression-level: 0
+
+  self-test:
+    name: Try on ${{ matrix.processor }}
+    needs: package
+    runs-on: ${{ inputs[matrix.processor] }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        processor: [x64, arm64]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: 'SwayDown-${{ inputs.system }}-${{ matrix.processor }}', path: release }
+      - run: ls -la release
+
+      - name: Portable version
+        run: |
+          export SWAYDOWN_PORTABLE="$PWD/$(ls release/*-portable.*)"
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            xvfb-run -a node --test tests/packaging/packaged.test.ts
+          else
+            node --test tests/packaging/packaged.test.ts
+          fi
+
+      - name: Installer
+        if: runner.os == 'Windows'
+        run: SWAYDOWN_INSTALLER="$(cygpath -w "$PWD/$(ls release/*-installer.exe)")" node --test tests/packaging/windows-installer.test.ts
+
+      - name: Disk image
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -nobrowse -mountpoint /tmp/swaydown-image release/*.dmg
+          cp -R /tmp/swaydown-image/SwayDown.app /Applications/
+          SWAYDOWN_APP=/Applications/SwayDown.app/Contents/MacOS/SwayDown node --test tests/packaging/packaged.test.ts
+
+      - name: Package and AppImage
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ./release/*.deb libfuse2t64
+          SWAYDOWN_APP=/opt/SwayDown/swaydown xvfb-run -a node --test tests/packaging/packaged.test.ts
+          chmod +x release/*.AppImage
+          SWAYDOWN_APP="$PWD/$(ls release/*.AppImage)" xvfb-run -a node --test tests/packaging/packaged.test.ts

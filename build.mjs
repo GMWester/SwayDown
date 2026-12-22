@@ -38,6 +38,19 @@ await Promise.all([
     format: 'cjs',
     external: ['electron'],
   }),
+  // These run inside YouTube's page, as one closed piece of code each.
+  build({
+    ...common,
+    entryPoints: {
+      'clean-share': 'packages/page/src/main-world/clean-share.ts',
+      'keep-playing': 'packages/page/src/main-world/keep-playing.ts',
+    },
+    outdir: 'dist/page',
+    platform: 'browser',
+    target: 'chrome150',
+    format: 'iife',
+    sourcemap: false,
+  }),
   build({
     ...common,
     entryPoints: { bar: `${desktop}/ui/bar.tsx` },
