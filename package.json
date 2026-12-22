@@ -15,7 +15,10 @@
   "scripts": {
     "test": "node --test \"tests/unit/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "build": "node build.mjs",
+    "start": "npm run build && electron .",
+    "test:app": "npm run build && node tests/app/run.mjs"
   },
   "devDependencies": {
     "@ghostery/adblocker": "2.20.3",
@@ -28,5 +31,6 @@
     "preact": "11.3.0",
     "typescript": "7.1.2",
     "yauzl": "3.4.0"
-  }
+  },
+  "main": "dist/main.cjs"
 }

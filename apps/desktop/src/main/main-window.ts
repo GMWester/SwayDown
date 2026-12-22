@@ -1,0 +1,214 @@
+// The window: SwayDown's bar on top, YouTube below it.
+
+import { join } from 'node:path';
+import { BrowserWindow, nativeTheme, net, screen, WebContentsView, type Rectangle, type Session } from 'electron';
+import { UI_ORIGIN, type AppState } from '../shared/contract.ts';
+import { guard } from './guard.ts';
+import type { SettingsStore } from './settings-store.ts';
+import { watchSignIn } from './sign-in.ts';
+
+export const BAR_HEIGHT = 44;
+export const HOME = 'https://www.youtube.com/';
+
+const OFFLINE_ERRORS = new Set([-7, -21, -105, -106, -109, -118, -137]);
+const CANCELLED = -3;
+
+const COLORS = {
+  dark: { background: '#0f0f0f', symbols: '#f1f1f1' },
+  light: { background: '#ffffff', symbols: '#0f0f0f' },
+};
+
+export interface MainWindowOptions {
+  session: Session;
+  settings: SettingsStore;
+  /** Folder with the built preload scripts. */
+  preloads: string;
+  openOutside(url: string): void;
+  /** Called whenever something the bar shows has changed. */
+  onChange(): void;
+}
+
+export class MainWindow {
+  readonly window: BrowserWindow;
+  readonly youtube: WebContentsView;
+  readonly #options: MainWindowOptions;
+  #dark = nativeTheme.shouldUseDarkColors;
+  #trouble: AppState['trouble'] = null;
+  #notice: AppState['notice'] = null;
+  #failedAddress = HOME;
+  #videoFillsWindow = false;
+
+  constructor(options: MainWindowOptions) {
+    this.#options = options;
+    const colors = this.#colors();
+    const mac = process.platform === 'darwin';
+    this.window = new BrowserWindow({
+      ...this.#savedPlace(),
+      minWidth: 560,
+      minHeight: 400,
+      show: false,
+      title: 'SwayDown',
+      backgroundColor: colors.background,
+      titleBarStyle: mac ? 'hiddenInset' : 'hidden',
+      ...(mac
+        ? { trafficLightPosition: { x: 14, y: 14 } }
+        : { titleBarOverlay: { color: colors.background, symbolColor: colors.symbols, height: BAR_HEIGHT } }),
+      webPreferences: { preload: join(options.preloads, 'ui.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    this.window.setMenuBarVisibility(false);
+    if (options.settings.get().window.maximized) this.window.maximize();
+
+    const pages = {
+      session: options.session,
+      preload: join(options.preloads, 'youtube.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      // A hidden or covered window must not slow the video down.
+      backgroundThrottling: false,
+    };
+    this.youtube = new WebContentsView({ webPreferences: pages });
+    this.youtube.setBackgroundColor(colors.background);
+    this.window.contentView.addChildView(this.youtube);
+
+    guard(this.youtube.webContents, options.openOutside, {
+      autoHideMenuBar: true,
+      backgroundColor: colors.background,
+      webPreferences: pages,
+    });
+    this.#followYouTube();
+    this.#followWindow();
+    this.#layOut();
+  }
+
+  async open(): Promise<void> {
+    this.window.once('ready-to-show', () => this.window.show());
+    await this.window.loadURL(`${UI_ORIGIN}bar.html`);
+    this.go(HOME);
+  }
+
+  go(address: string): void {
+    // A failed load is reported through did-fail-load.
+    void this.youtube.webContents.loadURL(address).catch(() => {});
+  }
+
+  show(): void {
+    if (this.window.isMinimized()) this.window.restore();
+    this.window.show();
+    this.window.focus();
+  }
+
+  tryAgain(): void {
+    this.go(this.#failedAddress);
+  }
+
+  setNotice(notice: AppState['notice']): void {
+    this.#notice = notice;
+    this.#options.onChange();
+  }
+
+  setDark(dark: boolean): void {
+    if (dark === this.#dark) return;
+    this.#dark = dark;
+    const { background, symbols } = this.#colors();
+    this.window.setBackgroundColor(background);
+    this.youtube.setBackgroundColor(background);
+    if (process.platform !== 'darwin') {
+      this.window.setTitleBarOverlay({ color: background, symbolColor: symbols, height: BAR_HEIGHT });
+    }
+    this.#options.onChange();
+  }
+
+  state(): Pick<AppState, 'dark' | 'navigation' | 'trouble' | 'notice'> {
+    const { webContents } = this.youtube;
+    return {
+      dark: this.#dark,
+      navigation: {
+        back: webContents.navigationHistory.canGoBack(),
+        forward: webContents.navigationHistory.canGoForward(),
+        loading: webContents.isLoadingMainFrame(),
+      },
+      trouble: this.#trouble,
+      notice: this.#notice,
+    };
+  }
+
+  #followYouTube(): void {
+    const { webContents } = this.youtube;
+    const changed = () => this.#options.onChange();
+    webContents.on('did-start-loading', changed);
+    webContents.on('did-stop-loading', changed);
+    webContents.on('did-navigate-in-page', changed);
+    webContents.on('page-title-updated', (_event, title) => this.window.setTitle(title || 'SwayDown'));
+    webContents.on('did-navigate', () => this.#setTrouble(net.isOnline() ? null : 'offline'));
+    webContents.on('did-fail-load', (_event, code, _description, address, isMainFrame) => {
+      if (!isMainFrame || code === CANCELLED) return;
+      this.#failedAddress = address || HOME;
+      this.#setTrouble(OFFLINE_ERRORS.has(code) || !net.isOnline() ? 'offline' : 'unreachable');
+    });
+    // The engine makes the window full screen by itself; the bar has to get out of the way.
+    webContents.on('enter-html-full-screen', () => this.#fill(true));
+    webContents.on('leave-html-full-screen', () => this.#fill(false));
+
+    watchSignIn(webContents, this.#options.session, () =>
+      this.setNotice({
+        text: 'Google refused the sign-in',
+        detail:
+          'Google sometimes does this in apps. Waiting a while often helps. Everything else in SwayDown works without signing in.',
+      }),
+    );
+  }
+
+  #followWindow(): void {
+    const { window } = this;
+    window.on('resize', () => this.#layOut());
+    window.on('enter-full-screen', () => this.#layOut());
+    window.on('leave-full-screen', () => this.#layOut());
+
+    let waiting: NodeJS.Timeout | undefined;
+    const save = () => {
+      clearTimeout(waiting);
+      if (window.isDestroyed() || window.isFullScreen()) return;
+      this.#options.settings.update({ window: { ...window.getNormalBounds(), maximized: window.isMaximized() } });
+    };
+    const saveSoon = () => {
+      clearTimeout(waiting);
+      waiting = setTimeout(save, 400);
+    };
+    for (const event of ['resize', 'move', 'maximize', 'unmaximize'] as const) window.on(event as 'resize', saveSoon);
+    window.on('close', save);
+  }
+
+  #setTrouble(trouble: AppState['trouble']): void {
+    this.#trouble = trouble;
+    this.youtube.setVisible(!trouble);
+    this.#options.onChange();
+  }
+
+  #fill(fills: boolean): void {
+    this.#videoFillsWindow = fills;
+    this.#layOut();
+  }
+
+  #layOut(): void {
+    const [width = 0, height = 0] = this.window.getContentSize();
+    const top = this.#videoFillsWindow ? 0 : BAR_HEIGHT;
+    this.youtube.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+  }
+
+  #colors() {
+    return this.#dark ? COLORS.dark : COLORS.light;
+  }
+
+  /** Where the window was, unless that screen is no longer there. */
+  #savedPlace(): Partial<Rectangle> {
+    const { width, height, x, y } = this.#options.settings.get().window;
+    if (x === null || y === null) return { width, height };
+    const seen = screen.getAllDisplays().some(({ workArea: area }) => {
+      const across = Math.min(x + width, area.x + area.width) - Math.max(x, area.x);
+      const down = Math.min(y + height, area.y + area.height) - Math.max(y, area.y);
+      return across > 100 && down > 50 && y >= area.y - 10;
+    });
+    return seen ? { width, height, x, y } : { width, height };
+  }
+}

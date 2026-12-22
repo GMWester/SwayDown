@@ -67,7 +67,7 @@ apps/desktop/src/main/
   ipc.ts              typed channels with sender checks
   blocking/lists.ts  blocking/blocker.ts
   downloads/processes.ts  downloads/downloader.ts  downloads/downloader-updates.ts
-  downloads/media-tool.ts  downloads/queue.ts
+  downloads/media-tool.ts  downloads/queue.ts  downloads/media-files.ts
   background.ts  menus.ts
 apps/desktop/src/preload/youtube.ts  preload/ui.ts
 apps/desktop/src/ui/                        bar and panel (Preact)
@@ -168,7 +168,7 @@ launchApp(options?): Promise<{ app, bar, youtube, panel, close }>   // tests/app
 - [ ] **Step 2:** `tools/fetch-downloader.mjs <target>` downloads the matching ready-to-run folder of yt-dlp 2026.12.12, checks it against the release's checksum file, unpacks it keeping permissions.
 - [ ] **Step 3:** Icon: SwayDown's own mark, drawn as SVG, rendered to PNG by `make-icons.mjs`.
 - [ ] **Step 4: Failing self-test**, then implement it, then package `linux-x64` here and run the packaged app's self-test. Expected: all four `true`.
-- [ ] **Step 5:** `make-portable.mjs <target>` turns the unpacked app into `SwayDown-<version>-<target>-portable.zip` (`.tar.gz` on Linux) holding the app, `portable.txt` and an empty `data` folder. Test: unpack it, run the self-test, and everything written is inside that folder.
+- [ ] **Step 5:** `make-portable.mjs <target>` turns the unpacked app into `SwayDown-<version>-<target>-portable.zip` (`.tar.gz` on Linux) holding the app, `portable.txt` and an empty `data` folder. On Linux the archive's `SwayDown` is a small launcher that points the graphics driver's cache into `data` before starting the app, because the engine's helper processes start before app code runs. Test: unpack it, run the self-test, and everything written is inside that folder except Linux's shared certificate list.
 - [ ] **Step 6:** `installer.nsh`: updating removes everything except `data`; a real uninstall asks whether to delete `data`, and keeps it when run silently. Installed per person, no administrator needed. Test in the workflow on Windows: install silently, write a file in `data`, install again, the file is still there.
 - [ ] **Step 7:** Workflow: `check` (types, unit, app tests), `media` (six targets, cached), `package` (Windows, macOS and Linux runners), `self-test` (runs the packaged app on a native machine for each target). Installers are kept as workflow artifacts.
 - [ ] **Step 8: Push and read the results.** Fix until every target passes its self-test.
@@ -233,7 +233,7 @@ safeFileName(title: string, id: string): string;  distinctPath(folder, name, exi
 netscapeCookies(cookies: Electron-like[]): string
 ```
 
-- [ ] **Step 1: Failing tests, options.** From a 4K60 fixture: qualities run `2160p60 1440p60 1080p60 720p60 720p 480p 360p 240p 144p`, one row each; `smallest` picks AV1, `compatible` picks H.264 and falls back to VP9 above 1080p. Formats with `has_drm` or without an address are left out. Dubbed audio gives one track per language with the original first, labelled "English (original)"; 5.1 appears as "Surround". A manual and an automatic English caption are two tracks, the second labelled "English (automatic)"; translated ones are flagged.
+- [ ] **Step 1: Failing tests, options.** From a 4K60 fixture: qualities run `2160p60 1440p60 1080p60 720p60 720p 480p 360p 240p 144p`, one row each; `smallest` picks AV1, `compatible` picks H.264 and falls back to VP9 above 1080p. Formats with `has_drm` or without an address are left out. Dubbed audio gives one track per language with the original first, labelled "English (original)"; 5.1 appears as "Surround", choosing AAC or Opus before Dolby formats because the built-in player cannot decode those. A manual and an automatic English caption are two tracks, the second labelled "English (automatic)"; translated ones are flagged.
 - [ ] **Step 2: Failing tests, odd videos** (Review Focus 1): only format `18` gives one quality with `hasAudio` and no audio list; no captions gives an empty list; no formats at all gives empty lists without throwing; `defaultChoice` is always valid for each.
 - [ ] **Step 3: Failing tests, choices.** Max 1080 picks 1080p60; if the best is 720p it picks that; a wanted language that is missing falls back to the original. `rememberChoice` then `defaultChoice` on the same video gives the same choice.
 - [ ] **Step 4: Failing tests, file names** (Review Focus 2): `AC/DC: "Live"?` , `CON`, `...`, an emoji title, 300 characters (at most 200 bytes before `.mkv`), an empty title (uses the ID); a taken name becomes `Title (2).mkv`.
@@ -253,11 +253,11 @@ class Downloader { describe(url, o: { cookies?: string }): Promise<RawInfo>; des
   fetch(job: { info; choice; folder }, onProgress, signal): Promise<MkvInput[]> }
 class DownloadQueue { add(request: DownloadRequest): string; cancel(id); retry(id); remove(id); list(): DownloadItem[]; onChange(cb); stopAll(): Promise<void> }
 interface DownloadRequest { url: string; choice: Choice | Preferences; useAccount: boolean; folderName?: string; number?: number }
-interface DownloadItem { id; title; thumbnail; state: 'waiting'|'preparing'|'downloading'|'saving'|'done'|'failed'|'cancelled'; done; total; speed; file; problem }
+interface DownloadItem { id; videoId; title; channel; seconds; position; picture: string|null; subtitles: { label; language; file }[]; savedAt; state: 'waiting'|'preparing'|'downloading'|'saving'|'done'|'failed'|'cancelled'; done; total; speed; file; problem }
 class DownloaderUpdates { current(): { path; version }; check(): Promise<'updated'|'current'|'failed'> }
 ```
 
-- [ ] **Step 1: Failing integration test.** A local server offers a small video, two audio languages and two subtitles through a fixture info file; the real downloader and media tool produce one `.mkv`. `ffprobe` finds one video, two audio tracks (`eng`, `spa`, titled), two subtitle tracks, chapters and the title. Working files are gone.
+- [ ] **Step 1: Failing integration test.** A local server offers a small video, two audio languages and two subtitles through a fixture info file; the real downloader and media tool produce one `.mkv`. `ffprobe` finds one video, two audio tracks (`eng`, `spa`, titled), two subtitle tracks, chapters and the title. Working files are gone. The video's picture and its subtitles as WebVTT are saved with the app's data for Task 10.
 - [ ] **Step 2: Failing tests, interruptions** (Review Focus 3): cancelling ends the process tree within 2 s and removes partial files; a server that drops the connection halfway is resumed; a server that stays down ends as `failed` with `offline`, and `retry` succeeds once it is back; `stopAll` leaves no child process; a missing folder is recreated, an unwritable one gives `folder`.
 - [ ] **Step 3: Failing tests, queue:** at most `atOnce` run; order is kept; the list survives a restart, with interrupted items marked `cancelled` and retryable; `useAccount: false` never asks for cookies; the cookie file is private to the user and deleted afterwards.
 - [ ] **Step 4: Failing tests, updates** (Review Focus 4): a newer release is unpacked beside the old one, checked with `--version`, then used; a wrong checksum, a truncated file, or one that will not start leaves the old one in use; a failed update never delays a download.
@@ -273,7 +273,7 @@ class DownloaderUpdates { current(): { path; version }; check(): Promise<'update
 **Interfaces — Consumes:** Tasks 4, 6, 7. **Produces:** `openPanel(section: 'download'|'downloads'|'blocking'|'settings', target?: YouTubeTarget)`; `window.sway` with one method per action; messages accepted only from SwayDown's own pages.
 
 - [ ] **Step 1:** Settle the look with the frontend-design skill; follow YouTube's light or dark theme.
-- [ ] **Step 2: Failing app tests:** opening Download on a stand-in video lists its qualities, audio and subtitles with the remembered choice selected; the button shows the size; starting shows progress in Downloads and a ring in the bar; finished items open and reveal; a private video explains itself and offers "Use my account for this download", which alone sends `useAccount: true`; Blocking toggles, lists and own rules take effect; the save folder can be changed; Settings shows and opens the data folder and says it holds the sign-in; Escape closes the panel; everything is reachable by keyboard; a message from a YouTube page to a UI channel is refused.
+- [ ] **Step 2: Failing app tests:** opening Download on a stand-in video lists its qualities, audio and subtitles with the remembered choice selected; the button shows the size; starting shows progress in Downloads and a ring in the bar; finished items open and reveal; a private video explains itself and offers "Use my account for this download", which alone sends `useAccount: true`; Blocking toggles, lists and own rules take effect; the panel shows the save folder and a Change button, and after changing it every later download, playlists included, goes there; Settings shows and opens the data folder and says it holds the sign-in; Escape closes the panel; everything is reachable by keyboard; a message from a YouTube page to a UI channel is refused.
 - [ ] **Step 3: Implement, run, screenshot both themes and all four sections, look at them.**
 - [ ] **Step 4: Commit** `Add the bar and panel`.
 
@@ -284,11 +284,24 @@ class DownloaderUpdates { current(): { path; version }; check(): Promise<'update
 - Modify: `ui/sections/download.tsx` (playlists)
 - Test: `tests/app/buttons.test.ts`
 
-- [ ] **Step 1: Failing app tests:** the watch page gets one Download button beside Share, still exactly one after moving to another video without a reload; YouTube's own Download button opens SwayDown's panel; hovering a thumbnail shows a button for that video; right-clicking a video link offers Download and Copy link (plain); a playlist page offers the whole playlist with one set of choices and adds one item per video, numbered, in a folder with the playlist's name; each setting removes its buttons.
+- [ ] **Step 1: Failing app tests:** the watch page gets one Download button beside Share, still exactly one after moving to another video without a reload; YouTube's own Download button opens SwayDown's panel; hovering a thumbnail shows a button for that video; right-clicking a video link offers Download and Copy link (plain); a playlist page offers the whole playlist with one set of choices and adds one item per video, numbered, in a folder with the playlist's name inside the chosen folder, or directly in the chosen folder with that switched off; videos in the playlist that are private or removed are listed as skipped and do not stop the rest; a 500-video playlist does not freeze the panel; each setting removes its buttons.
 - [ ] **Step 2: Layout-change test** (Review Focus 5): on a page without any known button row nothing throws, and the bar, thumbnails and right-click still work.
 - [ ] **Step 3: Implement, run, check against the real site as far as it loads here, commit** `Start downloads from anywhere in YouTube`.
 
-### Task 10: Click to hide
+### Task 10: Watch downloads in the app, also offline
+
+**Files:**
+- Create: `apps/desktop/src/main/downloads/media-files.ts`, `apps/desktop/src/ui/{library,player}.tsx`
+- Modify: `main-window.ts`, `ui/bar.tsx`, `ui/sections/downloads.tsx`, `downloads/queue.ts`
+- Test: `tests/unit/media-files.test.ts`, `tests/app/library.test.ts`
+
+**Interfaces — Consumes:** `DownloadItem` (`file`, `picture`, `subtitles`, `seconds`, `position`). **Produces:** addresses `sway-media://item/<id>/video|picture|subtitle/<n>`, answered only to SwayDown's own pages and only for items in the list; `byteRange(header: string|null, size: number): { start; end } | 'all' | 'invalid'`.
+
+- [ ] **Step 1: Failing unit tests:** `byteRange` for `bytes=0-`, `bytes=100-199`, `bytes=-500`, past the end, malformed, and none; a path is stored relative to the portable folder when it is inside it and found again after that folder moves.
+- [ ] **Step 2: Failing app tests** with a real small `.mkv` (two audio tracks, two subtitles): it plays and seeks; the second audio track can be chosen; subtitles show; the position is remembered after closing; with every request failing, the window shows the downloads with their pictures and one can be played; when the connection is back "Go to YouTube" works; starting a download's playback pauses YouTube; a deleted file says so and offers to remove it; surround sound the engine cannot decode offers the person's own player; a YouTube page cannot read `sway-media:` addresses.
+- [ ] **Step 3: Implement, run, screenshot, look, commit** `Watch downloads in the app, also offline`.
+
+### Task 11: Click to hide
 
 **Files:** Create `packages/page/src/isolated/picker.ts`; modify `ui/sections/blocking.tsx`. Test: `tests/app/picker.test.ts`, `tests/unit/selector.test.ts`.
 
@@ -297,7 +310,7 @@ class DownloaderUpdates { current(): { path; version }; check(): Promise<'update
 - [ ] **Step 1: Failing tests:** picking outlines the element under the pointer; clicking shows a preview with Hide, Wider, Narrower and Cancel; Hide adds `www.youtube.com##...` to own rules and it stays hidden after a reload; Escape cancels and leaves no trace; the page's own click does not fire.
 - [ ] **Step 2: Implement, run, commit** `Add click to hide`.
 
-### Task 11: Background play
+### Task 12: Background play
 
 **Files:** Create `apps/desktop/src/main/background.ts`; modify `menus.ts`. Test: `tests/unit/background.test.ts`, `tests/app/background.test.ts`.
 
@@ -307,11 +320,11 @@ class DownloaderUpdates { current(): { path; version }; check(): Promise<'update
 - [ ] **Step 2:** Keyboard shortcuts and menus: back, forward, reload, zoom, download this video (`Ctrl/Cmd+D`), pop-out player, copy and paste. Media keys work through the engine.
 - [ ] **Step 3: Implement, run, commit** `Keep playing in the background`.
 
-### Task 12: Finish and hand over
+### Task 13: Finish and hand over
 
 **Files:** `README.md`, `NOTICE.md`, `CLAUDE.md`; workflow fixes.
 
 - [ ] **Step 1:** README: what it is, how to install on each system including the warnings unsigned apps cause, what it cannot do, how to build. NOTICE: every bundled part with its licence and source.
 - [ ] **Step 2:** Full run: `npm run check`, `npm run test:app`, `npm run test:integration`, all six self-tests green in the workflow.
-- [ ] **Step 3:** Go through the spec's "What was asked for" list item by item (all nine) with evidence, and list what only a home connection can confirm.
+- [ ] **Step 3:** Go through the spec's "What was asked for" list item by item (all eleven) with evidence, and list what only a home connection can confirm.
 - [ ] **Step 4:** Review the whole branch, fix what it finds, push, hand over the installers.

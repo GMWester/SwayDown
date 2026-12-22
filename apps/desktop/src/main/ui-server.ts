@@ -1,0 +1,68 @@
+// Serves SwayDown's own pages and answers them, and nobody else.
+
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, sep } from 'node:path';
+import { ipcMain, protocol, webContents, type IpcMainInvokeEvent } from 'electron';
+import { UI_ORIGIN, type AppActions, type AppState } from '../shared/contract.ts';
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.map': 'application/json',
+};
+
+const POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https://i.ytimg.com",
+  "font-src 'self'",
+].join('; ');
+
+/** Has to run before the app is ready. */
+export function registerUiScheme(): void {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: 'sway', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  ]);
+}
+
+export function serveUi(folder: string, state: () => AppState, actions: AppActions): { push(): void } {
+  protocol.handle('sway', async (request) => {
+    const file = normalize(join(folder, decodeURIComponent(new URL(request.url).pathname)));
+    const type = TYPES[extname(file)];
+    if (!type || !file.startsWith(folder + sep)) return new Response('Not found', { status: 404 });
+    try {
+      return new Response(new Uint8Array(await readFile(file)), {
+        headers: { 'content-type': type, 'content-security-policy': POLICY, 'cache-control': 'no-store' },
+      });
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  });
+
+  ipcMain.handle('sway:state', (event) => {
+    onlyOwnPages(event);
+    return state();
+  });
+  ipcMain.handle('sway:do', (event, name: string, ...values: unknown[]) => {
+    onlyOwnPages(event);
+    if (!Object.hasOwn(actions, name)) throw new Error(`SwayDown has no action called ${String(name)}`);
+    return (actions as unknown as Record<string, (...values: unknown[]) => unknown>)[name]!(...values);
+  });
+
+  return {
+    push() {
+      const now = state();
+      for (const contents of webContents.getAllWebContents()) {
+        if (contents.getURL().startsWith(UI_ORIGIN)) contents.send('sway:state', now);
+      }
+    },
+  };
+}
+
+function onlyOwnPages(event: IpcMainInvokeEvent): void {
+  if (!event.senderFrame?.url.startsWith(UI_ORIGIN)) throw new Error('Not allowed');
+}

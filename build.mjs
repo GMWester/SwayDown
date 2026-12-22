@@ -1,0 +1,52 @@
+// Builds the app into dist/.
+
+import { build } from 'esbuild';
+import { cp, rm } from 'node:fs/promises';
+
+const desktop = 'apps/desktop/src';
+const release = process.argv.includes('--release');
+
+const common = {
+  bundle: true,
+  logLevel: 'warning',
+  sourcemap: release ? false : 'linked',
+  minify: release,
+  legalComments: 'none',
+  define: { 'process.env.NODE_ENV': release ? '"production"' : '"development"' },
+};
+
+await rm('dist', { recursive: true, force: true });
+await Promise.all([
+  build({
+    ...common,
+    entryPoints: { main: `${desktop}/main/index.ts` },
+    outdir: 'dist',
+    outExtension: { '.js': '.cjs' },
+    platform: 'node',
+    target: 'node24',
+    format: 'cjs',
+    external: ['electron'],
+  }),
+  // These run in sandboxed pages, where the only thing they may load is electron itself.
+  build({
+    ...common,
+    entryPoints: { youtube: `${desktop}/preload/youtube.ts`, ui: `${desktop}/preload/ui.ts` },
+    outdir: 'dist/preload',
+    outExtension: { '.js': '.cjs' },
+    platform: 'browser',
+    target: 'chrome150',
+    format: 'cjs',
+    external: ['electron'],
+  }),
+  build({
+    ...common,
+    entryPoints: { bar: `${desktop}/ui/bar.tsx` },
+    outdir: 'dist/ui',
+    platform: 'browser',
+    target: 'chrome150',
+    format: 'esm',
+    jsx: 'automatic',
+    jsxImportSource: 'preact',
+  }),
+  cp(`${desktop}/ui/bar.html`, 'dist/ui/bar.html'),
+]);

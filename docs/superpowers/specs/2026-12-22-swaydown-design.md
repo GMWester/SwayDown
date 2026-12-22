@@ -23,6 +23,10 @@ What was asked for:
 9. The app's data stays in the app's own folder: all of it for a portable
    version, and as much as the system allows for an installed one. (Added
    2026-12-22, after approval.)
+10. A whole playlist can be downloaded at once, and one chosen folder is used for
+    every download. (Added 2026-12-22, after approval.)
+11. Without an internet connection, downloaded videos can be watched inside the
+    app. (Added 2026-12-22, after approval.)
 
 ## Goals
 
@@ -146,10 +150,29 @@ plainly if that fails too. No SwayDown code runs on Google's pages.
   audio tracks and subtitles can go in one file. "Audio only" is a choice.
 - The result is one `.mkv` with named tracks, chapters and title.
 - The last choices become the next defaults.
-- A playlist can be downloaded with one set of choices for all its videos.
+- A whole playlist can be downloaded at once, with one set of choices for all its
+  videos. They are numbered in order and go into a folder with the playlist's
+  name inside the chosen folder; that inner folder can be turned off.
+- The panel shows the folder downloads go to, with a button to change it. The
+  choice applies to every download from then on.
 - Downloads run signed out. If a video needs an account, the panel explains why
   and offers to use it for that download only.
-- The list shows progress, and offers cancel, retry, open and show in folder.
+- The list shows progress, and offers cancel, retry, watch and show in folder.
+
+### Watching downloads
+
+- Finished videos play inside SwayDown, online or not, with the audio track and
+  subtitles that were saved, speed, full screen, and background play. SwayDown
+  remembers where each video was left.
+- When YouTube cannot be reached, the window shows the downloaded videos instead
+  of an error, and goes back to YouTube when the connection returns and the
+  person wants to.
+- Pictures, titles and subtitles are kept with the app's data, so the list looks
+  the same offline.
+- A file that was moved or deleted is marked, not hidden. A portable version
+  still finds its videos when the drive gets a different letter or name.
+- A sound format the built-in player cannot play is offered to the person's own
+  player instead of playing silently.
 
 ### Background play
 
@@ -185,8 +208,9 @@ lists, downloader updates, the download list, logs, and unfinished downloads.
 - The folder contains the person's YouTube sign-in, so anyone who has a copy of
   it can use their account. The app and the README say this.
 - Outside SwayDown's control: entries the installer needs for uninstalling,
-  and small files the system makes for every app (window preferences on macOS, a
-  shared certificate list on Linux).
+  and small files the system makes for every app (window preferences on macOS; on
+  Linux a certificate list and, for installed versions, the graphics driver's
+  cache).
 
 ## Phones (after desktop)
 
