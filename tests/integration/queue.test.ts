@@ -19,6 +19,7 @@ function make(folder = temp('queue'), save = temp('videos')) {
   const downloader = new Downloader({ tools: () => tools, cache: temp('cache'), retries: 1 });
   const queue = new DownloadQueue({
     folder,
+    root: folder,
     settings: () => ({ folder: save, atOnce: 2, prefer: 'smallest' }),
     tools: {
       describe: async () => server.video(),

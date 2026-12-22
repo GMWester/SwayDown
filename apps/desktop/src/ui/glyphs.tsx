@@ -11,6 +11,12 @@ const PATHS = {
   folder: 'M3 7.5V18a1.5 1.5 0 0 0 1.5 1.5h15A1.5 1.5 0 0 0 21 18V9a1.5 1.5 0 0 0-1.5-1.5H12L10 5H4.5A1.5 1.5 0 0 0 3 6.5z',
   stop: 'M7 7h10v10H7z',
   play: 'M8 5.5v13l11-6.5z',
+  pause: 'M8.5 5.5v13M15.5 5.5v13',
+  next: 'M6 6v12l9-6zM18 6v12',
+  previous: 'M18 6v12l-9-6zM6 6v12',
+  sound: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11',
+  silent: 'M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5',
+  whole: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
 } as const;
 
 export function Glyph({ name }: { name: keyof typeof PATHS }) {

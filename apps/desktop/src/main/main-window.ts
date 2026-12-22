@@ -55,6 +55,8 @@ export class MainWindow {
   #notice: AppState['notice'] = null;
   #failedAddress = HOME;
   #videoFillsWindow = false;
+  /** The saved video being watched in YouTube's place, by its id. */
+  #playing: string | null = null;
 
   constructor(options: MainWindowOptions) {
     this.#options = options;
@@ -72,7 +74,13 @@ export class MainWindow {
       ...(mac
         ? { trafficLightPosition: { x: 14, y: 14 } }
         : { titleBarOverlay: { color: colors.background, symbolColor: colors.symbols, height: BAR_HEIGHT } }),
-      webPreferences: ownPages,
+      webPreferences: {
+        ...ownPages,
+        // For the player: go on when nobody looks, start when told to, and let somebody pick a language.
+        backgroundThrottling: false,
+        autoplayPolicy: 'no-user-gesture-required',
+        enableBlinkFeatures: 'AudioVideoTracks',
+      },
     });
     this.window.setMenuBarVisibility(false);
     if (options.settings.get().window.maximized) this.window.maximize();
@@ -131,6 +139,39 @@ export class MainWindow {
     this.go(this.#failedAddress);
   }
 
+  get playing(): string | null {
+    return this.#playing;
+  }
+
+  /** Shows a saved video in YouTube's place. */
+  play(id: string, title: string): void {
+    this.#playing = id;
+    // Two videos at once help nobody.
+    this.youtube.webContents.send('youtube:pause');
+    this.window.setTitle(title);
+    this.closePanel();
+    this.#arrange();
+    this.window.webContents.focus();
+  }
+
+  stopPlaying(): void {
+    if (!this.#playing) return;
+    this.#playing = null;
+    this.window.setTitle(this.youtube.webContents.getTitle() || 'SwayDown');
+    this.#arrange();
+    this.#front.focus();
+  }
+
+  /** What fills the window: YouTube, or SwayDown's own page behind it. */
+  get #front() {
+    return this.#trouble || this.#playing ? this.window.webContents : this.youtube.webContents;
+  }
+
+  #arrange(): void {
+    this.youtube.setVisible(!this.#trouble && !this.#playing);
+    this.#options.onChange();
+  }
+
   openPanel(section: Section): void {
     clearTimeout(this.#panelLeaving);
     this.#section = section;
@@ -146,7 +187,7 @@ export class MainWindow {
     this.#panelLeaving = setTimeout(() => {
       if (this.window.isDestroyed()) return;
       this.panel.setVisible(false);
-      this.youtube.webContents.focus();
+      this.#front.focus();
     }, PANEL_LEAVES);
   }
 
@@ -173,18 +214,19 @@ export class MainWindow {
     this.#options.onChange();
   }
 
-  state(): Pick<AppState, 'dark' | 'navigation' | 'trouble' | 'notice' | 'panel'> {
+  state(): Pick<AppState, 'dark' | 'navigation' | 'trouble' | 'notice' | 'panel' | 'playing'> {
     const { webContents } = this.youtube;
     return {
       dark: this.#colors().dark,
       navigation: {
-        back: webContents.navigationHistory.canGoBack(),
-        forward: webContents.navigationHistory.canGoForward(),
+        back: this.#playing !== null || webContents.navigationHistory.canGoBack(),
+        forward: this.#playing === null && webContents.navigationHistory.canGoForward(),
         loading: webContents.isLoadingMainFrame(),
       },
       trouble: this.#trouble,
       notice: this.#notice,
       panel: this.#section,
+      playing: this.#playing,
     };
   }
 
@@ -197,7 +239,9 @@ export class MainWindow {
       if (isMainFrame) this.#options.onPage(address);
       changed();
     });
-    webContents.on('page-title-updated', (_event, title) => this.window.setTitle(title || 'SwayDown'));
+    webContents.on('page-title-updated', (_event, title) => {
+      if (!this.#playing) this.window.setTitle(title || 'SwayDown');
+    });
     webContents.on('did-navigate', (_event, address) => {
       this.#options.onPage(address);
       this.#setTrouble(net.isOnline() ? null : 'offline');
@@ -207,9 +251,11 @@ export class MainWindow {
       this.#failedAddress = address || HOME;
       this.#setTrouble(OFFLINE_ERRORS.has(code) || !net.isOnline() ? 'offline' : 'unreachable');
     });
-    // The engine makes the window full screen by itself; the bar has to get out of the way.
-    webContents.on('enter-html-full-screen', () => this.#fill(true));
-    webContents.on('leave-html-full-screen', () => this.#fill(false));
+    // The engine makes the window full screen by itself; the bar and the panel have to get out of the way.
+    for (const contents of [webContents, this.window.webContents]) {
+      contents.on('enter-html-full-screen', () => this.#fill(true));
+      contents.on('leave-html-full-screen', () => this.#fill(false));
+    }
 
     watchSignIn(webContents, this.#options.session, () =>
       this.setNotice({
@@ -242,8 +288,7 @@ export class MainWindow {
 
   #setTrouble(trouble: AppState['trouble']): void {
     this.#trouble = trouble;
-    this.youtube.setVisible(!trouble);
-    this.#options.onChange();
+    this.#arrange();
   }
 
   #fill(fills: boolean): void {

@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { mkdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { access as canReach, mkdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defaultChoice, describeChoice, estimateBytes, isPossible } from '../../../../../packages/core/src/choices.ts';
 import { distinctName, safeFileName } from '../../../../../packages/core/src/file-names.ts';
@@ -12,6 +12,7 @@ import type { Preferences } from '../../../../../packages/core/src/settings.ts';
 import { readOptions, type Choice, type Prefer, type RawInfo, type VideoOptions } from '../../../../../packages/core/src/video-options.ts';
 import { saveJson } from '../settings-store.ts';
 import { clearWork, DownloadProblem, type Access, type Downloader } from './downloader.ts';
+import { findAgain, remember, type Whereabouts } from './media-files.ts';
 
 export interface DownloadRequest {
   url: string;
@@ -23,9 +24,11 @@ export interface DownloadRequest {
   wishes: Preferences;
   /** Set only by somebody saying so for this download. */
   useAccount?: boolean;
-  /** A folder inside the save folder, for a playlist. */
-  subfolder?: string;
+  /** The playlist this belongs to, and its place in there. */
+  playlist?: string;
   number?: { place: number; of: number };
+  /** A folder inside the save folder. */
+  subfolder?: string;
 }
 
 export type DownloadState = 'waiting' | 'preparing' | 'downloading' | 'saving' | 'done' | 'failed' | 'cancelled';
@@ -53,8 +56,20 @@ export interface DownloadItem {
   /** Kept with SwayDown's data, so the list looks the same without a connection. */
   picture: string | null;
   subtitles: { label: string; language: string; file: string }[];
+  sounds: Sound[];
   /** Where the person stopped watching, in seconds. */
   position: number;
+  playlist: string | null;
+  place: number | null;
+  /** The saved file is no longer where it was. */
+  missing: boolean;
+}
+
+export interface Sound {
+  label: string;
+  language: string;
+  /** Dolby sound needs a player that has paid for it, which the engine has not. */
+  playable: boolean;
 }
 
 export interface QueueTools extends Pick<Downloader, 'describe' | 'fetch'> {
@@ -68,6 +83,8 @@ export interface QueueTools extends Pick<Downloader, 'describe' | 'fetch'> {
 export interface QueueOptions {
   /** Where the list, unfinished parts and pictures are kept. */
   folder: string;
+  /** The app's own folder. Files are also remembered by their way from here. */
+  root: string;
   tools: QueueTools;
   settings(): { folder: string; atOnce: number; prefer: Prefer };
   /** Looks for a newer downloader. True when it found one. */
@@ -96,6 +113,13 @@ interface Entry extends DownloadItem {
   /** Decides who goes first. */
   turn: number;
 }
+
+/** How a list entry looks on the disk. */
+type Kept = Omit<Entry, 'file' | 'picture' | 'subtitles'> & {
+  file: Whereabouts | string | null;
+  picture: Whereabouts | string | null;
+  subtitles: { label: string; language: string; file: Whereabouts | string }[];
+};
 
 const BUSY: readonly DownloadState[] = ['waiting', 'preparing', 'downloading', 'saving'];
 
@@ -155,7 +179,11 @@ export class DownloadQueue {
       savedAt: null,
       picture: null,
       subtitles: [],
+      sounds: [],
       position: 0,
+      playlist: request.playlist ?? null,
+      place: request.number?.place ?? null,
+      missing: false,
       request,
       turn: (this.#turn += 1),
     }));
@@ -226,6 +254,19 @@ export class DownloadQueue {
     if (!entry) return;
     entry.position = seconds;
     this.#saveLater ??= setTimeout(() => this.#saveNow(), SAVE_AFTER);
+  }
+
+  /** Notices saved files that were moved, deleted, or brought back. */
+  async checkFiles(): Promise<void> {
+    const saved = this.#entries.filter(({ state, file }) => state === 'done' && file);
+    const missing = await Promise.all(saved.map(({ file }) => canReach(file!).then(() => false, () => true)));
+    let changed = false;
+    saved.forEach((entry, index) => {
+      if (entry.missing === missing[index]) return;
+      entry.missing = missing[index]!;
+      changed = true;
+    });
+    if (changed) this.#changed();
   }
 
   /** Starts more at once after that setting was raised. */
@@ -360,6 +401,10 @@ export class DownloadQueue {
         file,
         bytes: (await stat(file)).size,
         note: missing.length ? `YouTube did not give out these subtitles: ${missing.join(', ')}` : null,
+        missing: false,
+        sounds: inputs
+          .filter(({ kind }) => kind === 'audio')
+          .map(({ label, language, codec }) => ({ label: label ?? '', language: language ?? '', playable: codec !== 'Dolby' })),
         ...(await this.#keep(entry.id, info, inputs)),
       });
     } finally {
@@ -444,7 +489,16 @@ export class DownloadQueue {
     clearTimeout(this.#saveLater);
     this.#saveLater = undefined;
     try {
-      saveJson(this.#file, this.#entries);
+      const { root } = this.#options;
+      saveJson(
+        this.#file,
+        this.#entries.map((entry): Kept => ({
+          ...entry,
+          file: entry.file && remember(root, entry.file),
+          picture: entry.picture && remember(root, entry.picture),
+          subtitles: entry.subtitles.map((one) => ({ ...one, file: remember(root, one.file) })),
+        })),
+      );
     } catch {
       // A full disk is reported by the download itself. The list is written again at the next change.
     }
@@ -452,9 +506,21 @@ export class DownloadQueue {
 
   #load(): Entry[] {
     try {
-      const entries = JSON.parse(readFileSync(this.#file, 'utf8')) as Entry[];
-      // After a crash nothing runs any more, whatever the list says.
-      return entries.map((entry) => (BUSY.includes(entry.state) ? { ...entry, state: 'cancelled', speed: null, interrupted: true } : entry));
+      const { root } = this.#options;
+      const entries = JSON.parse(readFileSync(this.#file, 'utf8')) as Kept[];
+      return entries.map((entry): Entry => ({
+        ...entry,
+        // Lists from before these existed.
+        sounds: entry.sounds ?? [],
+        playlist: entry.playlist ?? null,
+        place: entry.place ?? null,
+        file: findAgain(root, entry.file),
+        picture: findAgain(root, entry.picture),
+        subtitles: entry.subtitles.map((one) => ({ ...one, file: findAgain(root, one.file) })),
+        missing: false,
+        // After a crash nothing runs any more, whatever the list says.
+        ...(BUSY.includes(entry.state) ? { state: 'cancelled', speed: null, interrupted: true } : {}),
+      }));
     } catch {
       return [];
     }

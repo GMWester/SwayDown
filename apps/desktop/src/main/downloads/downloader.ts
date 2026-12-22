@@ -146,7 +146,8 @@ export class Downloader {
     }
     for (const id of choice.audio) {
       const track = options.audio.find(({ qualities }) => qualities.some(({ formatId }) => formatId === id));
-      inputs.push({ path: need(id), kind: 'audio', language: track?.language ?? null, label: track?.label ?? '' });
+      const codec = track?.qualities.find(({ formatId }) => formatId === id)?.codec ?? 'Other';
+      inputs.push({ path: need(id), kind: 'audio', language: track?.language ?? null, label: track?.label ?? '', codec });
     }
     const missing: string[] = [];
     choice.subtitles.forEach((key, index) => {

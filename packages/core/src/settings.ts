@@ -24,6 +24,8 @@ export interface Settings {
   downloads: {
     /** Null means the usual place: the person's Downloads folder, or the portable folder's own. */
     folder: string | null;
+    /** The same folder as seen from the app's own, for a portable version whose drive gets another name. */
+    folderNear: string | null;
     playlistFolders: boolean;
     prefer: 'smallest' | 'compatible';
     atOnce: 1 | 2 | 3 | 4;
@@ -44,6 +46,7 @@ export function defaultSettings(): Settings {
     background: { keepPlayingWhenClosed: true },
     downloads: {
       folder: null,
+      folderNear: null,
       playlistFolders: true,
       prefer: 'smallest',
       atOnce: 2,
@@ -102,7 +105,8 @@ export function repairSettings(raw: unknown): Settings {
       ),
     },
     downloads: {
-      folder: typeof d['folder'] === 'string' && d['folder'] ? d['folder'] : null,
+      folder: textOr(d['folder'], null),
+      folderNear: textOr(d['folderNear'], null),
       playlistFolders: flag(d['playlistFolders'], fallback.downloads.playlistFolders),
       prefer: oneOf(d['prefer'], ['smallest', 'compatible'], fallback.downloads.prefer),
       atOnce: oneOf(d['atOnce'], [1, 2, 3, 4], fallback.downloads.atOnce),
@@ -148,6 +152,10 @@ function numberOr<T extends number | null>(value: unknown, fallback: T, least = 
 
 function oneOf<T>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.includes(value as T) ? (value as T) : fallback;
+}
+
+function textOr(value: unknown, fallback: string | null): string | null {
+  return typeof value === 'string' && value ? value : fallback;
 }
 
 function colorOr(value: unknown, fallback: string): string {

@@ -68,7 +68,10 @@ export function appTest(name: string, run: () => Promise<void>, options: { skip?
 }
 
 const temporary: string[] = [];
+const running = new Set<ElectronApplication>();
 after(() => {
+  // A test that got stuck never closed its app, which would keep the whole run waiting.
+  for (const app of running) app.process().kill('SIGKILL');
   for (const folder of temporary) rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -110,6 +113,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Running> {
     ],
     env: { ...cleanEnvironment(), HOME: home, SWAYDOWN_DATA: data, FAKE_LOG: log, ...options.env },
   });
+  running.add(app);
   await app.evaluate(({ shell }) => {
     const opened: string[] = [];
     Object.assign(globalThis, { opened });
@@ -117,7 +121,8 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Running> {
   });
 
   const bar = await pageAt(app, (url) => url.startsWith('sway://ui/bar.html'));
-  const youtube = await pageAt(app, (url) => url.startsWith('https:'));
+  // Without a connection it shows the engine's own error page, which nobody gets to see.
+  const youtube = await pageAt(app, (url) => /^(https|chrome-error):/.test(url));
   let closed = false;
   return {
     app,
@@ -146,6 +151,7 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Running> {
       if (closed) return;
       closed = true;
       await app.close().catch(() => {});
+      running.delete(app);
       internet.stop();
     },
   };

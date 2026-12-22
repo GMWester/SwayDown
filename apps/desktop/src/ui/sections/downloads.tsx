@@ -6,6 +6,7 @@ import { bytes } from '../../../../../packages/core/src/format.ts';
 import { parseYouTubeUrl } from '../../../../../packages/core/src/youtube-url.ts';
 import type { AppState } from '../../shared/contract.ts';
 import { Glyph } from '../glyphs.tsx';
+import { pictureOf, Seen } from '../saved.tsx';
 import { sway } from '../sway.ts';
 
 type Item = AppState['downloads'][number];
@@ -79,7 +80,9 @@ const Row = memo(RowOf, (before: { item: Item }, after: { item: Item }) => JSON.
 function RowOf({ item }: { item: Item }) {
   const { id, title, state } = item;
   const target = parseYouTubeUrl(item.url);
-  const picture = target?.kind === 'video' && <img src={`https://i.ytimg.com/vi/${target.videoId}/mqdefault.jpg`} alt="" loading="lazy" />;
+  // The saved one works without a connection as well.
+  const source = item.picture ? pictureOf(item) : target?.kind === 'video' ? `https://i.ytimg.com/vi/${target.videoId}/mqdefault.jpg` : null;
+  const picture = source && <img src={source} alt="" loading="lazy" />;
   const button = (name: 'folder' | 'stop' | 'close', label: string, act: () => unknown) => (
     <button class="round" aria-label={label} title={label} onClick={act}>
       <Glyph name={name} />
@@ -88,9 +91,10 @@ function RowOf({ item }: { item: Item }) {
   const forget = button('close', `Take ${title} off the list`, () => sway.forgetDownload(id));
   return (
     <li class="item">
-      {state === 'done' ? (
+      {state === 'done' && !item.missing ? (
         <button class="shot" aria-label={`Watch ${title}`} title="Watch" onClick={() => sway.watchDownload(id)}>
           {picture}
+          <Seen item={item} />
         </button>
       ) : (
         <div class="shot">{picture}</div>
@@ -99,10 +103,14 @@ function RowOf({ item }: { item: Item }) {
       {ACTIVE.includes(state) && <Progress item={item} stop={button('stop', `Stop ${title}`, () => sway.stopDownload(id))} />}
       {state === 'done' && (
         <>
-          <span class="facts">{[item.label, item.bytes !== null && bytes(item.bytes)].filter(Boolean).join(', ')}</span>
+          {item.missing ? (
+            <span class="wrong">The file was moved or deleted.</span>
+          ) : (
+            <span class="facts">{[item.label, item.bytes !== null && bytes(item.bytes)].filter(Boolean).join(', ')}</span>
+          )}
           {item.note && <span class="facts">{item.note}</span>}
           <div class="do">
-            {button('folder', `Show ${title} in its folder`, () => sway.showDownload(id))}
+            {!item.missing && button('folder', `Show ${title} in its folder`, () => sway.showDownload(id))}
             {forget}
           </div>
         </>

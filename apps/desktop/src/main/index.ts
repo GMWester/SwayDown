@@ -110,13 +110,12 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
   });
   main = window;
   const { youtube } = window;
-  const onScreen = () => youtube.webContents.getURL();
+  const onScreen = () => (window.playing || window.state().trouble ? '' : youtube.webContents.getURL());
   /** Whether the panel is about the page on screen, or about something picked by itself. */
   let aboutPage = true;
-  const open = (id: string) => downloads.queue.list().find((item) => item.id === id)?.file ?? null;
 
   const actions: AppActions = {
-    back: () => youtube.webContents.navigationHistory.goBack(),
+    back: () => (window.playing ? window.stopPlaying() : youtube.webContents.navigationHistory.goBack()),
     forward: () => youtube.webContents.navigationHistory.goForward(),
     reload: () => youtube.webContents.reload(),
     tryAgain: () => window.tryAgain(),
@@ -124,6 +123,7 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
 
     openPanel(section) {
       if (section === 'download' && aboutPage) void downloads.look(onScreen());
+      if (section === 'downloads') void downloads.queue.checkFiles();
       window.openPanel(section);
     },
     closePanel: () => window.closePanel(),
@@ -148,12 +148,19 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     goOnDownloading: () => downloads.queue.goOn(),
     retryDownload: (id, useAccount) => downloads.queue.retry(id, useAccount ? { useAccount } : {}),
     forgetDownload: (id) => downloads.queue.remove(id),
-    watchDownload(id) {
-      const file = open(id);
+    async watchDownload(id) {
+      await downloads.queue.checkFiles();
+      const item = downloads.find(id);
+      if (item?.file && !item.missing) window.play(id, item.title);
+    },
+    closePlayer: () => window.stopPlaying(),
+    rememberPosition: (id, seconds) => downloads.queue.setPosition(id, seconds),
+    openDownload(id) {
+      const file = downloads.find(id)?.file;
       if (file) void shell.openPath(file);
     },
     showDownload(id) {
-      const file = open(id);
+      const file = downloads.find(id)?.file;
       if (file) shell.showItemInFolder(file);
     },
 
@@ -164,7 +171,7 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
         defaultPath: downloads.folder,
         properties: ['openDirectory', 'createDirectory'],
       });
-      if (!canceled && filePaths[0]) settings.update({ downloads: { folder: filePaths[0] } });
+      if (!canceled && filePaths[0]) downloads.chooseFolder(filePaths[0]);
     },
     openDataFolder: () => void shell.openPath(dataFolder),
     async updateLists() {
@@ -202,7 +209,7 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
       versions: { app: app.getVersion(), engine: process.versions.chrome ?? '', downloader: downloads.updates.current().version },
     };
   };
-  const ui = serveUi(join(__dirname, 'ui'), state, actions);
+  const ui = serveUi({ folder: join(__dirname, 'ui'), state, actions, media: (what, request) => downloads.serve(what, request) });
   const push = atMostEvery(100, () => ui.push());
   function tell(): void {
     if (main) push();
@@ -267,7 +274,7 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
 
   // YouTube opens only when the blocker is ready, so that the first video has no ads either.
   void blocker.start(blocking).catch(console.error).then(async () => {
-    await window.open();
+    await Promise.all([window.open(), downloads.queue.checkFiles()]);
     const keepFresh = () => {
       void blocker.refresh().then(tell);
       void downloads.updates.check().then(tell);

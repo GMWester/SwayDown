@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { DownloadProblem, type FetchJob, type FetchProgress } from '../../apps/desktop/src/main/downloads/downloader.ts';
 import { DownloadQueue, type DownloadRequest, type QueueTools } from '../../apps/desktop/src/main/downloads/queue.ts';
+import type { MkvInput } from '../../packages/core/src/mkv.ts';
 import { explainProblem } from '../../packages/core/src/problems.ts';
 import { defaultSettings } from '../../packages/core/src/settings.ts';
 import type { RawInfo } from '../../packages/core/src/video-options.ts';
@@ -24,10 +25,10 @@ async function until<T>(check: () => T, what: string): Promise<NonNullable<T>> {
 }
 
 /** A downloader whose fetching goes on until the test says how it ends. */
-function make(options: { folder?: string; save?: string; atOnce?: number; tools?: Partial<QueueTools>; free?: number; updates?: () => Promise<boolean>; pace?: { free: number; pause: number } } = {}) {
+function make(options: { folder?: string; save?: string; atOnce?: number; tools?: Partial<QueueTools>; free?: number; updates?: () => Promise<boolean>; pace?: { free: number; pause: number }; root?: string } = {}) {
   const folder = options.folder ?? temp('queue');
   const save = options.save ?? temp('videos');
-  const running: { job: FetchJob; progress: (progress: FetchProgress) => void; finish(): void; fail(error: Error): void; cookiesSeen: string | null }[] = [];
+  const running: { job: FetchJob; progress: (progress: FetchProgress) => void; finish(inputs?: MkvInput[]): void; fail(error: Error): void; cookiesSeen: string | null }[] = [];
   const asked: string[] = [];
   const tools: QueueTools = {
     describe: async (url) => {
@@ -41,7 +42,7 @@ function make(options: { folder?: string; save?: string; atOnce?: number; tools?
         const cookiesSeen = job.cookies ? readFileSync(job.cookies, 'utf8') : null;
         if (job.cookies && process.platform !== 'win32') assert.equal(statSync(job.cookies).mode & 0o077, 0, 'nobody else can read the sign-in');
         signal.addEventListener('abort', () => failed(signal.reason as Error));
-        running.push({ job, progress, cookiesSeen, fail: failed, finish: () => done({ inputs: [{ path: join(job.work, '399.mp4'), kind: 'video' }], missing: [] }) });
+        running.push({ job, progress, cookiesSeen, fail: failed, finish: (inputs = [{ path: join(job.work, '399.mp4'), kind: 'video' }]) => done({ inputs, missing: [] }) });
       }),
     write: async (_inputs, _about, _chapters, output) => writeFileSync(output, 'finished film'),
     subtitle: async (_input, output) => writeFileSync(output, 'WEBVTT'),
@@ -51,6 +52,7 @@ function make(options: { folder?: string; save?: string; atOnce?: number; tools?
   };
   const queue = new DownloadQueue({
     folder,
+    root: options.root ?? folder,
     tools,
     settings: () => ({ folder: save, atOnce: options.atOnce ?? 2, prefer: 'smallest' }),
     free: async () => options.free ?? Infinity,
@@ -389,4 +391,65 @@ test('a long list is written to the disk once for many changes, and always befor
   queue.cancelAll();
   await queue.stopAll();
   assert.ok((JSON.parse(readFileSync(file, 'utf8')) as { state: string }[]).every(({ state }) => state === 'cancelled'));
+});
+
+test('knows what a saved video sounds like, which playlist it came from, and where it was left', async () => {
+  const folder = temp('queue');
+  const save = temp('videos');
+  const { queue, item, running } = make({
+    folder,
+    save,
+    tools: { describe: async (url) => ({ ...dubbed(), webpage_url: url }) },
+  });
+  const [id] = queue.addAll([{ url: 'https://www.youtube.com/watch?v=x', title: 'x', wishes, playlist: 'Road songs', number: { place: 3, of: 12 } }]);
+  const { job } = await until(() => running[0], 'it to start');
+  running[0]!.finish([
+    { path: join(job.work, '399.mp4'), kind: 'video' },
+    { path: 'es', kind: 'audio', language: 'es-419', label: 'Spanish (original)' },
+    { path: 'en', kind: 'audio', language: 'en-US', label: 'English', codec: 'Dolby' },
+  ]);
+  await until(() => item(id!).state === 'done', 'it to finish');
+  assert.deepEqual(item(id!).sounds, [
+    { label: 'Spanish (original)', language: 'es-419', playable: true },
+    { label: 'English', language: 'en-US', playable: false },
+  ]);
+  assert.deepEqual({ playlist: item(id!).playlist, place: item(id!).place }, { playlist: 'Road songs', place: 3 });
+  queue.setPosition(id!, 42.5);
+  await queue.stopAll();
+  assert.equal(make({ folder, save }).queue.list()[0]!.position, 42.5);
+});
+
+test('says when a saved video is gone, and when it is back', async () => {
+  const { queue, add, item, running } = make();
+  const id = add('film');
+  (await until(() => running[0], 'it to start')).finish();
+  await until(() => item(id).state === 'done', 'it to finish');
+  const { file } = item(id);
+  await queue.checkFiles();
+  assert.equal(item(id).missing, false);
+  renameSync(file!, `${file}.elsewhere`);
+  await queue.checkFiles();
+  assert.equal(item(id).missing, true);
+  renameSync(`${file}.elsewhere`, file!);
+  await queue.checkFiles();
+  assert.equal(item(id).missing, false);
+  await queue.stopAll();
+});
+
+test('the whole list still works after the portable folder moved', async () => {
+  const drive = temp('drive');
+  const here = join(drive, 'SwayDown');
+  const { queue, add, item, running } = make({ folder: join(here, 'data', 'downloads'), save: join(here, 'downloads'), root: here });
+  const id = add('film');
+  (await until(() => running[0], 'it to start')).finish();
+  await until(() => item(id).state === 'done', 'it to finish');
+  await queue.stopAll();
+
+  const there = `${drive}-moved`;
+  renameSync(drive, there);
+  const root = join(there, 'SwayDown');
+  const again = make({ folder: join(root, 'data', 'downloads'), save: join(root, 'downloads'), root }).queue.list()[0]!;
+  assert.equal(again.file, join(root, 'downloads', 'film.mkv'));
+  assert.equal(readFileSync(again.file!, 'utf8'), 'finished film');
+  assert.equal(readFileSync(again.picture!, 'utf8'), 'jpg');
 });

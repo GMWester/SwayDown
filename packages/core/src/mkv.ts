@@ -7,6 +7,7 @@ export interface MkvInput {
   language?: string | null;
   /** What a player shows in its list of languages or subtitles. */
   label?: string;
+  codec?: string;
 }
 
 export interface MkvAbout {

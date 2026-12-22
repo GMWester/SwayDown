@@ -1,10 +1,13 @@
-// The strip above YouTube, and what shows in YouTube's place when it can't be reached.
+// The strip above YouTube, and what shows in YouTube's place: a saved video, or all of them when
+// YouTube can't be reached.
 
 import { render } from 'preact';
 import type { AppState, Section } from '../shared/contract.ts';
 import './theme.css';
 import './bar.css';
 import { Glyph, Mark } from './glyphs.tsx';
+import { Library } from './library.tsx';
+import { Player } from './player.tsx';
 import { sway, useAppState } from './sway.ts';
 
 const ACTIVE = ['waiting', 'preparing', 'downloading', 'saving'];
@@ -31,7 +34,8 @@ function Downloads({ downloads, open }: { downloads: AppState['downloads']; open
 function Bar() {
   const state = useAppState();
   if (!state) return null;
-  const { navigation, notice, trouble, panel, blocking, downloads, onScreen } = state;
+  const { navigation, notice, trouble, panel, blocking, downloads, onScreen, playing } = state;
+  const watched = downloads.find(({ id }) => id === playing);
   const download = onScreen === 'playlist' ? 'Download this playlist' : 'Download this video';
   const toggle = (section: Section) => (panel === section ? sway.closePanel() : sway.openPanel(section));
   return (
@@ -73,17 +77,7 @@ function Bar() {
           <Glyph name="sliders" />
         </button>
       </header>
-      {trouble && (
-        <main>
-          <h1>{trouble === 'offline' ? "You're offline" : "YouTube isn't answering"}</h1>
-          <p>
-            {trouble === 'offline'
-              ? 'Connect to the internet to watch YouTube.'
-              : 'Your connection works, but YouTube could not be reached.'}
-          </p>
-          <button onClick={() => sway.tryAgain()}>Try again</button>
-        </main>
-      )}
+      {watched ? <Player key={watched.id} item={watched} downloads={downloads} home={trouble ? 'your videos' : 'YouTube'} /> : trouble && <Library trouble={trouble} downloads={downloads} />}
     </>
   );
 }

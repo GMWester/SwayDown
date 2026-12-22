@@ -54,8 +54,3 @@ header button[aria-pressed='true'] { background: var(--page-hover); }
   -webkit-app-region: no-drag;
 }
 .notice span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-main { flex: 1; display: grid; place-content: center; justify-items: start; gap: 6px; padding: 24px; }
-main h1 { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
-main p { margin: 0; max-width: 44ch; color: var(--page-quiet); font-size: 15px; }
-main button { margin-top: 14px; padding: 9px 18px; border-radius: 10px; background: var(--own); color: var(--page); font-weight: 600; }

@@ -2,7 +2,7 @@
 
 import { mkdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { defaultChoice, isPossible, rememberChoice } from '../../../../../packages/core/src/choices.ts';
 import { netscapeCookies } from '../../../../../packages/core/src/cookies.ts';
 import { explainProblem, problem } from '../../../../../packages/core/src/problems.ts';
@@ -13,9 +13,10 @@ import type { Subject } from '../../shared/contract.ts';
 import type { SettingsStore } from '../settings-store.ts';
 import { Downloader, DownloadProblem, type Access } from './downloader.ts';
 import { DownloaderUpdates } from './downloader-updates.ts';
+import { findAgain, remember, serveFile } from './media-files.ts';
 import { toWebVtt, writeMkv } from './media-tool.ts';
 import { downloaderArchive, downloaderName, type ToolPaths } from './processes.ts';
-import { DownloadQueue, refuseImpossible } from './queue.ts';
+import { DownloadQueue, refuseImpossible, type DownloadItem } from './queue.ts';
 
 /** How long YouTube's answer about a video stays good. The links in it last a few hours. */
 const FRESH_FOR = 20 * 60_000;
@@ -40,6 +41,9 @@ export class Downloads {
   readonly #options: DownloadsOptions;
   readonly #downloader: Downloader;
   readonly #known = new Map<string, { info: RawInfo; at: number }>();
+  /** The app's own folder, which holds the data folder and, for a portable version, the videos. */
+  readonly #root: string;
+  #folder: string;
   #subject: Subject = { state: 'none' };
   #url = '';
   #looking: AbortController | null = null;
@@ -47,6 +51,9 @@ export class Downloads {
   constructor(options: DownloadsOptions) {
     this.#options = options;
     const { dataFolder, tools, settings } = options;
+    this.#root = dirname(dataFolder);
+    this.#folder = this.#findFolder();
+    settings.onChange(() => (this.#folder = this.#findFolder()));
     this.updates = new DownloaderUpdates({
       bundled: { path: tools.downloader, version: options.bundledVersion },
       folder: join(dataFolder, 'downloader'),
@@ -60,6 +67,7 @@ export class Downloads {
 
     this.queue = new DownloadQueue({
       folder: join(dataFolder, 'downloads'),
+      root: this.#root,
       settings: () => ({ ...settings.get().downloads, folder: this.folder }),
       update: async () => (await this.updates.check(true)) === 'updated',
       tools: {
@@ -85,7 +93,36 @@ export class Downloads {
 
   /** The folder every download goes to. */
   get folder(): string {
-    return this.#options.settings.get().downloads.folder ?? this.#options.usualFolder;
+    return this.#folder;
+  }
+
+  chooseFolder(path: string): void {
+    const { near } = remember(this.#root, path);
+    this.#options.settings.update({ downloads: { folder: path, folderNear: near } });
+  }
+
+  #findFolder(): string {
+    const { folder, folderNear } = this.#options.settings.get().downloads;
+    return folder ? findAgain(this.#root, { path: folder, near: folderNear }) : this.#options.usualFolder;
+  }
+
+  find(id: string): DownloadItem | undefined {
+    return this.queue.list().find((item) => item.id === id);
+  }
+
+  /** Hands out what belongs to a saved video, for "id/video", "id/picture" and "id/subtitle/0". */
+  async serve(what: string, request: Request): Promise<Response> {
+    const [id = '', part = '', number = ''] = what.split('/');
+    const item = this.find(id);
+    const [file, type] =
+      part === 'video'
+        ? [item?.file, 'video/x-matroska']
+        : part === 'picture'
+          ? [item?.picture, 'image/jpeg']
+          : part === 'subtitle'
+            ? [item?.subtitles[Number(number)]?.file, 'text/vtt; charset=utf-8']
+            : [];
+    return file && type ? serveFile(file, type, request) : new Response('Not found', { status: 404 });
   }
 
   /** Finds out what an address can be saved as, and shows it in the panel. */
@@ -156,6 +193,7 @@ export class Downloads {
           url: watchUrl(entry.id),
           title: entry.title,
           wishes: last,
+          playlist: title,
           number: { place: entry.place, of: entries.length },
           ...(playlistFolders ? { subfolder: title } : {}),
         })),

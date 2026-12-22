@@ -32,6 +32,9 @@ if (isSwayPage(location.href)) {
       followTheme((dark) => ipcRenderer.send('youtube:dark', dark));
       const show = pageButtons((address) => ipcRenderer.send('youtube:download', address));
       show(buttons);
+      ipcRenderer.on('youtube:pause', () => {
+        for (const video of document.querySelectorAll('video')) video.pause();
+      });
       ipcRenderer.on('youtube:buttons', (_event, wanted: WantedButtons) => show(wanted));
     },
     { once: true },

@@ -30,6 +30,8 @@ export interface AppState {
   /** Something the person should know, shown until they close it. */
   notice: { text: string; detail: string } | null;
   panel: Section | null;
+  /** The saved video being watched, by its id. */
+  playing: string | null;
   subject: Subject;
   /** Newest first. */
   downloads: DownloadItem[];
@@ -72,7 +74,12 @@ export interface AppActions {
   goOnDownloading(): void;
   retryDownload(id: string, useAccount?: boolean): void;
   forgetDownload(id: string): Promise<void>;
-  watchDownload(id: string): void;
+  /** Plays it in the window, in YouTube's place. */
+  watchDownload(id: string): Promise<void>;
+  closePlayer(): void;
+  rememberPosition(id: string, seconds: number): void;
+  /** Opens it in whatever program the person usually watches videos with. */
+  openDownload(id: string): void;
   showDownload(id: string): void;
 
   changeSettings(change: SettingsChange): void;

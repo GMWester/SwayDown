@@ -1,0 +1,46 @@
+/* A video looks best with nothing around it, so the player is dark in every theme. */
+
+.player { position: relative; flex: 1; min-height: 0; overflow: hidden; outline: none; background: #000; color: #fff; --focus: #fff; }
+.player video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.player video::cue { font: 500 1em/1.35 var(--type); background: rgb(0 0 0 / 72%); }
+
+.over { position: absolute; left: 0; right: 0; transition: opacity 0.18s; }
+.resting { cursor: none; }
+.resting .over { opacity: 0; }
+.over.top { top: 0; display: flex; align-items: center; gap: 12px; padding: 14px 20px 40px 14px; background: linear-gradient(rgb(0 0 0 / 70%), transparent); }
+.over.top h1 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
+.over.top p { margin: 0; font-size: 13px; color: rgb(255 255 255 / 75%); }
+.over.foot { bottom: 0; padding: 48px 20px 12px; background: linear-gradient(transparent, rgb(0 0 0 / 78%)); }
+.player .round:hover:enabled { background: rgb(255 255 255 / 16%); }
+.player .round:disabled { opacity: 0.35; }
+.player .round.big { width: 42px; height: 42px; }
+.player .round.big .glyph { width: 26px; height: 26px; }
+
+.scrub { position: relative; height: 22px; padding: 6px 0; --line: rgb(255 255 255 / 32%); }
+/* Exactly where the dot is, also right after a jump. */
+.scrub .sway::before, .scrub .sway::after { transition: none; }
+.scrub i { position: absolute; top: 4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--accent); }
+.scrub input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
+.scrub:has(:focus-visible) i { outline: 2px solid #fff; outline-offset: 2px; }
+
+.row { display: flex; align-items: center; gap: 4px; }
+.clock { margin-left: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.player .grow { flex: 1; }
+.choose { display: flex; align-items: center; height: 32px; padding-left: 10px; border-radius: 8px; font-size: 14px; }
+.choose:hover { background: rgb(255 255 255 / 16%); }
+.choose span { color: rgb(255 255 255 / 70%); }
+.choose select { height: 32px; max-width: 180px; padding: 0 4px; border: 0; border-radius: 8px; background: none; color: #fff; text-overflow: ellipsis; }
+.player option { background: #1c1c1c; color: #fff; }
+.volume { appearance: none; width: 84px; height: 20px; margin: 0 8px 0 0; background: linear-gradient(to right, #fff var(--at), rgb(255 255 255 / 32%) var(--at)) center / 100% 3px no-repeat; }
+.volume::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+
+.sorry { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 24px; background: rgb(0 0 0 / 72%); text-align: center; }
+.sorry p { margin: 0 0 4px; max-width: 42ch; font-size: 17px; text-wrap: balance; }
+.sorry button { padding: 10px 18px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-weight: 650; }
+.sorry button.plain { background: rgb(255 255 255 / 16%); color: #fff; font-weight: 550; }
+
+@media (max-width: 860px) {
+  .volume, .choose span { display: none; }
+  .choose { padding: 0; }
+  .choose select { max-width: 120px; padding: 0 8px; }
+}

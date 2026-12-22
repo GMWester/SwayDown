@@ -20,19 +20,35 @@ const POLICY = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https://i.ytimg.com",
+  "media-src 'self'",
   "font-src 'self'",
 ].join('; ');
 
 /** Has to run before the app is ready. */
 export function registerUiScheme(): void {
   protocol.registerSchemesAsPrivileged([
-    { scheme: 'sway', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+    { scheme: 'sway', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
   ]);
 }
 
-export function serveUi(folder: string, state: () => AppState, actions: AppActions): { push(): void } {
+export interface UiParts {
+  /** Folder with the built pages. */
+  folder: string;
+  state(): AppState;
+  actions: AppActions;
+  /** Hands out what belongs to saved videos. */
+  media(what: string, request: Request): Promise<Response>;
+}
+
+/**
+ * These addresses exist only for SwayDown's own pages. YouTube runs in a session of its own, which
+ * has never heard of them.
+ */
+export function serveUi({ folder, state, actions, media }: UiParts): { push(): void } {
   protocol.handle('sway', async (request) => {
-    const file = normalize(join(folder, decodeURIComponent(new URL(request.url).pathname)));
+    const path = decodeURIComponent(new URL(request.url).pathname);
+    if (path.startsWith('/media/')) return media(path.slice('/media/'.length), request);
+    const file = normalize(join(folder, path));
     const type = TYPES[extname(file)];
     if (!type || !file.startsWith(folder + sep)) return new Response('Not found', { status: 404 });
     try {
