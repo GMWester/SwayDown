@@ -4,8 +4,11 @@
 export interface Preferences {
   /** The highest picture to save, by height, or only the sound. */
   maxHeight: number | 'audio';
+  maxFps: 30 | 60;
+  hdr: boolean;
+  /** Language codes, or "original" for the one the video was made in. None means the original. */
   audioLanguages: string[];
-  audioQuality: 'best' | 'surround' | 'small';
+  audioQuality: 'best' | 'surround' | 'stable' | 'small';
   subtitleLanguages: string[];
   automaticSubtitles: boolean;
 }
@@ -42,6 +45,8 @@ export function defaultSettings(): Settings {
       atOnce: 2,
       last: {
         maxHeight: 1080,
+        maxFps: 60,
+        hdr: false,
         audioLanguages: [],
         audioQuality: 'best',
         subtitleLanguages: [],
@@ -89,8 +94,10 @@ export function repairSettings(raw: unknown): Settings {
       atOnce: oneOf(d['atOnce'], [1, 2, 3, 4], fallback.downloads.atOnce),
       last: {
         maxHeight: last['maxHeight'] === 'audio' ? 'audio' : numberOr(last['maxHeight'], 1080, 1),
+        maxFps: oneOf(last['maxFps'], [30, 60], 60),
+        hdr: flag(last['hdr'], false),
         audioLanguages: strings(last['audioLanguages']),
-        audioQuality: oneOf(last['audioQuality'], ['best', 'surround', 'small'], 'best'),
+        audioQuality: oneOf(last['audioQuality'], ['best', 'surround', 'stable', 'small'], 'best'),
         subtitleLanguages: strings(last['subtitleLanguages']),
         automaticSubtitles: flag(last['automaticSubtitles'], false),
       },
