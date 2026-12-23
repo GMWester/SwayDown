@@ -1,7 +1,7 @@
 # SwayDown
 
 YouTube as an app of its own, for Windows, macOS and Linux. It is YouTube itself, with your own
-account and everything YouTube offers, custom feeds included. SwayDown adds what is usually missing:
+account and YouTube's own features, custom feeds included. SwayDown adds what is usually missing:
 
 - **No ads, no trackers.** It uses the same lists as uBlock Origin and keeps them up to date. Write
   your own rules, or point at anything on the page to hide it for good.
@@ -61,6 +61,8 @@ SwayDown is not signed with a paid certificate, so each system warns you once.
 - **Not possible in SwayDown:** films you bought or rented and other copy-protected videos, neither to
   watch nor to save. Casting to a TV. YouTube's pop-up notifications on your desktop. The bell on the
   page works.
+- **Black strips in full screen** remain where a video has another shape than your screen. On Macs with a
+  notch, macOS keeps the strip beside the camera black.
 - **Dolby sound** can be saved but not played by SwayDown's own player. It offers yours instead.
 
 ### Keys
