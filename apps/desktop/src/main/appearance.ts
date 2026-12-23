@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { ownColors, paletteFor, readColorNames, youtubeCss, type ColorNames, type Look, type Palette } from '../../../../packages/core/src/themes.ts';
 import builtIn from '../../../../packages/core/src/youtube-colors.json' with { type: 'json' };
 import type { PageColors } from '../../../../packages/page/src/isolated/colors.ts';
-import { saveJson } from './settings-store.ts';
+import { saveJson } from './files.ts';
 
 /** What is known about the colours of one of YouTube's sites. */
 interface Site {

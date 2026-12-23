@@ -70,6 +70,14 @@ function nearest(left: number, up: number, corner: number): number {
   return a <= b && a <= c ? left : b <= c ? up : corner;
 }
 
+/** The colour the self-test fills the screen with. */
+export const TEST_PAGE = [42, 157, 79] as const;
+
+/** Whether the picture shows the test page at all. Screens have colour profiles of their own, so only roughly. */
+export function showsTestPage({ width, height, at }: Picture): boolean {
+  return at(width >> 1, height >> 1).every((part, i) => Math.abs(part - TEST_PAGE[i]!) < 45);
+}
+
 /** What differs from the middle of the picture on its outermost lines. Empty when nothing does. */
 export function strangeEdges({ width, height, at }: Picture, lines = 3): string[] {
   const middle = at(width >> 1, height >> 1);

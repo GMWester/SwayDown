@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { access as canReach, mkdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { access as canReach, mkdir, readdir, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defaultChoice, describeChoice, estimateBytes, isPossible } from '../../../../../packages/core/src/choices.ts';
 import { distinctName, safeFileName } from '../../../../../packages/core/src/file-names.ts';
@@ -10,7 +10,7 @@ import type { MkvAbout, MkvInput } from '../../../../../packages/core/src/mkv.ts
 import { explainProblem, problem, type Problem } from '../../../../../packages/core/src/problems.ts';
 import type { Preferences } from '../../../../../packages/core/src/settings.ts';
 import { readOptions, type Choice, type Prefer, type RawInfo, type VideoOptions } from '../../../../../packages/core/src/video-options.ts';
-import { saveJson } from '../settings-store.ts';
+import { move, saveJson } from '../files.ts';
 import { clearWork, DownloadProblem, type Access, type Downloader } from './downloader.ts';
 import { findAgain, remember, type Whereabouts } from './media-files.ts';
 
@@ -399,7 +399,7 @@ export class DownloadQueue {
       const about = { title, channel, date: info.upload_date ?? null, url: options.url };
       await tools.write(inputs, about, options.chapters, unfinished, work, signal);
       signal.throwIfAborted();
-      await rename(unfinished, file);
+      await move(unfinished, file);
       unfinished = null;
       this.#set(entry, {
         file,
@@ -439,9 +439,11 @@ export class DownloadQueue {
   async #checkRoom(bytes: number | null, folder: string, work: string): Promise<void> {
     if (bytes === null) return;
     const free = this.#options.free ?? roomLeft;
-    const [one, other] = await Promise.all([folder, work].map((place) => stat(place)));
-    const needed = one!.dev === other!.dev ? bytes * 2 : bytes;
-    for (const place of [folder, work]) {
+    // Some of them may be there already, from before SwayDown was closed.
+    const parts = Math.max(0, bytes - (await sizeOf(work)));
+    const [one, other] = await Promise.all([stat(folder), stat(work)]);
+    const needs = one.dev === other.dev ? [[folder, bytes + parts] as const] : [[folder, bytes] as const, [work, parts] as const];
+    for (const [place, needed] of needs) {
       if ((await free(place)) < needed) throw new DownloadProblem(problem('disk-full', `${needed} bytes needed in ${place}`));
     }
   }
@@ -550,6 +552,13 @@ export function refuseImpossible(options: VideoOptions): void {
   if (!options.qualities.length && !options.audio.length) {
     throw new DownloadProblem(problem('unavailable', 'no versions', 'YouTube offers nothing to download for this video.'));
   }
+}
+
+/** What the files in a folder take up. */
+async function sizeOf(folder: string): Promise<number> {
+  const names = await readdir(folder);
+  const sizes = await Promise.all(names.map((name) => stat(join(folder, name)).then(({ size }) => size, () => 0)));
+  return sizes.reduce((sum, size) => sum + size, 0);
 }
 
 async function roomLeft(folder: string): Promise<number> {

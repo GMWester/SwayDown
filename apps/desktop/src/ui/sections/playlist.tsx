@@ -2,6 +2,7 @@
 
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
+import { safeFileName } from '../../../../../packages/core/src/file-names.ts';
 import { duration } from '../../../../../packages/core/src/format.ts';
 import { LANGUAGES } from '../../../../../packages/core/src/languages.ts';
 import type { Preferences } from '../../../../../packages/core/src/settings.ts';
@@ -77,7 +78,7 @@ export function PlaylistSection({ subject, state }: { subject: OnShow; state: Ap
         <Videos entries={entries} chosen={chosen} saved={saved} change={setChosen} />
       </div>
       <SaveBar
-        folder={state.settings.downloads.playlistFolders ? `${state.places.downloads}${state.platform === 'win32' ? '\\' : '/'}${title}` : state.places.downloads}
+        folder={state.settings.downloads.playlistFolders ? `${state.places.downloads}${state.platform === 'win32' ? '\\' : '/'}${safeFileName(title, 'Playlist')}` : state.places.downloads}
         disabled={!chosen.size}
         save={() => sway.downloadPlaylist([...chosen], wishes)}
       >

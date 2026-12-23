@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { saveJson } from '../settings-store.ts';
+import { saveJson } from '../files.ts';
 
 export interface FilterList {
   id: string;

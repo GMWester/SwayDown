@@ -1,6 +1,6 @@
 // Settings on disk.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   changeSettings,
@@ -8,6 +8,7 @@ import {
   type Settings,
   type SettingsChange,
 } from '../../../../packages/core/src/settings.ts';
+import { saveJson } from './files.ts';
 
 export class SettingsStore {
   readonly #file: string;
@@ -26,7 +27,12 @@ export class SettingsStore {
 
   update(change: SettingsChange): Settings {
     this.#settings = changeSettings(this.#settings, change);
-    saveJson(this.#file, this.#settings);
+    try {
+      saveJson(this.#file, this.#settings);
+    } catch (error) {
+      // It still counts until SwayDown is closed, and the next change saves everything again.
+      console.error('The settings could not be saved:', error);
+    }
     for (const listener of this.#listeners) listener(this.#settings);
     return this.#settings;
   }
@@ -46,20 +52,5 @@ export class SettingsStore {
       renameSync(this.#file, this.#file.replace(/\.json$/, `.damaged-${Date.now()}.json`));
       return null;
     }
-  }
-}
-
-/** Writes beside the file and swaps it in, so a crash halfway never leaves half a file. */
-export function saveJson(file: string, value: unknown, swap = renameSync): void {
-  const text = `${JSON.stringify(value, null, 2)}\n`;
-  const next = `${file}.next`;
-  try {
-    writeFileSync(next, text);
-    swap(next, file);
-  } catch {
-    // Windows does not let a file be replaced while a virus scanner looks at it, but it can still
-    // be written to.
-    writeFileSync(file, text);
-    rmSync(next, { force: true });
   }
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -478,7 +478,7 @@ test('everything stopped by closing goes on together, in the order it had', asyn
 });
 
 test('needs room for the parts and the finished file when both are on the same disk', async () => {
-  // This video takes about 139 MB. The parts and the finished file exist side by side for a moment.
+  // This video takes about 146 MB. The parts and the finished file exist side by side for a moment.
   const { add, item, queue } = make({ free: 200_000_000 });
   const id = add('film');
   await until(() => item(id).state === 'failed', 'it to fail');
@@ -488,4 +488,19 @@ test('needs room for the parts and the finished file when both are on the same d
   roomy.add('film');
   await until(() => roomy.running[0], 'it to start');
   await roomy.queue.stopAll();
+});
+
+test('going on needs only the room that is still missing', async () => {
+  const first = make();
+  first.add('film');
+  const { job } = await until(() => first.running[0], 'it to start');
+  // 130 of its 146 MB had arrived when SwayDown was closed.
+  writeFileSync(join(job.work, '399.mp4.part'), '');
+  truncateSync(join(job.work, '399.mp4.part'), 130_000_000);
+  await first.queue.stopAll();
+  const again = make({ folder: first.folder, save: first.save, free: 170_000_000 });
+  again.queue.goOn();
+  await until(() => again.running[0] ?? (again.queue.list()[0]!.state === 'failed' && again.queue.list()[0]), 'it to go on or fail');
+  assert.equal(again.queue.list()[0]!.state, 'downloading');
+  await again.queue.stopAll();
 });

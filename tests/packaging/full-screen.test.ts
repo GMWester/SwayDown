@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { photographScreen, strangeEdges } from './picture.ts';
+import { photographScreen, showsTestPage, strangeEdges } from './picture.ts';
 
 const program = process.env['SWAYDOWN_APP'];
 const pictures = resolve('screens');
@@ -33,7 +33,12 @@ for (const scale of process.platform === 'win32' ? ['1', '1.5'] : ['']) {
     try {
       for (const what of ['video', 'page']) {
         await until(() => existsSync(join(work, `${what}.ready`)), `the ${what} to fill the screen`);
-        const picture = photographScreen(join(pictures, `${what}${scale}.png`));
+        const file = join(pictures, `${what}${scale}.png`);
+        const picture = photographScreen(file);
+        if (!showsTestPage(picture)) problems.push(`${what}: the test page is not on the screen, but ${picture.at(picture.width >> 1, picture.height >> 1).join(' ')}`);
+        // One colour takes next to no room, so the log can hold the picture itself.
+        const content = readFileSync(file);
+        if (content.length < 60_000) console.log(`${file} ${content.toString('base64')}`);
         console.log(what, scale, `${picture.width}x${picture.height}`, readFileSync(join(work, `${what}.ready`), 'utf8'), strangeEdges(picture));
         problems.push(...strangeEdges(picture).map((edge) => `${what}: ${edge}`));
         writeFileSync(join(work, `${what}.done`), '');

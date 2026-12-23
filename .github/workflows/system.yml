@@ -31,6 +31,8 @@ jobs:
       - run: chmod +x build/media/*/ffmpeg*
       - run: node tools/fetch-downloader.mjs ${{ inputs.system }}-x64
       - run: node tools/fetch-downloader.mjs ${{ inputs.system }}-arm64
+      # Folders and file names work differently on each system.
+      - run: npm test
       # Real downloads, with the downloader and media tool that go into this system's version.
       - run: npm run test:integration
       - run: node tools/fetch-lists.mjs

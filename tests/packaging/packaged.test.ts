@@ -39,6 +39,19 @@ function check(result: SelfTestResult): void {
   assert.equal(result.blocking, 'ready');
 }
 
+/** macOS offers to open an app from outside its store only while its seal is whole. Any other it calls damaged. */
+function checkSeal(command: string): void {
+  if (process.platform !== 'darwin') return;
+  const app = command.replace(/\/Contents\/MacOS\/[^/]+$/, '');
+  const { status, stderr } = spawnSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app], { encoding: 'utf8' });
+  console.log(stderr);
+  assert.equal(status, 0, stderr);
+  // What a Mac makes of it when it comes from the internet, for the log.
+  spawnSync('xattr', ['-w', 'com.apple.quarantine', '0081;00000000;Safari;', app]);
+  console.log(spawnSync('spctl', ['--assess', '--type', 'execute', '-vv', app], { encoding: 'utf8' }).stderr);
+  spawnSync('xattr', ['-d', 'com.apple.quarantine', app]);
+}
+
 test('where the system forbids the protection, the portable version starts, says so, and can be allowed it', { skip: !archive || !restricted }, () => {
   const place = join(work, 'restricted');
   execFileSync(process.execPath, ['-e', 'fs.mkdirSync(process.argv[1])', place]);
@@ -52,6 +65,7 @@ test('where the system forbids the protection, the portable version starts, says
 });
 
 test('the packaged app is complete', { skip: !program }, () => {
+  checkSeal(program!);
   check(run(program!, { SWAYDOWN_DATA: join(work, 'chosen') }));
 });
 
@@ -67,6 +81,7 @@ test('the portable version is complete and keeps everything in its folder', { sk
     win32: join(folder, 'SwayDown.exe'),
     darwin: join(folder, 'SwayDown.app/Contents/MacOS/SwayDown'),
   }[process.platform as 'win32' | 'darwin'] ?? join(folder, 'SwayDown');
+  checkSeal(command);
 
   const home = join(work, 'home');
   const temporary = join(work, 'temporary');

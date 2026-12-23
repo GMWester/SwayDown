@@ -56,7 +56,9 @@ SwayDown is not signed with a paid certificate, so each system warns you once.
   that one, as a private video needs.
 - **"YouTube wants to be sure you are not a robot"** can come up after many downloads. Wait a while.
   SwayDown slows down by itself with large playlists.
-- **Not possible:** saving films you bought or rented and other copy-protected videos.
+- **Not possible in SwayDown:** films you bought or rented and other copy-protected videos, neither to
+  watch nor to save. Casting to a TV. YouTube's pop-up notifications on your desktop. The bell on the
+  page works.
 - **Dolby sound** can be saved but not played by SwayDown's own player. It offers yours instead.
 
 ### Keys

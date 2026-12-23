@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { saveJson, SettingsStore } from '../../apps/desktop/src/main/settings-store.ts';
+import { SettingsStore } from '../../apps/desktop/src/main/settings-store.ts';
 import { defaultSettings, repairSettings } from '../../packages/core/src/settings.ts';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'sway-settings-'));
@@ -51,14 +51,21 @@ test('a damaged file is set aside, not lost, and the app still starts', () => {
   assert.equal(readFileSync(join(folder, kept), 'utf8'), '{"page": {"cleanLi');
 });
 
-test('saving still works when the system will not let a file be replaced for a moment', () => {
+test('a change counts at once, even when the disk will not take it, and is saved as soon as it does', () => {
   const folder = temp();
-  const file = join(folder, 'settings.json');
-  saveJson(file, { one: 1 });
-  // What Windows says while a virus scanner looks at the old file.
-  saveJson(file, { two: 2 }, () => {
-    throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
-  });
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { two: 2 });
-  assert.deepEqual(readdirSync(folder), ['settings.json'], 'and leaves nothing lying around');
+  const store = new SettingsStore(folder);
+  store.update({ page: { cleanLinks: false } });
+  // Nothing can be written beside the file, just as on a full disk.
+  mkdirSync(join(folder, 'settings.json.next'));
+  const heard: boolean[] = [];
+  store.onChange(({ page }) => heard.push(page.keepPlaying));
+  store.update({ page: { keepPlaying: false } });
+  assert.deepEqual(heard, [false]);
+  assert.equal(store.get().page.keepPlaying, false);
+  assert.equal(new SettingsStore(folder).get().page.cleanLinks, false, 'what was saved before is still there');
+
+  rmdirSync(join(folder, 'settings.json.next'));
+  store.update({ page: { thumbnailButtons: false } });
+  const { page } = new SettingsStore(folder).get();
+  assert.deepEqual([page.keepPlaying, page.thumbnailButtons], [false, false]);
 });

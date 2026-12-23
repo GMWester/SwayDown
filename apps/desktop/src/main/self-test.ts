@@ -71,7 +71,9 @@ async function fillScreen(folder: string, { window, youtube }: MainWindow): Prom
     for (let i = 0; i < 300 && !check(); i += 1) await wait(100);
   };
   const html = '<body style="margin: 0; background: #2a9d4f"><div style="width: 300px; height: 200px; background: #2a9d4f"></div>';
-  await page.loadURL(`data:text/html,${encodeURIComponent(html)}`);
+  const address = `data:text/html,${encodeURIComponent(html)}`;
+  // YouTube may still be on its way, and leaving it halfway counts as a failure.
+  await page.loadURL(address).catch(() => page.loadURL(address));
   window.maximize();
   window.focus();
   await wait(1000);

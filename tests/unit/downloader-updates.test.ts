@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -105,6 +105,28 @@ test('the old one stays until the next start, because a download may still be us
   const newerApp = make(null, first.folder, '2027.02.01');
   await newerApp.updates.tidy();
   assert.deepEqual(readdirSync(first.folder).filter((name) => /^\d/.test(name)), [], 'none is needed when the app brings a newer one');
+});
+
+test('fetches it again when somebody or something took the program out of its folder', { skip }, async () => {
+  const release = { version: '2027.01.05', archive: pack(script('2027.01.05')) };
+  const first = make(release);
+  await first.updates.check();
+  // Virus scanners do this to programs they have never seen.
+  rmSync(first.updates.current().path);
+  const again = make(release, first.folder);
+  assert.deepEqual(again.updates.current(), again.bundled);
+  again.clock.now += 48 * HOUR;
+  assert.equal(await again.updates.check(), 'updated');
+  assert.equal(runs(again.updates.current().path), '2027.01.05');
+});
+
+test('clears away what a crash left behind', { skip }, async () => {
+  const { updates, folder } = make({ version: '2027.01.05', archive: pack(script('2027.01.05')) });
+  await updates.check();
+  mkdirSync(join(folder, '2026.12.30.new', '_internal'), { recursive: true });
+  writeFileSync(join(folder, '2026.12.30.zip'), 'half of it');
+  await updates.tidy();
+  assert.deepEqual(readdirSync(folder).sort(), ['2027.01.05', 'checked.json']);
 });
 
 test('leaves things alone when there is nothing newer', { skip }, async () => {

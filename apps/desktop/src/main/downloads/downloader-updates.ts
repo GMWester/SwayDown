@@ -3,9 +3,9 @@
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import { rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { saveJson } from '../settings-store.ts';
+import { rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { move, saveJson } from '../files.ts';
 import { runTool } from './processes.ts';
 import { unzip } from './unzip.ts';
 
@@ -31,6 +31,7 @@ export class DownloaderUpdates {
   readonly #options: UpdateOptions;
   readonly #now: () => number;
   #checking: Promise<UpdateResult> | null = null;
+  #tidying: Promise<unknown> = Promise.resolve();
 
   constructor(options: UpdateOptions) {
     this.#options = options;
@@ -57,6 +58,7 @@ export class DownloaderUpdates {
 
   async #update(): Promise<UpdateResult> {
     const { folder, archive, program } = this.#options;
+    await this.#tidying;
     const answer = await this.#get(LATEST);
     saveJson(join(folder, 'checked.json'), { at: this.#now() });
     const { tag_name: version, assets } = (await answer.json()) as {
@@ -80,7 +82,9 @@ export class DownloaderUpdates {
       await unzip(packed, fresh);
       const { code, out } = await runTool(join(fresh, program), ['--version']);
       if (code !== 0 || out.trim() !== version) return 'failed';
-      await rename(fresh, join(folder, version));
+      // If that folder is there, its program is gone: virus scanners do that to what they do not know.
+      await rm(join(folder, version), { recursive: true, force: true });
+      await move(fresh, join(folder, version));
     } finally {
       await Promise.all([packed, fresh].map((path) => rm(path, { recursive: true, force: true, maxRetries: 3 })));
     }
@@ -88,13 +92,15 @@ export class DownloaderUpdates {
   }
 
   /**
-   * Removes versions nobody needs any more. Only when SwayDown starts: a download that is running
-   * still reads files of the one it began with.
+   * Removes older versions and what a crash left behind. Only when SwayDown starts: a download that
+   * is running still reads files of the version it began with.
    */
   async tidy(): Promise<void> {
-    const { version } = this.current();
-    const old = this.#versions().filter((one) => one !== version);
-    await Promise.all(old.map((one) => rm(join(this.#options.folder, one), { recursive: true, force: true }).catch(() => {})));
+    const { folder } = this.#options;
+    const inUse = dirname(this.current().path);
+    const old = readdirSync(folder).map((name) => join(folder, name)).filter((path) => path !== inUse && !path.endsWith('.json'));
+    this.#tidying = Promise.all(old.map((path) => rm(path, { recursive: true, force: true }).catch(() => {})));
+    await this.#tidying;
   }
 
   async #get(url: string): Promise<Response> {
