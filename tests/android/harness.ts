@@ -68,7 +68,7 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
 }
 
 const crashLog = async () =>
-  (await adb('logcat', '-b', 'crash', '-d').catch(() => '')).split('\n').filter((line) => /FATAL|Exception|Error|signal|\bat io\.github|Caused/.test(line)).slice(0, 20).join('\n');
+  (await adb('logcat', '-b', 'crash', '-d').catch(() => '')).split('\n').filter((line) => /FATAL|Exception|Error|signal|>>>|Abort message|#0\d pc|\bat io\.github|Caused/.test(line)).slice(0, 30).join('\n');
 
 /** Whatever has to be put away afterwards goes on the list, also when the start does not work out. */
 async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise<Phone> {
@@ -91,10 +91,10 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     join(folder, 'config.yaml'),
     `args:\n  - --remote-debugging-port\n  - "9222"\nprefs:\n  network.dns.forceResolve: ${address}\n  network.socket.forcePort: "443=${gate}"\n  security.enterprise_roots.enabled: true\n`,
   );
-  await shell(`am force-stop ${PACKAGE}; pm clear ${PACKAGE}; am set-debug-app --persistent ${PACKAGE}; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put global always_finish_activities 0; cmd uimode night no; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; logcat -b all -c`);
+  await shell(`am force-stop ${PACKAGE}; pm clear ${PACKAGE}; am set-debug-app --persistent ${PACKAGE}; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put global always_finish_activities 0; cmd uimode night no; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; logcat -b all -c || true`);
   await adb('push', join(folder, 'config.yaml'), `/data/local/tmp/${PACKAGE}-geckoview-config.yaml`);
-  const port = Number(await adb('forward', 'tcp:0', 'tcp:9222'));
-  closing.push(() => adb('forward', '--remove', `tcp:${port}`));
+  // The engine refuses orders that seem to be for another port, so it is the same one here.
+  await adb('forward', 'tcp:9222', 'tcp:9222');
   if (options.offline) await adb('reverse', '--remove', 'tcp:8443').catch(() => {});
   else await startNet();
 
@@ -104,7 +104,7 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   const connect = async () => {
     steering?.close();
     await open();
-    steering = await until(() => Steering.connect(port), 'the engine to start', 20_000);
+    steering = await until(() => Steering.connect(9222), 'the engine to start', 20_000);
     if (internet) await until(async () => (await steering!.evaluate(`location.protocol === 'https:' && document.readyState === 'complete'`)), 'the first page');
   };
   await connect();
