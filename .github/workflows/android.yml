@@ -48,7 +48,7 @@ jobs:
       - name: Compile and test
         working-directory: apps/android
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
           JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew --no-daemon --console=plain testDebugUnitTest assembleRelease
       - run: ls -l apps/android/app/build/outputs/apk/release
       - uses: actions/upload-artifact@v7

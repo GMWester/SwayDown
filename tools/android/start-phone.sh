@@ -9,7 +9,7 @@ export PATH=$ANDROID_HOME/platform-tools:$PATH
 # GitHub's machines have KVM, but not for everybody.
 [ -w /dev/kvm ] || sudo chmod 666 /dev/kvm
 
-yes | "$sdk/sdkmanager" emulator platform-tools "$image" > /dev/null
+"$sdk/sdkmanager" emulator platform-tools "$image" > /dev/null
 echo no | "$sdk/avdmanager" create avd --force --name tests --package "$image" --device pixel_5 > /dev/null
 nohup "$ANDROID_HOME/emulator/emulator" -avd tests -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
   -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
