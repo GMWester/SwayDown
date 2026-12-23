@@ -32,11 +32,12 @@ app.onMessage.addListener((switches) => {
   last = last.then(() => use(switches)).catch((error) => console.error('SwayDown could not set up its page scripts', error));
 });
 
-async function use({ plainLinks, background, layer, shorts, subscriptions }: Switches): Promise<void> {
+async function use({ plainLinks, background, noOpenApp, layer, shorts, subscriptions }: Switches): Promise<void> {
   const inPage = [
     // Before everything else, so that it hears first where the page wants to go.
     ...(layer ? ['layers'] : []),
     ...(plainLinks ? ['clean-share'] : []),
+    ...(noOpenApp ? ['no-open-app'] : []),
     ...(background ? ['keep-playing', 'off-screen'] : []),
     subscriptions ? 'subscriptions-in-bar' : 'no-subscriptions-in-bar',
   ];
@@ -53,6 +54,7 @@ async function use({ plainLinks, background, layer, shorts, subscriptions }: Swi
   await browser.scripting.registerContentScripts([
     beside('page', 'ISOLATED', { js: ['page.js'] }),
     ...inPage.map((id) => beside(id, 'MAIN', { js: [`${id}.js`] })),
+    ...(layer ? [beside('layers-look', 'ISOLATED', { css: ['layers-look.css'] })] : []),
     ...(shorts ? [] : [beside('no-shorts-in-bar', 'ISOLATED', { css: ['no-shorts-in-bar.css'] })]),
   ]);
   app.postMessage({ kind: 'ready' });

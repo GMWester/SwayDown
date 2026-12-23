@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readPng, strangeEdges } from '../packaging/picture.ts';
-import { html, NO_TURNING, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { large, pinch, showsVideo, shrink, small, swipe } from './fingers.ts';
+import { html, NO_PHOTOS, NO_TURNING, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { site, playing, watch } from './player.ts';
 
 /** The video, as the phone decodes it. */
@@ -56,6 +57,98 @@ phoneTest('a tall video fills the display upright', (phone) =>
     await fillsDisplay(phone);
     assert.ok(await upright());
   }), { site, unless: NO_TURNING });
+
+phoneTest('turning the phone fills the display with the video, and turning it back leaves it', async (phone) => {
+  await watch(phone, '/watch?v=first&loop&fill');
+  await phone.video.evaluate('(gap = 0)');
+  await shell('settings put system user_rotation 1');
+  await until(() => phone.video.evaluate('Boolean(document.fullscreenElement)'), 'full screen');
+  await fillsDisplay(phone);
+  await shell('settings put system user_rotation 0');
+  await until(() => phone.video.evaluate('!document.fullscreenElement'), 'the page');
+  assert.ok(await upright());
+  assert.deepEqual(await phone.video.evaluate('[seen.length, gap < 1.5]'), [0, true]);
+
+  // The small player stays on YouTube's bar, whichever way the phone is held.
+  await shrink(phone);
+  await shell('settings put system user_rotation 1');
+  await until(async () => !(await upright()), 'the display to turn');
+  await pause(1500);
+  assert.equal(await phone.video.evaluate('Boolean(document.fullscreenElement)'), false);
+  const spot = await small(phone);
+  assert.ok(await showsVideo(phone, { ...spot, x: spot.x * 0.4 }), 'the small video, sideways');
+}, { site, unless: NO_TURNING });
+
+phoneTest('a swipe up on the video fills the display', async (phone) => {
+  await watch(phone, '/watch?v=first&loop&fill');
+  const { x, y, height } = await large(phone);
+  await swipe({ x: x * 0.5, y: y + height * 0.35 }, { x: x * 0.5, y: y - height * 0.35 });
+  await until(async () => !(await upright()), 'the display to turn');
+  await fillsDisplay(phone);
+}, { site, unless: NO_TURNING });
+
+phoneTest('pulled down on the description, the video fills the display upright', async (phone) => {
+  await watch(phone, '/watch?v=first&loop');
+  await phone.video.evaluate('(gap = 0, window.mark = 1)');
+  const { x, y, height, dots } = await large(phone);
+  const below = { x: x * 1.5, y: y + height * 1.4 };
+  const isFull = () => phone.video.evaluate<boolean>('Boolean(document.fullscreenElement)');
+
+  // A little is not enough.
+  await swipe(below, { x: below.x, y: below.y + 50 * dots }, 700);
+  await pause(1200);
+  assert.equal(await isFull(), false);
+
+  await swipe(below, { x: below.x, y: below.y + height * 2.5 });
+  await until(isFull, 'full screen');
+  await pause(1200);
+  assert.ok(await upright());
+  if (!NO_PHOTOS) {
+    const photo = readPng(await phone.photo());
+    const [middle, edge] = [photo.height / 2, height / 2];
+    for (const [name, at, video] of [['the middle', middle, true], ['above', middle - edge - 40, false], ['below', middle + edge + 40, false], ['the top', 5, false], ['the bottom', photo.height - 5, false]] as const) {
+      const colour = photo.at(Math.round(photo.width * 0.2), Math.round(at));
+      const expected = video ? GREEN : [0, 0, 0];
+      assert.ok(colour.every((part, i) => Math.abs(part - expected[i]!) < 14), `${name} is ${colour.join(' ')}`);
+    }
+  }
+  assert.deepEqual(await phone.video.evaluate('[window.mark, seen.length, gap < 1.5]'), [1, 0, true]);
+
+  // Down on the video leaves it, as YouTube has it.
+  await swipe({ x: x * 0.5, y: y + height * 1.5 }, { x: x * 0.5, y: y + height * 3 });
+  await until(async () => !(await isFull()), 'the page');
+
+  // With something left to scroll back, the same movement only scrolls.
+  await phone.video.evaluate('scrollTo(0, 300)');
+  await pause(300);
+  await swipe(below, { x: below.x, y: below.y + height * 2.5 });
+  await until(() => phone.video.evaluate('scrollY === 0'), 'the page to scroll back');
+  await pause(1000);
+  assert.equal(await isFull(), false);
+}, { site });
+
+phoneTest('two fingers apart leave no bars, together they bring them back, and the next video remembers', async (phone) => {
+  // The stand-in's video is less wide than the display, so that there are bars at both sides.
+  await watch(phone, '/watch?v=first&loop');
+  await phone.video.tap('#full');
+  await until(async () => !(await upright()), 'the display to turn');
+  await pause(1000);
+  const { width, height } = readPng(await phone.photo());
+  const fingers = [{ x: width * 0.3, y: height * 0.5 }, { x: width * 0.7, y: height * 0.5 }] as const;
+  const bars = async () => strangeEdges(readPng(await phone.photo()), 3, GREEN).length > 0;
+  assert.ok(await bars());
+  await pinch(...fingers, 0.4, 1.4);
+  await until(async () => !(await bars()), 'the bars to go');
+  await phone.key('BACK');
+  await until(() => phone.video.evaluate('!document.fullscreenElement'), 'the page');
+  await phone.video.evaluate(`document.querySelector('#related').click()`);
+  await until(async () => (await playing(phone)).video === 'related', 'the next video');
+  await phone.video.tap('#full');
+  await until(async () => !(await upright()), 'the display to turn');
+  await until(async () => !(await bars()), 'the next video to have none');
+  await pinch(...fingers, 1.4, 0.4);
+  await until(bars, 'the bars to be back');
+}, { site, unless: NO_PHOTOS || NO_TURNING });
 
 phoneTest('otherwise the page keeps clear of the bars and of the keyboard', async (phone) => {
   const height = await longSide();

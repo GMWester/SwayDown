@@ -17,6 +17,8 @@ const { outputFiles } = await build({
     'clean-share': 'packages/page/src/main-world/clean-share.ts',
     'keep-playing': 'packages/page/src/main-world/keep-playing.ts',
     layers: 'packages/page/src/main-world/layers.ts',
+    'layers-look': 'packages/page/src/layers.css',
+    'no-open-app': 'packages/page/src/main-world/no-open-app.ts',
     'off-screen': 'packages/page/src/main-world/off-screen.ts',
     'subscriptions-in-bar': 'packages/page/src/main-world/subscriptions-in-bar.ts',
     'no-subscriptions-in-bar': 'packages/page/src/main-world/no-subscriptions-in-bar.ts',

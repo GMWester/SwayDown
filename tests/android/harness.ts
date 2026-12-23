@@ -40,8 +40,10 @@ export interface Phone {
   screen(): Promise<string>;
   /** A finger on some words on the display, outside the page. */
   tapText(words: string, timeout?: number): Promise<void>;
-  /** Turns one of the app's switches, as a person does, and comes back to the page. */
+  /** Turns one of the app's switches, as a person does, and comes back to the page, which is loaded anew. */
   flick(name: string): Promise<void>;
+  /** The same for a switch that has nothing to do with the page. */
+  turn(name: string): Promise<void>;
   /** Taps the app's icon, or comes back to the app. */
   open(): Promise<void>;
   /** Ends the app and starts it again. */
@@ -136,9 +138,13 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   // A virtual phone finds the computer it runs on at this address.
   const [address, gate] = options.radio ? ['10.0.2.2', RADIO] : ['127.0.0.1', 8443];
   const settings = options.real ? '' : `prefs:\n  network.dns.forceResolve: ${address}\n  network.socket.forcePort: "443=${gate}"\n  security.enterprise_roots.enabled: true\n`;
-  // PHONE_LOG=MediaControl:5 lets the engine write what it does into Android's log.
-  const log = process.env['PHONE_LOG'] ? `env:\n  MOZ_LOG: "${process.env['PHONE_LOG']}"\n` : '';
-  writeFileSync(join(folder, 'config.yaml'), `args:\n  - --remote-debugging-port\n  - "9222"\n${settings}${log}`);
+  // PHONE_LOG=MediaControl:5 lets the engine write what it does into Android's log, and
+  // PHONE_SETTING="dom.audio_session.enabled: false" tries one of its settings.
+  const [log, setting] = [process.env['PHONE_LOG'], process.env['PHONE_SETTING']];
+  writeFileSync(
+    join(folder, 'config.yaml'),
+    `args:\n  - --remote-debugging-port\n  - "9222"\n${settings || (setting ? 'prefs:\n' : '')}${setting ? `  ${setting}\n` : ''}${log ? `env:\n  MOZ_LOG: "${log}"\n` : ''}`,
+  );
   const ready = [
     `am force-stop ${PACKAGE}`,
     `pm clear ${PACKAGE}`,
@@ -194,9 +200,20 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   await connect();
 
   const tapText = async (wanted: string, timeout = 10_000) => {
-    // Older versions of Android add to a switch's name whether it is on.
-    const place = await until(async () => (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted), `"${wanted}" on the display`, timeout);
+    const place = await until(async () => {
+      // Older versions of Android add to a switch's name whether it is on.
+      const found = (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted);
+      // The page with the switches is longer than the display.
+      if (!found && (await focus()).includes('DetailsActivity')) await shell('input swipe 500 1500 500 700 400; sleep 0.4');
+      return found;
+    }, `"${wanted}" on the display`, timeout);
     await shell(`input tap ${place.x} ${place.y}`);
+  };
+  const turn = async (name: string) => {
+    await shell(`am start -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
+    await tapText(name);
+    await shell('input keyevent KEYCODE_BACK');
+    await until(async () => (await focus()).includes('MainActivity'), 'the page to be on the display again');
   };
   const part = (which: Which): PagePart => ({
     evaluate: (code) => steering!.evaluate(code, which),
@@ -231,12 +248,10 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     key: async (name) => void (await shell(`input keyevent KEYCODE_${name}`)),
     screen: async () => (await words()).map(({ text }) => text).join('\n'),
     tapText,
+    turn,
     async flick(name) {
       await steering!.evaluate('window.before = 1');
-      await shell(`am start -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
-      await tapText(name);
-      await shell('input keyevent KEYCODE_BACK');
-      await until(async () => (await focus()).includes('MainActivity'), 'the page to be on the display again');
+      await turn(name);
       // The page is loaded anew with the switch as it is now.
       await until(() => steering!.evaluate(`!window.before && document.readyState === 'complete'`), 'the page to be loaded again');
       if (name === 'Block ads and trackers') blocking = !blocking;

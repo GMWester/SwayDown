@@ -12,6 +12,12 @@ enum class Switch(val key: String) {
     /** A video on a page of its own above YouTube. */
     LAYER("layer"),
 
+    /** A video in a window above other apps. Only the app itself has to do with it, not its pages. */
+    FLOATING("floating"),
+
+    /** Without the site's buttons for YouTube's own app. */
+    NO_OPEN_APP("noOpenApp"),
+
     // In YouTube's bar at the bottom.
     SHORTS("shorts"),
     SUBSCRIPTIONS("subscriptions"),
@@ -23,6 +29,11 @@ class Settings(private val app: SwayDown) {
 
     /** Called after a switch was turned. */
     var changed: (Switch) -> Unit = {}
+
+    /** Whether a video fills the display to every edge in full screen. Chosen with two fingers, for all videos. */
+    var widens: Boolean
+        get() = kept.getBoolean("widens", false)
+        set(on) = kept.edit { putBoolean("widens", on) }
 
     operator fun get(switch: Switch): Boolean = kept.getBoolean(switch.key, true)
 

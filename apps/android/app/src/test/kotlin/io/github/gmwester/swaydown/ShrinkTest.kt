@@ -51,4 +51,27 @@ class ShrinkTest {
         assertTrue(!isAway(0.2f, 0f) && !isAway(0f, 0f))
         assertTrue("thrown back", !isAway(0.45f, -2.5f))
     }
+
+    @Test
+    fun `pulled down, the video ends in the middle of the display in its own shape`() {
+        for (video in listOf(wide, tall)) {
+            val middle = middleBox(video, 1080f, 2340f)
+            assertEquals(540f, (middle.left + middle.right) / 2, 0.01f)
+            assertEquals(1170f, (middle.top + middle.bottom) / 2, 0.01f)
+            assertEquals(video.width / video.height, middle.width / middle.height, 0.001f)
+            assertTrue(middle.width <= 1080.01f && middle.height <= 2340.01f)
+        }
+        assertTrue(isPulled(share = 0.5f, speed = 0f) && isPulled(0.1f, 2f))
+        assertTrue(!isPulled(0.2f, 0f) && !isPulled(0.8f, -2f))
+    }
+
+    @Test
+    fun `the floating window has the video's shape, as far as Android allows`() {
+        assertEquals(1778 to 1000, floatingShape(Box(0f, 0f, 1920f, 1080f)))
+        assertEquals(563 to 1000, floatingShape(Box(0f, 0f, 1080f, 1920f)))
+        val (wide, high) = floatingShape(Box(0f, 0f, 4000f, 1000f))
+        assertTrue("$wide:$high", wide / high.toFloat() < 2.39f && wide / high.toFloat() > 2.3f)
+        val (narrow, tall) = floatingShape(Box(0f, 0f, 100f, 1000f))
+        assertTrue("$narrow:$tall", narrow / tall.toFloat() > 1 / 2.39f && narrow / tall.toFloat() < 0.45f)
+    }
 }

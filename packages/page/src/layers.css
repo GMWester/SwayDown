@@ -1,0 +1,31 @@
+/* For phones, where a video has a page of its own. */
+
+/* The bar above the video leads to other pages, and those are below this one. */
+html[data-sway~="watch"] ytm-mobile-topbar-renderer,
+html[data-sway~="watch"] #header-bar {
+  display: none !important;
+}
+html[data-sway~="watch"] #player-container-id:not(:fullscreen) {
+  top: 0 !important;
+}
+html[data-sway~="watch"] ytm-app {
+  padding-top: 0 !important;
+}
+
+/* In full screen the picture gets the whole display, also upright, where YouTube leaves it at the top. */
+#player-container-id:fullscreen .html5-video-container {
+  width: 100% !important;
+  height: 100% !important;
+}
+#player-container-id:fullscreen video {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+}
+
+/* Two fingers apart: no bars, whatever the shape of the video. */
+html[data-sway~="fill"] :fullscreen video,
+html[data-sway~="fill"] #player-container-id:fullscreen video {
+  object-fit: cover !important;
+}

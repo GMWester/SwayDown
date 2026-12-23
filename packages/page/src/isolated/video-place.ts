@@ -24,7 +24,9 @@ export function watchPlace(tell: (place: Place) => void): void {
     const player = video?.getBoundingClientRect();
     if (!video || !player?.width || !player.height || document.fullscreenElement) return;
     sizes.observe(video);
-    const { x, y, width, height } = pictureIn(player, video.videoWidth, video.videoHeight);
+    // A picture that is cropped to its player leaves no black.
+    const cropped = getComputedStyle(video).objectFit !== 'contain';
+    const { x, y, width, height } = cropped ? player : pictureIn(player, video.videoWidth, video.videoHeight);
     const place = { x, y, width, height };
     const now = JSON.stringify(place);
     if (now === last) return;
@@ -36,6 +38,24 @@ export function watchPlace(tell: (place: Place) => void): void {
   for (const kind of ['loadedmetadata', 'resize', 'playing']) document.addEventListener(kind, look, true);
   addEventListener('resize', look);
   document.addEventListener('fullscreenchange', () => requestAnimationFrame(look));
+}
+
+/**
+ * Tells of every touch whether the finger is on the page itself, with nothing left to scroll back. Then
+ * a movement down means nothing to the page. Whatever lies above the page has uses of its own for it.
+ */
+export function watchFingers(tell: (free: boolean) => void): void {
+  addEventListener(
+    'touchstart',
+    ({ target, touches }) => {
+      let free = touches.length === 1 && scrollY <= 0;
+      for (let one = target instanceof Element ? target : null; free && one; one = one.parentElement) {
+        free = one.scrollTop <= 0 && getComputedStyle(one).position !== 'fixed';
+      }
+      tell(free);
+    },
+    { capture: true, passive: true },
+  );
 }
 
 /** Tells how high YouTube's bar at the bottom is, in the page's own measure, now and whenever that changes. */

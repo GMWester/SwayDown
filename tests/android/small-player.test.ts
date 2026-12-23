@@ -1,8 +1,8 @@
 // A video becomes small with a swipe, and everything that can be done with it then.
 
 import assert from 'node:assert/strict';
-import { readPng } from '../packaging/picture.ts';
-import { html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { isLarge, large, showsVideo, shrink, small, swipe } from './fingers.ts';
+import { html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { player, playing, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
 
@@ -17,39 +17,6 @@ const site = (request: Request) =>
     '<meta name="viewport" content="width=device-width, initial-scale=1"><style>body { margin: 0; background: white; }</style>',
   );
 
-interface Spot {
-  x: number;
-  y: number;
-}
-
-/** The middle of the large video, in dots of the display, and how many of them make one of the page's. */
-const large = (phone: Phone) =>
-  phone.video.evaluate<Spot & { width: number; height: number; dots: number }>(
-    `(() => { const box = document.querySelector('#v').getBoundingClientRect(); const dots = devicePixelRatio; return { x: (mozInnerScreenX + box.x + box.width / 2) * dots, y: (mozInnerScreenY + box.y + box.height / 2) * dots, width: box.width * dots, height: box.height * dots, dots }; })()`,
-  );
-
-/** The middle of the small video: 64 high, on YouTube's bar at the left edge. */
-async function small(phone: Phone, shape = 16 / 9): Promise<Spot> {
-  const { dots, floor } = await phone.page.evaluate<{ dots: number; floor: number }>('({ dots: devicePixelRatio, floor: (mozInnerScreenY + innerHeight - 48) * devicePixelRatio })');
-  return { x: (32 * shape) * dots, y: floor - 32 * dots };
-}
-
-const swipe = (from: Spot, to: Spot, time = 250) => shell(`input swipe ${[from.x, from.y, to.x, to.y, time].map(Math.round).join(' ')}`);
-const isLarge = (phone: Phone) => phone.page.evaluate<boolean>('document.hidden');
-
-/** Whether the video is to be seen at a place. The slim phone with Android 17 takes no photos. */
-async function shows(phone: Phone, { x, y }: Spot): Promise<boolean> {
-  const [red, green, blue] = readPng(await phone.photo()).at(Math.round(x), Math.round(y));
-  return Math.abs(red - 2) < 14 && Math.abs(green - 159) < 14 && Math.abs(blue - 66) < 14;
-}
-
-async function shrink(phone: Phone): Promise<void> {
-  const { x, y, height } = await large(phone);
-  // Beside the middle, where the stand-in's video has a number.
-  await swipe({ x: x * 0.5, y }, { x: x * 0.5, y: y + height * 4 });
-  await until(async () => !(await isLarge(phone)), 'the page below to be there again');
-  await pause(600);
-}
 
 phoneTest('swiped down, the video is small above YouTube\'s bar and plays on', async (phone) => {
   await watch(phone, '/watch?v=one&loop');
@@ -59,8 +26,8 @@ phoneTest('swiped down, the video is small above YouTube\'s bar and plays on', a
   if (!NO_PHOTOS) {
     const spot = await small(phone);
     // Off its middle, where the number is.
-    assert.ok(await shows(phone, { ...spot, x: spot.x * 0.4 }), 'the video is in the small player');
-    assert.equal(await shows(phone, { x: before.x * 0.5, y: before.y }), false, 'and no longer where it was');
+    assert.ok(await showsVideo(phone, { ...spot, x: spot.x * 0.4 }), 'the video is in the small player');
+    assert.equal(await showsVideo(phone, { x: before.x * 0.5, y: before.y }), false, 'and no longer where it was');
   }
   assert.match(await phone.screen(), /Video one/);
   // YouTube is as usable as ever.
@@ -85,7 +52,7 @@ phoneTest('a tap or a swipe up brings it back', async (phone) => {
     await pause(600);
     if (!NO_PHOTOS) {
       const { x, y } = await large(phone);
-      assert.ok(await shows(phone, { x: x * 0.5, y }), `large after a ${back}`);
+      assert.ok(await showsVideo(phone, { x: x * 0.5, y }), `large after a ${back}`);
     }
   }
   assert.equal(await phone.video.evaluate('window.mark'), 1);
@@ -104,7 +71,7 @@ phoneTest('a short swipe does nothing, and everything else on the page is YouTub
   await phone.video.evaluate('(taps = 0, moves = 0)');
   await phone.video.touch('#player');
   await until(() => phone.video.evaluate('taps === 1'), 'the tap');
-  await swipe({ x: x * 0.5, y: y + height * 0.3 }, { x: x * 0.5, y: y - height * 0.3 });
+  await swipe({ x: x * 0.5, y: y + height * 0.15 }, { x: x * 0.5, y: y - height * 0.15 });
   assert.ok((await phone.video.evaluate<number>('moves')) > 0, 'the swipe up is for the page');
   await swipe({ x, y: y + height * 2 }, { x, y: y + height });
   await until(() => phone.video.evaluate('scrollY > 50'), 'the page to scroll');
@@ -147,8 +114,8 @@ phoneTest('a tall video keeps its shape', async (phone) => {
   await watch(phone, '/watch?v=one&loop&shape=tall');
   await shrink(phone);
   const spot = await small(phone, 9 / 16);
-  assert.ok(await shows(phone, { x: spot.x * 0.4, y: spot.y }), 'the video');
-  assert.equal(await shows(phone, { x: spot.x * 2.6, y: spot.y }), false, 'and nothing of it beside it');
+  assert.ok(await showsVideo(phone, { x: spot.x * 0.4, y: spot.y }), 'the video');
+  assert.equal(await showsVideo(phone, { x: spot.x * 2.6, y: spot.y }), false, 'and nothing of it beside it');
 }, { site, unless: NO_PHOTOS });
 
 phoneTest('a Short with sound quietens the video, and the other way round', async (phone) => {

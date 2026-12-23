@@ -21,6 +21,27 @@ class AddressesTest {
     }
 
     @Test
+    fun `addresses only YouTube's app has are understood`() {
+        val cases = mapOf(
+            "vnd.youtube:aqz-KE-bpKQ" to "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+            "vnd.youtube://aqz-KE-bpKQ" to "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+            "vnd.youtube:aqz-KE-bpKQ?t=9&list=PLabc" to "https://m.youtube.com/watch?v=aqz-KE-bpKQ&t=9&list=PLabc",
+            "vnd.youtube:///watch?v=aqz-KE-bpKQ&t=9" to "https://m.youtube.com/watch?v=aqz-KE-bpKQ&t=9",
+            "vnd.youtube://www.youtube.com/watch?v=aqz-KE-bpKQ" to "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+            "vnd.youtube.launch://www.youtube.com/@name" to "https://m.youtube.com/@name",
+            "youtube://m.youtube.com/playlist?list=PLabc" to "https://m.youtube.com/playlist?list=PLabc",
+            "youtube://watch?v=aqz-KE-bpKQ" to "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+            "vnd.youtube:" to "https://m.youtube.com/",
+            "https://youtu.be/aqz-KE-bpKQ?t=9" to "https://youtu.be/aqz-KE-bpKQ?t=9",
+            "http://www.youtube.com/@name" to "https://www.youtube.com/@name",
+        )
+        for ((link, address) in cases) assertEquals(link, address, webAddress(link))
+        for (link in listOf("https://example.com/", "javascript:alert(1)", "file:///sdcard/a", "", "https://accounts.google.com/", "vnd.youtube://example.com/x")) {
+            assertEquals(link, null, webAddress(link))
+        }
+    }
+
+    @Test
     fun `steps of signing in are no pages for the other layer`() {
         assertTrue(isPlainPage("https://m.youtube.com/@name") && isPlainPage("https://www.youtube.com/"))
         for (address in listOf("https://m.youtube.com/signin?next=%2F", "https://accounts.google.com/", "https://consent.youtube.com/m", "https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.com", "about:blank")) {

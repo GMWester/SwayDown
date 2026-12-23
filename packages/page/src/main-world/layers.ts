@@ -1,8 +1,10 @@
 // For phones, where a video has a page of its own that lies above the others. Whatever belongs to the
 // other page is handed over instead of being opened here.
 
+import { chapterFrom, chaptersIn } from '../../../core/src/chapters.ts';
 import { isYouTubeHost, watchPath } from '../../../core/src/youtube-url.ts';
 import { hear, tell } from '../across.ts';
+import { changeData } from './page-data.ts';
 
 /** This is the page with the video, and it stays that: it was opened with one. */
 const watches = location.pathname === '/watch';
@@ -63,3 +65,44 @@ hear<string>('go', (address) => {
     if (location.href === before && location.pathname + location.search !== address) location.assign(address);
   }, PATIENCE);
 });
+
+const player = () => document.querySelector('#player-container-id') ?? document.querySelector('video')?.parentElement;
+
+// Full screen the way YouTube's own button does it. The page listens for the new size.
+hear<boolean>('full', async (on) => {
+  if (on === Boolean(document.fullscreenElement)) return;
+  await (on ? player()?.requestFullscreen({ navigationUI: 'hide' }) : document.exitFullscreen());
+  dispatchEvent(new Event('resize'));
+});
+
+hear<boolean>('fill', (on) => mark('fill', on));
+
+// Where the chapters of the video begin. They come with the data for its page.
+let chapters: number[] = [];
+if (watches) changeData((answer) => (chapters = chaptersIn(answer) ?? chapters));
+
+hear<boolean>('chapter', (next) => {
+  const video = document.querySelector<HTMLVideoElement>('#movie_player video') ?? document.querySelector('video');
+  const start = video && chapterFrom(chapters, video.currentTime, next);
+  if (start !== undefined && start !== null) video!.currentTime = start;
+});
+
+/** What the style sheet goes by. YouTube uses the page's classes itself, so this is beside them. */
+const marks = new Set<string>(watches ? ['watch'] : []);
+
+function mark(name: string, on: boolean): void {
+  if (on) marks.add(name);
+  else marks.delete(name);
+  write();
+}
+
+function write(): void {
+  if (document.documentElement) document.documentElement.dataset['sway'] = [...marks].join(' ');
+}
+
+// This may run before there is anything to write it on.
+new MutationObserver((_, me) => {
+  me.disconnect();
+  write();
+}).observe(document, { childList: true });
+write();

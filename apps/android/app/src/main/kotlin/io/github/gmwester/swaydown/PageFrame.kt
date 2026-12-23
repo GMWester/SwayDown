@@ -19,7 +19,7 @@ import org.mozilla.geckoview.GeckoView
 
 /** Shows one page, with a cover until there is something to see, and a message while YouTube can't be reached. */
 @SuppressLint("ViewConstructor")
-class PageFrame(override val activity: Activity, private val page: Page, private val fills: (Boolean) -> Unit, private val moves: () -> Unit) : FrameLayout(activity), Page.Window {
+class PageFrame(override val activity: Activity, private val page: Page, private val fills: (Boolean) -> Unit, private val moves: () -> Unit, private val touches: (Boolean) -> Unit = {}) : FrameLayout(activity), Page.Window {
     private val view = object : GeckoView(activity) {
         override fun onWindowVisibilityChanged(visibility: Int) {
             super.onWindowVisibilityChanged(visibility)
@@ -99,6 +99,8 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     override fun fullScreen(yes: Boolean) = fills(yes)
 
     override fun moved() = moves()
+
+    override fun touched(free: Boolean) = touches(free)
 
     /** Above a video it is dark, as the video is, and the phone's clock is light. */
     override fun dispatchDraw(canvas: Canvas) {

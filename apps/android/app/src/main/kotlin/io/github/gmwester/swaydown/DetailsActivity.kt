@@ -2,13 +2,17 @@ package io.github.gmwester.swaydown
 
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.provider.Settings
 import android.text.util.Linkify
 import android.util.TypedValue
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -50,9 +54,18 @@ class DetailsActivity : ComponentActivity() {
             addView(switch(Switch.BACKGROUND, R.string.background, R.string.background_why))
             addView(switch(Switch.PLAIN_LINKS, R.string.plain_links, R.string.plain_links_why))
             addView(switch(Switch.LAYER, R.string.layer, R.string.layer_why))
+            if (packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) addView(switch(Switch.FLOATING, R.string.floating, R.string.floating_why))
+            addView(switch(Switch.NO_OPEN_APP, R.string.no_open_app, R.string.no_open_app_why))
             addView(heading(R.string.bar))
             addView(switch(Switch.SHORTS, R.string.shorts))
             addView(switch(Switch.SUBSCRIPTIONS, R.string.subscriptions))
+            addView(heading(R.string.links))
+            addView(text(getString(R.string.links_why), 14f).apply { alpha = 0.7f })
+            addView(button(R.string.links_here) { openBy(packageName) }, WRAP_CONTENT, WRAP_CONTENT)
+            if (isInstalled(YOUTUBE)) {
+                addView(text(getString(R.string.links_there_why), 14f).apply { alpha = 0.7f; setPadding(0, dp(12), 0, 0) })
+                addView(button(R.string.links_there) { openBy(YOUTUBE) }, WRAP_CONTENT, WRAP_CONTENT)
+            }
             addView(heading(R.string.details))
             addView(text(getString(R.string.details_why), 14f).apply { alpha = 0.7f })
             addView(LinearLayout(context).apply {
@@ -90,6 +103,8 @@ class DetailsActivity : ComponentActivity() {
             "${getString(R.string.background)}: ${on(Switch.BACKGROUND)}",
             "${getString(R.string.plain_links)}: ${on(Switch.PLAIN_LINKS)}",
             "${getString(R.string.layer)}: ${on(Switch.LAYER)}",
+            "${getString(R.string.floating)}: ${on(Switch.FLOATING)}",
+            "${getString(R.string.no_open_app)}: ${on(Switch.NO_OPEN_APP)}",
             "${getString(R.string.bar)}: ${getString(R.string.shorts)} ${on(Switch.SHORTS)}, ${getString(R.string.subscriptions)} ${on(Switch.SUBSCRIPTIONS)}",
             "Android holds the app back in the background: ${if (heldBack) "yes" else "no"}",
             "Battery saver: ${if (saving) "on" else "off"}",
@@ -120,7 +135,20 @@ class DetailsActivity : ComponentActivity() {
         }
     }
 
+    /** Android's page about which links an app opens. Older versions have it further down on the app's own page. */
+    private fun openBy(app: String) {
+        val page = if (Build.VERSION.SDK_INT >= 31) Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS else Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+        try {
+            startActivity(Intent(page, Uri.fromParts("package", app, null)))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app, null)))
+        }
+    }
+
+    private fun isInstalled(app: String) = runCatching { packageManager.getApplicationInfo(app, 0).enabled }.getOrDefault(false)
+
     private companion object {
+        const val YOUTUBE = "com.google.android.youtube"
         val PLANNED = setOf(ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_USER_STOPPED)
     }
 

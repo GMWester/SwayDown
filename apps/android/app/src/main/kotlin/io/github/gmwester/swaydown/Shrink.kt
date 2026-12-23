@@ -1,6 +1,7 @@
 package io.github.gmwester.swaydown
 
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 // Where a video is while it changes its size, and where it comes to rest. In dots of the window.
@@ -26,6 +27,20 @@ fun between(large: Box, small: Box, progress: Float): Box {
     fun mix(from: Float, to: Float) = from + (to - from) * share
     return Box(mix(large.left, small.left), mix(large.top, small.top), mix(large.right, small.right), mix(large.bottom, small.bottom))
 }
+
+/** The video in the middle of the display, as wide as the display allows. */
+fun middleBox(video: Box, width: Float, height: Float): Box {
+    val scale = minOf(width / video.width, height / video.height)
+    val across = video.width * scale / 2
+    val down = video.height * scale / 2
+    return Box(width / 2 - across, height / 2 - down, width / 2 + across, height / 2 + down)
+}
+
+/** The shape of a floating window for a video. Android allows none that is more than 2.39 times as long as wide. */
+fun floatingShape(video: Box): Pair<Int, Int> = (video.width / video.height).coerceIn(1 / 2.38f, 2.38f).times(1000).roundToInt() to 1000
+
+/** Whether a video that was pulled down goes on to the middle when the finger lets go. */
+fun isPulled(share: Float, speed: Float): Boolean = if (abs(speed) > THROWN) speed > 0 else share > 0.4f
 
 /** Large or small, when the finger lets go. The speed is in whole ways per second, down is positive. */
 fun restAfter(progress: Float, speed: Float): Shown = when {

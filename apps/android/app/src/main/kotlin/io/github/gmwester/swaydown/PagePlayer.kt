@@ -84,10 +84,18 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
         var speed = 1f
             private set
         var position: PositionSupplier = PositionSupplier.ZERO
+            private set
         private var latest: MediaSession.Metadata? = null
 
         override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
             there(mediaSession)
+            tell()
+        }
+
+        /** To another time, in seconds. */
+        fun seek(to: Double) {
+            media?.seekTo(to, false)
+            position = supplier((to * 1000).toLong(), playing)
             tell()
         }
 
@@ -174,7 +182,7 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
             tell()
         }
 
-        fun supplier(milliseconds: Long, moving: Boolean): PositionSupplier =
+        private fun supplier(milliseconds: Long, moving: Boolean): PositionSupplier =
             if (moving) PositionSupplier.getExtrapolating(milliseconds, speed) else PositionSupplier.getConstant(milliseconds)
 
         private fun tell() {
@@ -222,10 +230,7 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
             COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ->
                 // As everywhere: first to the start, and from there to the one before.
                 if (now.position.get() > maxSeekToPreviousPosition || now.features and MediaSession.Feature.PREVIOUS_TRACK == 0L) media.seekTo(0.0, false) else media.previousTrack()
-            else -> {
-                media.seekTo(positionMs / 1000.0, false)
-                now.position = now.supplier(positionMs, now.playing)
-            }
+            else -> now.seek(positionMs / 1000.0)
         }
         return Futures.immediateVoidFuture()
     }

@@ -1,10 +1,18 @@
 package io.github.gmwester.swaydown
 
+import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.util.Rational
+import android.view.OrientationEventListener
+import android.view.Surface
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
@@ -18,7 +26,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.updatePadding
+import androidx.lifecycle.Lifecycle
 
 /** Shows YouTube, and above it the page with the video. */
 class MainActivity : ComponentActivity(), Pages.Window {
@@ -28,6 +38,8 @@ class MainActivity : ComponentActivity(), Pages.Window {
     private lateinit var above: PageFrame
     private lateinit var layer: WatchLayer
     private var fullScreen = false
+    private lateinit var sensor: OrientationEventListener
+    private val turning = Turning { Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1 }
 
     /** How high the phone's own bar at the bottom is. The keyboard does not count: it lies above everything. */
     private var bars = 0
@@ -35,7 +47,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
     override fun onCreate(before: Bundle?) {
         super.onCreate(before)
         below = PageFrame(this, pages.browse, fills = { fill(it, pages.browse) }, moves = ::stand)
-        above = PageFrame(this, pages.watch, fills = { fill(it, pages.watch) }, moves = ::stand)
+        above = PageFrame(this, pages.watch, fills = { fill(it, pages.watch) }, moves = ::stand, touches = { layer.answered(it) })
         layer = WatchLayer(above, pages)
         root = FrameLayout(this).apply {
             addView(below, MATCH_PARENT, MATCH_PARENT)
@@ -49,6 +61,8 @@ class MainActivity : ComponentActivity(), Pages.Window {
         // The pages keep clear of the phone's bars, its camera and the keyboard. In full screen the
         // video gets all of it.
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            // The page keeps its size while it floats, and with it its edges.
+            if (isInPictureInPictureMode) return@setOnApplyWindowInsetsListener WindowInsetsCompat.CONSUMED
             val taken = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             for (frame in listOf(below, above)) {
                 if (fullScreen) frame.updatePadding(0, 0, 0, 0) else frame.updatePadding(taken.left, taken.top, taken.right, taken.bottom)
@@ -57,7 +71,21 @@ class MainActivity : ComponentActivity(), Pages.Window {
             stand()
             WindowInsetsCompat.CONSUMED
         }
-        onBackPressedDispatcher.addCallback(this) { if (!pages.back()) moveTaskToBack(true) }
+        onBackPressedDispatcher.addCallback(this) {
+            if (!pages.back() && !float()) moveTaskToBack(true)
+        }
+
+        sensor = object : OrientationEventListener(this) {
+            override fun onOrientationChanged(degrees: Int) {
+                // Some tablets are sideways when they stand upright.
+                val turned = (degrees + if (standsSideways()) 90 else 0) % 180
+                when {
+                    degrees == ORIENTATION_UNKNOWN -> {}
+                    turned in 60..120 -> follow(turning.phone(sideways = true))
+                    turned !in 30..150 -> follow(turning.phone(sideways = false))
+                }
+            }
+        }
 
         // A long press on the app's icon offers this.
         val details = ShortcutInfoCompat.Builder(this, "details")
@@ -67,12 +95,23 @@ class MainActivity : ComponentActivity(), Pages.Window {
             .build()
         ShortcutManagerCompat.setDynamicShortcuts(this, listOf(details))
 
-        pages.begin(again = before != null)
+        pages.begin(again = before != null, link = if (before == null) link(intent) else null)
     }
+
+    /** Another app, or Android itself, sends somebody here with a link. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        link(intent)?.let { pages.open(it) }
+    }
+
+    private fun link(intent: Intent): String? = intent.takeIf { it.action == Intent.ACTION_VIEW }?.dataString?.let(::webAddress)
 
     override fun onStart() {
         super.onStart()
-        (application as SwayDown).player.changed = layer.bar::tell
+        (application as SwayDown).player.changed = {
+            layer.bar.tell()
+            describe()
+        }
         below.attach()
         above.attach()
         pages.window = this
@@ -81,6 +120,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
     override fun onStop() {
         super.onStop()
         (application as SwayDown).player.changed = {}
+        sensor.disable()
         pages.window = null
         below.leave()
         above.leave()
@@ -94,7 +134,28 @@ class MainActivity : ComponentActivity(), Pages.Window {
 
     override fun onConfigurationChanged(changed: Configuration) {
         super.onConfigurationChanged(changed)
+        if (isInPictureInPictureMode) return
         look()
+        // Two apps on one display are often wider than high without anybody having turned the phone.
+        val ready = pages.shown == Shown.LARGE && pages.watch.wide && pages.watch.place != null && !isInMultiWindowMode
+        follow(turning.window(changed.orientation == Configuration.ORIENTATION_LANDSCAPE, ready))
+    }
+
+    private fun follow(wish: Wish) {
+        when (wish.held) {
+            Held.SIDEWAYS -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            Held.UPRIGHT -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            Held.AS_THE_PHONE -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            null -> {}
+        }
+        if (wish.full != null) pages.watch.fillDisplay(wish.full)
+    }
+
+    /** Whether this device stands sideways when its display says it is upright. */
+    @Suppress("DEPRECATION")
+    private fun standsSideways(): Boolean {
+        val turned = windowManager.defaultDisplay.rotation.let { it == Surface.ROTATION_90 || it == Surface.ROTATION_270 }
+        return (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) != turned
     }
 
     override fun show(now: Shown, picture: String?) {
@@ -102,12 +163,57 @@ class MainActivity : ComponentActivity(), Pages.Window {
         if (picture != null) above.coverWith(picture)
         layer.rest(now)
         look()
+        if (now == Shown.LARGE) sensor.enable() else sensor.disable()
+        describe()
+    }
+
+    // The floating window
+
+    private val floats
+        get() = (application as SwayDown).settings[Switch.FLOATING] && pages.shown != Shown.NONE && pages.sound.playing &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    /** What the floating window is to be like. Newer versions of Android open it by themselves when the app is left. */
+    private fun window(): PictureInPictureParams {
+        val video = layer.seen
+        val (across, down) = floatingShape(video)
+        val from = Rect(video.left.toInt(), video.top.toInt(), video.right.toInt(), video.bottom.toInt())
+        return PictureInPictureParams.Builder().setAspectRatio(Rational(across, down)).setSourceRectHint(from).apply {
+            if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(floats)
+        }.build()
+    }
+
+    /** Tells Android what would float, should the app be left now. */
+    private fun describe() {
+        if (Build.VERSION.SDK_INT < 31 || layer.width == 0 || isInPictureInPictureMode) return
+        // Some makers leave it out of their phones, and say so only now.
+        runCatching { setPictureInPictureParams(window()) }
+    }
+
+    private fun float(): Boolean = floats && runCatching { enterPictureInPictureMode(window()) }.getOrDefault(false)
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31) float()
+    }
+
+    override fun onPictureInPictureModeChanged(now: Boolean, changed: Configuration) {
+        super.onPictureInPictureModeChanged(now, changed)
+        (application as SwayDown).diary.note(if (now) "The video floats above other apps" else "The video no longer floats")
+        below.isInvisible = now
+        layer.bar.isInvisible = now || pages.shown != Shown.SMALL
+        // Somebody closed the window instead of coming back.
+        if (!now && lifecycle.currentState == Lifecycle.State.CREATED) pages.sound.media?.pause()
+        layer.requestLayout()
+        layer.place()
+        ViewCompat.requestApplyInsets(root)
     }
 
     /** The small player stands on YouTube's bar at the bottom, or on the phone's own when YouTube shows none. */
     private fun stand() {
         layer.floor = bars + pages.browse.bar * resources.displayMetrics.density
         layer.place()
+        describe()
     }
 
     /** A page's video wants the whole display, or no longer. */
@@ -121,12 +227,8 @@ class MainActivity : ComponentActivity(), Pages.Window {
         } else {
             edges.show(WindowInsetsCompat.Type.systemBars())
         }
-        // A wide video is held sideways, whichever way the phone is locked. A tall one stays upright.
-        requestedOrientation = when {
-            !yes -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            page.wide -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-        }
+        follow(turning.full(yes, page.wide, layer.upright))
+        layer.filled(yes)
         ViewCompat.requestApplyInsets(root)
     }
 

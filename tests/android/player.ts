@@ -102,6 +102,16 @@ export function player(request: Request): Answer | undefined {
 
       document.querySelector('#full').onclick = () => document.querySelector('#player').requestFullscreen();
 
+      // YouTube's own movements on the video: up fills the display, down leaves it again.
+      let from = 0;
+      const box = document.querySelector('#player');
+      box.addEventListener('touchstart', ({ touches }) => { from = touches[0].clientY; });
+      box.addEventListener('touchend', ({ changedTouches }) => {
+        const up = from - changedTouches[0].clientY;
+        if (up > 100 && !document.fullscreenElement) box.requestFullscreen();
+        if (up < -100 && document.fullscreenElement) document.exitFullscreen();
+      });
+
       // YouTube's page announces every move, and follows it in place if nobody objects.
       addEventListener('click', (event) => {
         const link = event.target.closest('a[href]');
@@ -117,13 +127,15 @@ export function player(request: Request): Answer | undefined {
         begin();
       });
       begin();
+      // YouTube's data for the page says where the chapters are.
+      if (set.has('chapters')) JSON.parse(JSON.stringify({ playerOverlays: { playerOverlayRenderer: { decoratedPlayerBarRenderer: { decoratedPlayerBarRenderer: { playerBar: { multiMarkersPlayerBarRenderer: { markersMap: [{ key: 'DESCRIPTION_CHAPTERS', value: { chapters: set.get('chapters').split(',').map((start) => ({ chapterRenderer: { timeRangeStartMillis: start * 1000 } })) } }] } } } } } } }));
     </script>`,
     `<meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
       body { margin: 0; font: 16px sans-serif; }
       #player { position: sticky; top: 0; z-index: 1; }
       video { display: block; width: 100%; max-height: 60vh; background: #00a040; }
-      :fullscreen video { height: 100%; max-height: none; ${set.has('fill') ? 'object-fit: fill;' : ''} }
+      :fullscreen video { height: 100%; max-height: none; background: black; ${set.has('fill') ? 'object-fit: fill;' : ''} }
     </style>`,
   );
 }

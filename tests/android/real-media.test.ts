@@ -28,6 +28,6 @@ for (let round = 0; round < 16; round += 1) {
       console.log(`NUDGE ${name}: ${works ? 'works' : 'does nothing'}`);
       if (works) break;
     }
-    if (round < 6) console.log((await log()).join('\n'));
+    if (round < 2) console.log((await log()).join('\n'));
   }, { site, minutes: 2 });
 }

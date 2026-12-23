@@ -43,6 +43,29 @@ fun videoIn(link: String): String? {
     return "/watch?v=$id" + if (address.query.isEmpty()) "" else "&${address.query}"
 }
 
+/**
+ * The address on the web of a link another app has for YouTube, also in the forms only YouTube's own app
+ * knows. Null for anything that is not YouTube.
+ */
+fun webAddress(link: String): String? {
+    val address = Address.of(link) ?: return null
+    if (address.scheme == "https" || address.scheme == "http") {
+        val known = address.host in setOf("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be")
+        return if (known) "https" + link.substring(link.indexOf(':')) else null
+    }
+    if (address.scheme !in setOf("vnd.youtube", "vnd.youtube.launch", "youtube")) return null
+    val rest = link.substringAfter(':').trimStart('/')
+    val inside = Regex("^(?:(?:www|m)\\.)?youtube\\.com/?").find(rest)
+    return when {
+        rest.isEmpty() -> "https://m.youtube.com/"
+        inside != null -> "https://m.youtube.com/" + rest.substring(inside.range.last + 1)
+        rest.startsWith("watch?") -> "https://m.youtube.com/$rest"
+        // The id of a video, and what goes with it.
+        Regex("^[\\w-]{11}($|[?&#])").containsMatchIn(rest) -> "https://m.youtube.com/watch?v=" + rest.replaceFirst('?', '&')
+        else -> null
+    }
+}
+
 /** A page of YouTube's site for phones, and no step of signing in. */
 fun isPlainPage(link: String): Boolean {
     val address = Address.of(link) ?: return false

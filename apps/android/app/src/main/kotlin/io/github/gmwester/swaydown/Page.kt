@@ -54,6 +54,9 @@ class Page(private val app: SwayDown, val role: Role) :
 
         /** The video on it, or YouTube's bar at the bottom, is somewhere else now. */
         fun moved()
+
+        /** Whether the finger that touched the page last has nothing left to scroll back. */
+        fun touched(free: Boolean)
     }
 
     val session = GeckoSession()
@@ -92,10 +95,11 @@ class Page(private val app: SwayDown, val role: Role) :
     }
 
     /** Where the page was and what was in it, for bringing it back. */
-    private val saved = File(app.filesDir, if (role == Role.BROWSE) "page.json" else "video.json")
+    private val saved = File(app.filesDir, "page.json")
     private var state: GeckoSession.SessionState? = null
     private var canGoBack = false
-    private var address = "about:blank"
+    var address = "about:blank"
+        private set
 
     /** SwayDown's part beside the page that is there now. */
     private var line: WebExtension.Port? = null
@@ -142,12 +146,13 @@ class Page(private val app: SwayDown, val role: Role) :
         session.mediaSessionDelegate = app.player.sounds.getValue(role)
     }
 
-    /** Opens the page from before, when Android had ended the whole app meanwhile, or YouTube's first one. */
-    fun begin(again: Boolean) {
+    /** Opens a [link], the page from before when Android had ended the whole app meanwhile, or YouTube's first one. */
+    fun begin(again: Boolean, link: String?) {
         if (session.isOpen) return
-        if (again) state = read()
-        comeBack(null)
+        if (again && link == null) state = read()
+        comeBack(link)
     }
+
 
     /** Opens the page as it was. The engine tells its state only now and then, so the address may be newer. */
     private fun comeBack(address: String?) {
@@ -189,6 +194,22 @@ class Page(private val app: SwayDown, val role: Role) :
         line?.postMessage(JSONObject().put("kind", "room").put("height", height.toDouble()))
     }
 
+    /** Fills the display with the video, as YouTube's own button does, or leaves it. */
+    fun fillDisplay(on: Boolean) = order("full", on)
+
+    /** Whether a video in full screen may lose its edges to leave no bars. */
+    fun widen(on: Boolean) {
+        app.settings.widens = on
+        order("fill", on)
+    }
+
+    /** The next chapter of the video, or this one's start and then the one before. */
+    fun chapter(next: Boolean) = order("chapter", next)
+
+    private fun order(what: String, on: Boolean) {
+        line?.postMessage(JSONObject().put("kind", what).put("on", on))
+    }
+
     /** The page in a state, if there is one. The engine begins with an empty page and tells the state of that, too. */
     private fun GeckoSession.SessionState.shown(): String? = runCatching { this[currentIndex].uri }.getOrNull()?.takeIf(::isPage)
 
@@ -228,8 +249,9 @@ class Page(private val app: SwayDown, val role: Role) :
     override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) {
         if (state.shown() == null) return
         this.state = GeckoSession.SessionState(state)
-        // Android may end the app while nobody looks. The page is there again afterwards.
-        if (window != null) return
+        // Android may end the app while nobody looks. The page is there again afterwards. Of a video it
+        // is enough to know which one, and that is remembered elsewhere.
+        if (window != null || role == Role.WATCH) return
         try {
             saved.writeText(state.toString())
         } catch (_: IOException) {
@@ -321,6 +343,7 @@ class Page(private val app: SwayDown, val role: Role) :
                 place = Place(part("x"), part("y"), part("width"), part("height"))
                 window?.moved()
             }
+            "finger" -> window?.touched(told.optBoolean("free"))
             "bar" -> {
                 bar = told.optDouble("height").toFloat()
                 window?.moved()

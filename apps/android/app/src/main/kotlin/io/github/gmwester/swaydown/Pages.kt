@@ -1,6 +1,7 @@
 package io.github.gmwester.swaydown
 
 import android.os.PowerManager
+import java.io.File
 
 /** What there is to see of the page with the video. */
 enum class Shown { NONE, SMALL, LARGE }
@@ -17,6 +18,9 @@ class Pages(private val app: SwayDown) {
     val watch = Page(app, Role.WATCH)
     val all = listOf(browse, watch)
 
+    /** What the page with the video plays. */
+    val sound get() = app.player.sounds.getValue(Role.WATCH)
+
     var shown = Shown.NONE
         private set
 
@@ -26,14 +30,32 @@ class Pages(private val app: SwayDown) {
             val dark = !app.getSystemService(PowerManager::class.java).isInteractive
             app.diary.note(if (new != null) "On the display" else if (dark) "Off the display, which is dark" else "Off the display")
             if (new == null && !app.settings[Switch.BACKGROUND]) app.stopPlaying()
-            if (new != null) show(shown)
+            if (new != null) show(shown) else remember()
         }
 
-    /** Opens YouTube, or everything as it was when Android had ended the whole app meanwhile. */
-    fun begin(again: Boolean) {
-        if (browse.session.isOpen) return
+    /** The video that was open when the app was left, for the case that Android ends the app meanwhile. */
+    private val open = File(app.filesDir, "video.txt")
+
+    private fun remember() {
+        val video = if (shown == Shown.NONE) null else videoIn(watch.address)
+        // Its place in the video goes along, in the way YouTube's own addresses say it.
+        if (video == null) open.delete() else open.writeText("${Regex("&t=[^&]*").replace(video, "")}&t=${sound.position.get() / 1000}s")
+    }
+
+    /**
+     * Opens YouTube, or everything as it was when Android had ended the whole app meanwhile. Another app
+     * may have sent somebody here with a [link], which then goes before what was there.
+     */
+    fun begin(again: Boolean, link: String?) {
+        if (browse.session.isOpen) {
+            if (link != null) open(link)
+            return
+        }
         app.diary.note(if (again) "SwayDown started again, with the page from before" else "SwayDown started")
-        browse.begin(again)
+        val video = link?.let(::videoOf)
+        browse.begin(again, link.takeIf { video == null })
+        if (video != null) open(video)
+        else if (again && link == null && open.exists()) open(open.readText())
     }
 
     /** Opens an address of YouTube on the page it belongs to. */
@@ -75,6 +97,7 @@ class Pages(private val app: SwayDown) {
     /** A page has been loaded anew and knows nothing yet. */
     fun connected(page: Page) {
         if (page === browse && shown == Shown.SMALL) browse.room(SmallPlayer.HEIGHT)
+        if (app.settings.widens) page.widen(true)
     }
 
     /** Whether something a page is about to show is for the other one. */

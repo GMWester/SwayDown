@@ -11,6 +11,8 @@ export type FromPage =
   | { kind: 'open'; address: string; picture: string | null }
   /** Where the picture of the video is. Pages measure as Android does. */
   | { kind: 'place'; x: number; y: number; width: number; height: number }
+  /** Whether the finger that touches the page now has nothing left to scroll back. */
+  | { kind: 'finger'; free: boolean }
   /** How high YouTube's bar at the bottom is. */
   | { kind: 'bar'; height: number };
 
@@ -18,6 +20,10 @@ export type FromPage =
 export type ToPage =
   /** Another address, without loading the page anew. */
   | { kind: 'go'; address: string }
+  /** Full screen, and whether the video fills all of it there. */
+  | { kind: 'full' | 'fill'; on: boolean }
+  /** The next chapter of the video, or this one's start and the one before. */
+  | { kind: 'chapter'; on: boolean }
   /** Room below the last entry, for the small player to stand on. */
   | { kind: 'room'; height: number };
 
@@ -31,6 +37,8 @@ export interface Switches {
   kind: 'switches';
   plainLinks: boolean;
   background: boolean;
+  /** Without the site's buttons for YouTube's own app. */
+  noOpenApp: boolean;
   /** Whether a video has a page of its own. */
   layer: boolean;
   /** In YouTube's bar at the bottom. */
