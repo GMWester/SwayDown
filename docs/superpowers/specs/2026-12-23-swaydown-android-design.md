@@ -68,6 +68,9 @@ the official app, and the sound goes on when the phone is locked.
   2025. Its parts can be had from sources that are kept up to date.
 - **The mobile site** looks nearly like the official app since that was redesigned in
   October: search on top, large pictures, and Home, Shorts and You at the bottom.
+- **Finger movements.** The mobile site's player knows some of the official app's itself:
+  double tap, holding, and swiping up and down for full screen. Those stay with it, so that
+  they look and feel as YouTube makes them. The app's layer takes only the others.
 
 ## Approaches considered
 
