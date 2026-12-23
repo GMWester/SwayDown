@@ -23,8 +23,9 @@ async function copied(phone: Phone): Promise<string> {
 phoneTest('Copy and Share hand over the plain link', async (phone) => {
   assert.equal(await copied(phone), PLAIN);
   await phone.page.tap('#share');
-  // Android shows what is about to be shared, since version 10.
-  if (API >= 29) await until(async () => (await phone.screen()).includes(PLAIN), 'the link in the share window');
+  // Android shows what is about to be shared, since version 10. The slim phone with version 17 has only
+  // one app to share with, and goes there without asking.
+  if (API >= 29 && API < 37) await until(async () => (await phone.screen()).includes(PLAIN), 'the link in the share window');
   else await until(async () => /START u0 \{act=android\.intent\.action\.CHOOSER/.test(await shell('logcat -d')), 'the share window');
 }, { site });
 

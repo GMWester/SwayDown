@@ -53,10 +53,14 @@ export interface PhoneOptions {
 }
 
 /** The phone's generation of Android, as the number that counts for apps: 26 is Android 8, 34 is 14. */
-export const API = Number(execFileSync('adb', ['shell', 'getprop ro.build.version.sdk'], { encoding: 'utf8' }));
+export const API = Number(execFileSync('adb', ['wait-for-device', 'shell', 'getprop ro.build.version.sdk'], { encoding: 'utf8' }));
 
-/** Google's virtual phone with Android 17 restarts whenever its display turns, and its slim version has no bars. */
+/**
+ * Google's virtual phone with Android 17 restarts whenever its display turns. Its slim version, which
+ * is the only one that survives leaving an app, takes no photos and has no bars.
+ */
 export const NO_TURNING = API >= 37 && 'this virtual phone cannot turn its display';
+export const NO_PHOTOS = API >= 37 && 'this virtual phone takes no photos';
 
 const HOME = 'https://m.youtube.com/';
 /** Where the stand-in internet listens on this computer. */
@@ -106,7 +110,7 @@ const crashLog = async () =>
 /** Whatever has to be put away afterwards goes on the list, also when the start does not work out. */
 async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise<Phone> {
   const requests: Request[] = [];
-  const site = options.site ?? (() => html('<h1>YouTube stand-in</h1>'));
+  const site = noting(options.site ?? (() => html('<h1>YouTube stand-in</h1>')));
   let internet: { port: number; stop(): void } | undefined;
   const startNet = async () => {
     internet = await startInternet(site, requests, proof(), RADIO);
@@ -150,8 +154,15 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   const open = async () => {
     // The browser of the oldest test phone crashes, and says so in front of everything else.
     await shell(`${API < 28 ? 'am force-stop org.chromium.webview_shell; ' : ''}am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS`);
-    await shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
-    await until(async () => (await focus()).includes('MainActivity'), 'the app to be on the display');
+    // Android may still be busy ending the app of the test before, and take the new one down with it.
+    for (let tries = 1; ; tries += 1) {
+      await shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+      try {
+        return void (await until(async () => (await focus()).includes('MainActivity'), 'the app to be on the display', 5000));
+      } catch (problem) {
+        if (tries === 3) throw problem;
+      }
+    }
   };
   const connect = async () => {
     steering?.close();
@@ -163,8 +174,8 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   };
   /** uBlock Origin may be late for a page, which is then loaded once more. */
   const settled = async () => {
-    if (!blocking || !(await steering!.evaluate('/(^|\\.)youtube\\.com$/.test(location.hostname) && !/^(accounts|consent)\\./.test(location.hostname)'))) return;
-    await until(() => steering!.evaluate(`Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse')?.get && document.readyState === 'complete'`), "uBlock Origin's fixes");
+    if (!blocking || options.real || !(await steering!.evaluate('/(^|\\.)youtube\\.com$/.test(location.hostname) && !/^(accounts|consent)\\./.test(location.hostname)'))) return;
+    await until(() => steering!.evaluate(`window.early && document.readyState === 'complete'`), "the page with uBlock Origin's fixes");
   };
   let blocking = true;
   await connect();
@@ -190,8 +201,10 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
         const { context } = await steering!.page();
         const url = new URL(address, HOME).href;
         await steering!.evaluate('window.before = 1');
-        await steering!.ask('browsingContext.navigate', { context, url, wait: 'none' });
-        // SwayDown loads a page once more when uBlock Origin was late for it, so this looks for the result.
+        // SwayDown loads a page once more when uBlock Origin was late for it, which ends the first try.
+        await steering!.ask('browsingContext.navigate', { context, url, wait: 'none' }).catch((problem: Error) => {
+          if (!problem.message.includes('NS_BINDING_ABORTED')) throw problem;
+        });
         await until(() => steering!.evaluate(`!window.before && document.readyState === 'complete' && location.href === ${JSON.stringify(url)}`), `the page ${address}`);
         await settled();
       },
@@ -218,6 +231,16 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
       await shell(`am force-stop ${PACKAGE}`);
       await connect();
     },
+  };
+}
+
+/** Lets every page note whether uBlock Origin's fixes were there before anything of its own. */
+function noting(site: Site): Site {
+  return (request) => {
+    const given = site(request);
+    const answer = typeof given === 'string' ? html(given) : given;
+    if (typeof answer?.body !== 'string') return answer;
+    return { ...answer, body: answer.body.replace('<head>', `<head><script>window.early = Boolean(Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse')?.get)</script>`) };
   };
 }
 

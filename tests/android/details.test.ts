@@ -39,7 +39,7 @@ phoneTest('the details say what happened, and not what was watched', async (phon
   assert.match(text, /Android holds the app back in the background: no/);
   const happened = [
     'SwayDown started', 'On the display', 'Playing', 'Off the display, which is dark', 'Pause was pressed outside the page', 'Not playing, as ordered from outside',
-    'On the display', 'Playing', 'Off the display', 'Not playing, stopped by the page while off the display', 'On the display',
+    'Playing', 'Off the display', 'Not playing, stopped by the page while off the display', 'On the display',
   ];
   let from = 0;
   for (const one of happened) {

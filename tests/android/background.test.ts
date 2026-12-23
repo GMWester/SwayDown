@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { API, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+import { API, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { site, playing, progress, watch } from './player.ts';
 
 const asleep = async () => /mWakefulness=(Asleep|Dozing)/.test(await shell('dumpsys power | grep mWakefulness='));
@@ -45,7 +45,7 @@ phoneTest('back in the app the picture moves again', async (phone) => {
   await pause(1000);
   assert.ok(!before.equals(await phone.photo()));
   assert.deepEqual((await playing(phone)).seen, []);
-}, { site });
+}, { site, unless: NO_PHOTOS });
 
 phoneTest('with that switched off the video stops when the app is left', async (phone) => {
   await phone.flick('Keep playing');

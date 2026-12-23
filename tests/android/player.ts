@@ -137,7 +137,10 @@ export async function press(phone: Phone, button: 'Play' | 'Pause' | 'Next'): Pr
   if (API >= 28) {
     // Android gives headphones to whoever made the last sound, and takes a moment to notice.
     await until(async () => (await shell(`dumpsys media_session | grep -i 'media button session is'`)).includes(PACKAGE), 'the headphones to belong to SwayDown');
-    return phone.key(`MEDIA_${button.toUpperCase()}`);
+    // The way a real button takes. A key made up by a test goes to the window in front instead, and
+    // with the display dark there is none.
+    await shell(`cmd media_session dispatch ${button.toLowerCase()}`);
+    return;
   }
   // Android 8 has rules of its own for headphones. There it is the button in the notification.
   await until(async () => {
