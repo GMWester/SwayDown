@@ -90,3 +90,14 @@ phoneTest('swiping the app away ends it', async (phone) => {
   await until(async () => !(await controls()), 'the controls to go');
   assert.doesNotMatch(await shell(`dumpsys activity services ${PACKAGE}`), /PlaybackService/);
 }, { site });
+
+phoneTest('when Android ends the app to save memory, nothing of it comes back by itself', async (phone) => {
+  await watch(phone, '/watch?v=first&loop');
+  await phone.key('HOME');
+  await shows(PLAYING);
+  await shell(`kill -9 $(pidof ${PACKAGE})`);
+  // Android starts what asks for it again after a second or a few.
+  await pause(12_000);
+  assert.doesNotMatch(await shell(`dumpsys activity services ${PACKAGE}`), /ServiceRecord.*PlaybackService/);
+  assert.equal(await controls(), undefined);
+}, { site });

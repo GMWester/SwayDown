@@ -1,8 +1,8 @@
 // Half an hour in a pocket. Only runs when it is asked for by name.
 
 import assert from 'node:assert/strict';
-import { pause, phoneTest, shell } from './harness.ts';
-import { site, playing, watch } from './player.ts';
+import { PACKAGE, pause, phoneTest, shell } from './harness.ts';
+import { playing, press, site, watch } from './player.ts';
 
 const MINUTES = Number(process.env['LONG_MINUTES'] ?? 30);
 // Five videos of twelve seconds, each often enough to fill a fifth of the time.
@@ -29,3 +29,15 @@ phoneTest(`${MINUTES} minutes with the phone locked and Android asleep, five vid
     await shell('dumpsys deviceidle unforce; dumpsys battery reset');
   }
 }, { site, radio: true, minutes: MINUTES + 5 });
+
+phoneTest('ten minutes after a pause it lets the phone rest', async (phone) => {
+  await watch(phone, '/watch?v=first&loop');
+  await phone.key('SLEEP');
+  await press(phone, 'Pause');
+  const service = async () => /ServiceRecord.*PlaybackService/.test(await shell(`dumpsys activity services ${PACKAGE}`));
+  await pause(9 * 60_000);
+  assert.ok(await service(), 'until then the video can go on from the lock screen');
+  await pause(2 * 60_000);
+  assert.equal(await service(), false);
+  assert.equal(await phone.page.evaluate('document.hidden'), true);
+}, { site, minutes: 13 });

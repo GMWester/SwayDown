@@ -63,8 +63,13 @@ phoneTest('otherwise the page keeps clear of the bars and of the keyboard', asyn
   // The clock is above the page and the gesture bar below it.
   assert.ok(before < height - 60 && before > height * 0.8, `${before} of ${height}`);
   await phone.page.touch('#field');
-  await until(async () => (await size(phone))[1] < before - 200, 'the keyboard to take its place');
-  assert.ok(await phone.page.evaluate(`document.querySelector('#field').getBoundingClientRect().bottom <= innerHeight`));
+  // As in Firefox, the page keeps its size. The part of it that can be seen gets smaller.
+  await until(async () => (await phone.page.evaluate<number>('visualViewport.height * devicePixelRatio')) < before - 200, 'the keyboard to take its place');
+  await shell('input text hello');
+  await until(
+    () => phone.page.evaluate(`document.querySelector('#field').value === 'hello' && document.querySelector('#field').getBoundingClientRect().bottom <= visualViewport.offsetTop + visualViewport.height + 10`),
+    'the field to be in sight',
+  );
 }, { site: () => html('<div style="height: 90vh">Above</div><input id="field"><div style="height: 50vh">Below</div>', '<meta name="viewport" content="width=device-width">'), unless: NO_TURNING });
 
 phoneTest('the display stays on for a video, and goes dark when only the sound is left', async (phone) => {
