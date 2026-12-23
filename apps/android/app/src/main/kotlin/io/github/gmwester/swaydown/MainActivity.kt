@@ -23,6 +23,7 @@ import org.mozilla.geckoview.GeckoView
 
 /** Shows the page. */
 class MainActivity : ComponentActivity(), YouTubePage.Window {
+    override val activity get() = this
     private val page get() = (application as SwayDown).page
     private lateinit var frame: FrameLayout
     private lateinit var view: GeckoView

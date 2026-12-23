@@ -3,4 +3,5 @@
     <string name="unreachable">YouTube can\'t be reached</string>
     <string name="unreachable_why">The phone may have no internet, or this Wi-Fi wants you to sign in first. SwayDown keeps trying.</string>
     <string name="try_again">Try again</string>
+    <string name="no_browser">This phone has no app that can open the link</string>
 </resources>
