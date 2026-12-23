@@ -58,3 +58,16 @@ phoneTest('Back goes back, and from the first page out of the app without ending
   await phone.open();
   assert.equal(await phone.page.evaluate('window.mine'), 1);
 }, { site });
+
+phoneTest('leaving it before YouTube is there and coming back does not get it stuck', async (phone) => {
+  for (const moment of [0, 150, 300, 450, 600, 750, 900]) {
+    await shell(`am force-stop ${PACKAGE}`);
+    phone.requests.length = 0;
+    await phone.open();
+    await pause(moment);
+    await phone.key('HOME');
+    await pause(300);
+    await phone.open();
+    await until(() => phone.requests.some(({ url }) => url.hostname === 'm.youtube.com' && url.pathname === '/'), `YouTube, after leaving at ${moment} ms`);
+  }
+}, { site, minutes: 3 });

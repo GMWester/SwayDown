@@ -123,12 +123,17 @@ class YouTubePage(private val app: SwayDown) :
         session.open(app.engine.runtime)
         app.engine.whenReady {
             val before = state
-            // A page that ended early has not told anything yet.
-            val shown = before?.let { runCatching { it[it.currentIndex].uri }.getOrNull() }
+            val shown = before?.shown()
+            val newest = address?.takeIf(::isPage)
             if (before != null && shown != null) session.restoreState(before)
-            if (shown == null || (address != null && address != shown)) session.loadUri(address ?: START)
+            if (shown == null || (newest != null && newest != shown)) session.loadUri(newest ?: START)
         }
     }
+
+    /** The page in a state, if there is one. The engine begins with an empty page and tells the state of that, too. */
+    private fun GeckoSession.SessionState.shown(): String? = runCatching { this[currentIndex].uri }.getOrNull()?.takeIf(::isPage)
+
+    private fun isPage(address: String) = address.startsWith("https:")
 
     /** Shows what a switch has changed. */
     fun reload() {
@@ -164,6 +169,7 @@ class YouTubePage(private val app: SwayDown) :
     }
 
     override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) {
+        if (state.shown() == null) return
         this.state = GeckoSession.SessionState(state)
         // Android may end the app while nobody looks. The page is there again afterwards.
         if (window != null) return

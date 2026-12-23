@@ -25,6 +25,6 @@ jobs:
           echo "From run $run"
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
       - name: Start the phone
-        run: tools/android/start-phone.sh "system-images;android-36;default;x86_64"
-      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs real-starts
-# 6
+        run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
+      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs real
+# 7
