@@ -1,0 +1,38 @@
+// Builds SwayDown's part beside the page into the Android app's assets.
+
+import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '../..');
+const out = join(root, 'apps/android/app/src/main/assets/extensions/swaydown');
+rmSync(out, { recursive: true, force: true });
+
+const { outputFiles } = await build({
+  absWorkingDir: root,
+  entryPoints: {
+    background: 'apps/android/extension/background.ts',
+    'clean-share': 'packages/page/src/main-world/clean-share.ts',
+    'keep-playing': 'packages/page/src/main-world/keep-playing.ts',
+  },
+  outdir: out,
+  bundle: true,
+  minify: true,
+  legalComments: 'none',
+  logLevel: 'warning',
+  platform: 'browser',
+  target: 'firefox162',
+  format: 'iife',
+  write: false,
+});
+
+const manifest = JSON.parse(readFileSync(join(root, 'apps/android/extension/manifest.json'), 'utf8'));
+// The engine takes a new version of it only when the version number is another one.
+const made = createHash('sha256').update(JSON.stringify(manifest));
+for (const { path, contents } of outputFiles) made.update(path.slice(out.length)).update(contents);
+manifest.version = `1.${made.digest().readUInt32BE() % 1_000_000_000}`;
+
+mkdirSync(out, { recursive: true });
+for (const { path, contents } of outputFiles) writeFileSync(path, contents);
+writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2));

@@ -6,22 +6,26 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { html, startInternet, type Request, type Site } from '../stand-in/internet.ts';
-import { adb, PACKAGE, patience, proof, shell } from './phone.ts';
+import { adb, PACKAGE, patience, photo, proof, shell } from './phone.ts';
 import { Steering } from './steering.ts';
 
 export { html, shell, PACKAGE };
 
 export interface Phone {
-  page: Pick<Steering, 'evaluate' | 'tap'> & { address(): Promise<string>; open(address: string): Promise<void> };
+  page: Pick<Steering, 'evaluate' | 'tap' | 'paste'> & { address(): Promise<string>; open(address: string): Promise<void> };
   /** Everything the engine asked the internet for. */
   requests: Request[];
   internet: { stop(): void; start(): Promise<void> };
+  /** A photo of the display. */
+  photo(): Promise<Buffer>;
   /** A button of the phone, such as HOME or BACK. */
   key(name: string): Promise<void>;
   /** The words on the display, outside the page. */
   screen(): Promise<string>;
   /** A finger on some words on the display, outside the page. */
   tapText(words: string): Promise<void>;
+  /** Turns one of the app's switches, as a person does, and comes back to the page. */
+  flick(name: string): Promise<void>;
   /** Taps the app's icon, or comes back to the app. */
   open(): Promise<void>;
   /** Ends the app and starts it again. */
@@ -89,10 +93,15 @@ async function start(options: PhoneOptions): Promise<{ phone: Phone; close(): Pr
   };
   await connect();
 
+  const tapText = async (wanted: string) => {
+    const place = await until(async () => (await words()).find(({ text }) => text === wanted), `"${wanted}" on the display`);
+    await shell(`input tap ${place.x} ${place.y}`);
+  };
   const phone: Phone = {
     page: {
       evaluate: (code) => steering!.evaluate(code),
       tap: (selector) => steering!.tap(selector),
+      paste: () => steering!.paste(),
       address: async () => (await steering!.page()).url,
       open: async (address) => {
         const { context } = await steering!.page();
@@ -101,11 +110,17 @@ async function start(options: PhoneOptions): Promise<{ phone: Phone; close(): Pr
     },
     requests,
     internet: { stop: stopNet, start: startNet },
+    photo,
     key: async (name) => void (await shell(`input keyevent KEYCODE_${name}`)),
     screen: async () => (await words()).map(({ text }) => text).join('\n'),
-    async tapText(wanted) {
-      const place = await until(async () => (await words()).find(({ text }) => text === wanted), `"${wanted}" on the display`);
-      await shell(`input tap ${place.x} ${place.y}`);
+    tapText,
+    async flick(name) {
+      await steering!.evaluate('window.before = 1');
+      await shell(`am start -W -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
+      await tapText(name);
+      await shell('input keyevent KEYCODE_BACK');
+      // The page is loaded anew with the switch as it is now.
+      await until(() => steering!.evaluate(`!window.before && document.readyState === 'complete'`), 'the page to be loaded again');
     },
     open,
     async restart() {

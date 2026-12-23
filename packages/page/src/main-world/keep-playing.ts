@@ -16,13 +16,23 @@ for (const kind of ['pointerdown', 'keydown', 'wheel', 'touchstart']) {
   addEventListener(kind, () => (lastTouched = performance.now()), { capture: true, passive: true });
 }
 
+// The site for phones does not look at that note. It has a clock that starts again whenever it
+// hears a key or a finger, and when the clock runs out, it asks.
+const LISTENS = location.hostname === 'm.youtube.com';
+const OFTEN_ENOUGH = 60_000;
+let lastSign = -Infinity;
+
 // A video that plays counts as somebody being there. YouTube sets this up itself first; until
 // then it is left alone.
 document.addEventListener(
   'timeupdate',
   (event) => {
-    if (typeof window._lact === 'number' && event.target instanceof HTMLVideoElement && !event.target.paused) {
-      window._lact = Date.now();
+    if (!(event.target instanceof HTMLVideoElement) || event.target.paused) return;
+    if (typeof window._lact === 'number') window._lact = Date.now();
+    if (LISTENS && performance.now() - lastSign > OFTEN_ENOUGH) {
+      lastSign = performance.now();
+      // Letting go of Shift means nothing to anybody else.
+      document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', keyCode: 16, bubbles: true }));
     }
   },
   true,

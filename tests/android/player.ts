@@ -1,0 +1,121 @@
+// Stands in for YouTube's mobile page with a player that does what makes background play hard:
+// it stops when the page is hidden or loses the focus, asks whether somebody is still there, and
+// moves on to the next video from a call it gets for a new frame on the display.
+
+import { readFileSync } from 'node:fs';
+import { html, type Answer, type Request } from '../stand-in/internet.ts';
+import { pause, until, type Phone } from './harness.ts';
+
+const video = (name: string) => readFileSync(new URL(`../fixtures/media/${name}.webm`, import.meta.url));
+const videos: Record<string, Buffer> = { '/wide.webm': video('wide'), '/tall.webm': video('tall') };
+
+/** Answers for the videos, with the parts of the file the engine asks for. */
+export function media({ url, headers }: Request): Answer | undefined {
+  const file = videos[url.pathname];
+  if (!file) return undefined;
+  const [, from = '0', to = ''] = /bytes=(\d+)-(\d*)/.exec(headers.range ?? '') ?? [];
+  const start = Number(from);
+  const end = to ? Number(to) : file.length - 1;
+  return {
+    status: headers.range ? 206 : 200,
+    headers: { 'content-type': 'video/webm', 'accept-ranges': 'bytes', ...(headers.range && { 'content-range': `bytes ${start}-${end}/${file.length}` }) },
+    body: file.subarray(start, end + 1),
+  };
+}
+
+/**
+ * The page of one video. In its address: `shape` is wide or tall, `loop` plays it for ever,
+ * `next` is the video after it, and `asks` the seconds until it asks whether somebody is there.
+ */
+export function player(request: Request): Answer | undefined {
+  const { url } = request;
+  const file = media(request);
+  if (file) return file;
+  if (!url.pathname.startsWith('/watch')) return undefined;
+  const set = url.searchParams;
+  return html(
+    `<div id="player"><video id="v" src="/${set.get('shape') ?? 'wide'}.webm" playsinline ${set.has('loop') ? 'loop' : ''}></video></div>
+    <h1>${set.get('v')}</h1>
+    <button id="play">Play</button> <button id="full">Full screen</button>
+    <p id="asked"></p>
+    <script>
+      const video = document.querySelector('#v');
+      const set = new URLSearchParams(location.search);
+      const seen = [];
+      const stop = (why) => { seen.push(why); video.pause(); };
+      // Seconds played in all, over the end of a video that starts again.
+      let played = 0, before = 0;
+      video.addEventListener('timeupdate', () => {
+        const step = video.currentTime - before;
+        if (step > 0 && step < 3) played += step;
+        before = video.currentTime;
+      });
+      document.addEventListener('visibilitychange', () => { if (document.hidden) stop('hidden'); });
+      addEventListener('blur', () => stop('blur'));
+      addEventListener('pagehide', () => stop('pagehide'));
+      document.querySelector('#play').onclick = () => video.play();
+
+      // YouTube counts these as a sign that somebody is there. Without one it asks and stops.
+      let signs = 0;
+      let asking = set.has('asks') && setTimeout(() => { document.querySelector('#asked').textContent = 'Continue watching?'; stop('asked'); }, set.get('asks') * 1000);
+      for (const kind of ['keydown', 'keyup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
+        document.addEventListener(kind, () => { signs++; clearTimeout(asking); });
+      }
+
+      // The next video, as YouTube's page does it: in the same page, and from a call for a new frame.
+      const next = (id) => requestAnimationFrame(() => {
+        set.set('v', id);
+        if (id !== 'last') set.set('next', 'last'); else set.delete('next');
+        history.pushState(null, '', '/watch?' + set);
+        begin();
+      });
+      function begin() {
+        document.querySelector('h1').textContent = set.get('v');
+        navigator.mediaSession.metadata = new MediaMetadata({ title: 'Video ' + set.get('v'), artist: 'A channel' });
+        navigator.mediaSession.setActionHandler('nexttrack', set.has('next') ? () => next(set.get('next')) : null);
+        video.src = '/' + (set.get('shape') ?? 'wide') + '.webm?' + set.get('v');
+        video.play().catch((error) => seen.push(String(error)));
+      }
+      video.addEventListener('ended', () => { if (set.has('next')) next(set.get('next')); });
+
+      document.querySelector('#full').onclick = () => {
+        document.querySelector('#player').requestFullscreen().then(() => {
+          if (video.videoWidth > video.videoHeight) return screen.orientation.lock('landscape').catch(() => {});
+        });
+      };
+      begin();
+    </script>`,
+    `<meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+      body { margin: 0; font: 16px sans-serif; }
+      video { display: block; width: 100%; max-height: 60vh; background: #00a040; }
+      :fullscreen video { height: 100%; max-height: none; }
+    </style>`,
+  );
+}
+
+/** How the video is doing. */
+export interface Playing {
+  at: number;
+  played: number;
+  paused: boolean;
+  video: string;
+  seen: string[];
+}
+
+export const PLAYING = `({ at: video.currentTime, played, paused: video.paused, video: document.querySelector('h1').textContent, seen })`;
+
+export const playing = (phone: Phone): Promise<Playing> => phone.page.evaluate<Playing>(PLAYING);
+
+/** Opens a video and waits until it plays. */
+export async function watch(phone: Phone, address: string): Promise<void> {
+  await phone.page.open(address);
+  await until(async () => (await playing(phone)).played > 0.5, 'the video to play', 20_000);
+}
+
+/** How many seconds of the video go by in five. */
+export async function progress(phone: Phone): Promise<number> {
+  const { played } = await playing(phone);
+  await pause(5000);
+  return (await playing(phone)).played - played;
+}

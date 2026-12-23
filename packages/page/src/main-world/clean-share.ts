@@ -1,8 +1,8 @@
-// Makes every link that leaves YouTube's page the plain one, through its Copy button or by
-// somebody copying text by hand. The buttons for other sites open those sites' addresses, which
-// the app cleans when it hands them to the browser.
+// Makes every link that leaves YouTube's page the plain one: through its Copy button, through its
+// buttons for other sites, or by somebody copying text by hand.
 
-import { cleanText } from '../../../core/src/clean-links.ts';
+import { cleanLink, cleanText } from '../../../core/src/clean-links.ts';
+import { isYouTubeHost } from '../../../core/src/youtube-url.ts';
 
 /** Changes what a built-in function is given, and leaves it looking like the original. */
 function rewrite<Values extends unknown[], Result>(owner: object | undefined, name: string, change: (values: Values) => Values): void {
@@ -36,6 +36,29 @@ rewrite<[ClipboardItem[]], Promise<void>>(globalThis.Clipboard?.prototype, 'writ
     );
   }),
 ]);
+
+// Phones have a share window of their own, and the page tells it what to share.
+rewrite<[ShareData?], Promise<void>>(globalThis.Navigator?.prototype, 'share', ([data]) => [
+  data && { ...data, ...(data.url && { url: cleanText(data.url) }), ...(data.text && { text: cleanText(data.text) }) },
+]);
+
+// Addresses of other sites, such as those for sharing there, carry the video's link inside them.
+function outside(address: string): string {
+  const url = URL.parse(address, location.href);
+  return url && !isYouTubeHost(url.hostname) ? cleanLink(url.href) : address;
+}
+
+rewrite<[(string | URL)?, string?, string?], Window | null>(globalThis, 'open', ([address, ...rest]) => [address && outside(String(address)), ...rest]);
+
+addEventListener(
+  'click',
+  ({ target }) => {
+    const link = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]') : null;
+    const plain = link && outside(link.href);
+    if (plain && plain !== link.href) link.href = plain;
+  },
+  true,
+);
 
 // The Share dialog shows its link in a field nobody can type in. Its value is set by script,
 // so that is the moment to clean it.

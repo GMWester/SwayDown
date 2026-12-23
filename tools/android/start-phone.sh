@@ -5,6 +5,9 @@ set -euo pipefail
 image=$1
 sdk=$ANDROID_HOME/cmdline-tools/latest/bin
 export PATH=$ANDROID_HOME/platform-tools:$PATH
+# The tool that makes the phone and the one that starts it look in different places otherwise.
+export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}
+mkdir -p "$ANDROID_AVD_HOME"
 
 # GitHub's machines have KVM, but not for everybody.
 [ -w /dev/kvm ] || sudo chmod 666 /dev/kvm

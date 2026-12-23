@@ -21,6 +21,12 @@ export async function adb(...args: string[]): Promise<string> {
 
 export const shell = (command: string): Promise<string> => adb('shell', command);
 
+/** What is on the display, as a PNG. */
+export async function photo(): Promise<Buffer> {
+  const { stdout } = await run('adb', ['exec-out', 'screencap', '-p'], { encoding: 'buffer', maxBuffer: 64_000_000, timeout: 60_000 * patience });
+  return stdout;
+}
+
 const kept = join(root, 'build/phone-tests');
 const file = (name: string) => join(kept, name);
 

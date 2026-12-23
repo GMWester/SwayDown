@@ -92,6 +92,22 @@ export class Steering {
     });
   }
 
+  /** What was copied goes into the field with the cursor. */
+  async paste(): Promise<void> {
+    const { context } = await this.page();
+    const control = '\uE009';
+    await this.ask('input.performActions', {
+      context,
+      actions: [
+        {
+          type: 'key',
+          id: 'keyboard',
+          actions: [{ type: 'keyDown', value: control }, { type: 'keyDown', value: 'v' }, { type: 'keyUp', value: 'v' }, { type: 'keyUp', value: control }],
+        },
+      ],
+    });
+  }
+
   close(): void {
     this.#socket.onclose = null;
     this.#socket.close();
