@@ -28,10 +28,21 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
 
     /** The engine's end, while there is something to control. */
     private var media: MediaSession? = null
+
+    /**
+     * Whether Android should know of a player. Between two videos the page has none for a moment.
+     * Whoever goes quiet then loses the place in the foreground, and gets it back only on the display.
+     */
+    private var shown = false
+    private val quiet = Runnable {
+        shown = false
+        invalidateState()
+    }
     private var playing = false
     private var title: String? = null
     private var channel: String? = null
     private var picture: ByteArray? = null
+    private var latest: MediaSession.Metadata? = null
     private var features = 0L
     private var length = C.TIME_UNSET
     private var speed = 1f
@@ -44,7 +55,6 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
         media?.pause()
     }
 
-
     /** The phone's sound goes to somebody else for a moment, or comes back. */
     fun interrupt(change: Int) {
         media?.notifySystemAudioFocusChange(change)
@@ -53,17 +63,25 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
     // What happens in the page
 
     override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
-        media = mediaSession
+        there(mediaSession)
         invalidateState()
+    }
+
+    private fun there(mediaSession: MediaSession) {
+        media = mediaSession
+        shown = true
+        main.removeCallbacks(quiet)
     }
 
     override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
         media = null
         now(playing = false)
+        main.removeCallbacks(quiet)
+        main.postDelayed(quiet, NEXT_VIDEO)
     }
 
     override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
-        media = mediaSession
+        there(mediaSession)
         now(playing = true)
         app.startedPlaying()
     }
@@ -91,6 +109,7 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
     }
 
     override fun onMetadata(session: GeckoSession, mediaSession: MediaSession, meta: MediaSession.Metadata) {
+        latest = meta
         title = meta.title
         channel = meta.artist
         val artwork = meta.artwork
@@ -98,11 +117,14 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
             picture = null
         } else {
             artwork.getBitmap(PICTURE).accept({ bitmap ->
-                picture = bitmap?.let {
-                    ByteArrayOutputStream().apply { it.compress(Bitmap.CompressFormat.JPEG, 85, this) }.toByteArray()
+                // The picture of the video before may arrive later than the one of this video.
+                if (latest === meta) {
+                    picture = bitmap?.let {
+                        ByteArrayOutputStream().apply { it.compress(Bitmap.CompressFormat.JPEG, 85, this) }.toByteArray()
+                    }
+                    invalidateState()
                 }
-                invalidateState()
-            }, { picture = null })
+            }, { if (latest === meta) picture = null })
         }
         invalidateState()
     }
@@ -126,7 +148,7 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
     // What Android asks and orders
 
     override fun getState(): State {
-        if (media == null) return State.Builder().setAvailableCommands(ALWAYS).setPlaybackState(STATE_IDLE).build()
+        if (!shown) return State.Builder().setAvailableCommands(ALWAYS).setPlaybackState(STATE_IDLE).build()
         val video = MediaItemData.Builder("video")
             .setMediaItem(MediaItem.EMPTY)
             .setMediaMetadata(
@@ -184,6 +206,9 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
     }
 
     private companion object {
+        /** Longer than the next video takes to load, also with a poor connection. */
+        const val NEXT_VIDEO = 60_000L
+
         /** Large enough for every lock screen. */
         const val PICTURE = 640
         val ALWAYS: Player.Commands = Player.Commands.Builder().addAll(
