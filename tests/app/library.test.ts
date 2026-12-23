@@ -72,7 +72,7 @@ appTest('a saved video plays in the window, with the sounds and subtitles that w
     await until(async () => Math.abs((await playing(it.bar))!.time - 4) < 0.2, 'it to jump');
     await it.bar.getByRole('button', { name: 'Back to YouTube' }).click();
     await until(() => youtubeShows(it), 'YouTube to be back');
-    assert.equal(await playing(it.bar), null);
+    await until(async () => (await playing(it.bar)) === null, 'the player to go');
   }));
 
 appTest('remembers where a video was left, also after closing', async () => {

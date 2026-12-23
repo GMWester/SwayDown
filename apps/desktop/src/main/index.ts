@@ -6,7 +6,9 @@ import { dirname, join } from 'node:path';
 import { app, dialog, ipcMain, net, shell, webContents, type IpcMainEvent } from 'electron';
 import { parseYouTubeUrl } from '../../../../packages/core/src/youtube-url.ts';
 import type { AppActions, AppState } from '../shared/contract.ts';
+import { neighbours } from '../shared/shelves.ts';
 import { Appearance } from './appearance.ts';
+import { Background, type Order } from './background.ts';
 import { attachBlocker, buildOnThread } from './blocking/attach.ts';
 import { Blocker, listsInUse } from './blocking/blocker.ts';
 import { FILTER_LISTS, ListStore } from './blocking/lists.ts';
@@ -111,6 +113,8 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
   main = window;
   const { youtube } = window;
   const onScreen = () => (window.playing || window.state().trouble ? '' : youtube.webContents.getURL());
+  /** What can be heard: YouTube, or a saved video. */
+  const heard = { youtube: false, saved: false };
   /** Whether the panel is about the page on screen, or about something picked by itself. */
   let aboutPage = true;
 
@@ -118,6 +122,15 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     back: () => (window.playing ? window.stopPlaying() : youtube.webContents.navigationHistory.goBack()),
     forward: () => youtube.webContents.navigationHistory.goForward(),
     reload: () => youtube.webContents.reload(),
+    zoom(step) {
+      const { webContents } = youtube;
+      webContents.setZoomLevel(step ? webContents.getZoomLevel() + step / 2 : 0);
+    },
+    popOut() {
+      const page = window.playing ? window.window.webContents : downloadable(onScreen()) === 'video' ? youtube.webContents : null;
+      // The page may only do this for somebody who asked, and pressing SwayDown's own button is asking.
+      void page?.executeJavaScript(POP_OUT, true).catch(() => {});
+    },
     tryAgain: () => window.tryAgain(),
     closeNotice: () => window.setNotice(null),
 
@@ -154,6 +167,10 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
       if (item?.file && !item.missing) window.play(id, item.title);
     },
     closePlayer: () => window.stopPlaying(),
+    tellPlaying(playing) {
+      heard.saved = playing;
+      tell();
+    },
     rememberPosition: (id, seconds) => downloads.queue.setPosition(id, seconds),
     openDownload(id) {
       const file = downloads.find(id)?.file;
@@ -203,6 +220,7 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
       subject: downloads.subject,
       downloads: downloads.queue.list(),
       paused: downloads.queue.paused,
+      heldUp: downloads.queue.heldUp,
       blocking: {
         enabled: now.blocking.enabled,
         blocked: blocker.blocked,
@@ -216,10 +234,39 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     };
   };
   const ui = serveUi({ folder: join(__dirname, 'ui'), state, actions, media: (what, request) => downloads.serve(what, request) });
-  const push = atMostEvery(100, () => ui.push());
+  const push = atMostEvery(100, () => {
+    ui.push();
+    background.update();
+  });
   function tell(): void {
     if (main) push();
   }
+
+  const order = (what: Order) => {
+    const item = window.playing && downloads.find(window.playing);
+    if (!item) return youtube.webContents.send('youtube:order', what);
+    if (what !== 'next') return window.window.webContents.send('sway:order', what);
+    const { after } = neighbours(item, downloads.queue.list());
+    if (after) window.play(after.id, after.title);
+  };
+  const background = new Background({
+    window: window.window,
+    pictures: join(app.getAppPath(), 'apps/desktop/assets'),
+    state: () => ({
+      playing: heard.youtube || heard.saved,
+      downloading: downloads.queue.active > 0,
+      keepPlayingWhenClosed: settings.get().background.keepPlayingWhenClosed,
+      // YouTube puts the number of new notifications in front, and its own name behind.
+      title: window.window.getTitle().replace(/^\(\d+\) /, '').replace(/ - YouTube$/, ''),
+    }),
+    order,
+    show: () => window.show(),
+    explain() {
+      if (settings.get().background.explained) return false;
+      settings.update({ background: { explained: true } });
+      return true;
+    },
+  });
 
   settings.onChange(tell);
   blocker.onCount(tell);
@@ -254,6 +301,13 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
   });
   ipcMain.on('youtube:dark', (event, dark: unknown) => {
     if (fromYouTube(event)) window.setDark(dark === true);
+  });
+  // A page that is left does not say that its video stopped.
+  youtube.webContents.on('did-navigate', () => (heard.youtube = false));
+  ipcMain.on('youtube:playing', (event, playing: unknown) => {
+    if (!fromYouTube(event)) return;
+    heard.youtube = playing === true;
+    tell();
   });
   ipcMain.on('youtube:download', (event, address: unknown) => {
     if (fromYouTube(event) && typeof address === 'string') actions.look(address);
@@ -301,6 +355,12 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     setInterval(keepFresh, 3600_000).unref();
   });
 }
+
+const POP_OUT = `(() => {
+  if (document.pictureInPictureElement) return document.exitPictureInPicture();
+  const videos = [...document.querySelectorAll('video')];
+  return (videos.find((video) => !video.paused) ?? videos[0])?.requestPictureInPicture();
+})()`;
 
 /** What an address can be downloaded as. */
 function downloadable(address: string): AppState['onScreen'] {

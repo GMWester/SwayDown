@@ -6,12 +6,26 @@ import { isEndless, parseYouTubeUrl, playlistUrl } from '../../../../packages/co
 import type { AppActions } from '../shared/contract.ts';
 import { decideNavigation, externalTarget, isSwayPage } from './navigation.ts';
 
-export type MenuActions = Pick<AppActions, 'back' | 'forward' | 'reload' | 'look' | 'pickToHide'> & { openOutside(address: string): void };
+export type MenuActions = Pick<AppActions, 'back' | 'forward' | 'reload' | 'zoom' | 'popOut' | 'look' | 'openPanel' | 'pickToHide'> & {
+  openOutside(address: string): void;
+};
 
 export function setApplicationMenu(actions: MenuActions): void {
   const mac = process.platform === 'darwin';
+  /** A second key for the same thing, which the menu does not need to show. */
+  const also = (accelerator: string, click: () => void): MenuItemConstructorOptions => ({ label: accelerator, accelerator, click, visible: false, acceleratorWorksWhenHidden: true });
   const template: MenuItemConstructorOptions[] = [
     ...(mac ? [{ role: 'appMenu' } as const] : []),
+    {
+      label: 'File',
+      submenu: [
+        { label: 'Download this video', accelerator: 'CmdOrCtrl+D', click: () => actions.look() },
+        { label: 'Show downloads', accelerator: 'CmdOrCtrl+J', click: () => actions.openPanel('downloads') },
+        { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => actions.openPanel('settings') },
+        { type: 'separator' },
+        mac ? { role: 'close' } : { role: 'quit', accelerator: 'Ctrl+Q' },
+      ],
+    },
     { role: 'editMenu' },
     {
       label: 'View',
@@ -19,6 +33,15 @@ export function setApplicationMenu(actions: MenuActions): void {
         { label: 'Back', accelerator: mac ? 'Cmd+[' : 'Alt+Left', click: () => actions.back() },
         { label: 'Forward', accelerator: mac ? 'Cmd+]' : 'Alt+Right', click: () => actions.forward() },
         { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => actions.reload() },
+        also('F5', () => actions.reload()),
+        { type: 'separator' },
+        { label: 'Bigger', accelerator: 'CmdOrCtrl+Plus', click: () => actions.zoom(1) },
+        also('CmdOrCtrl+=', () => actions.zoom(1)),
+        { label: 'Smaller', accelerator: 'CmdOrCtrl+-', click: () => actions.zoom(-1) },
+        { label: 'Normal size', accelerator: 'CmdOrCtrl+0', click: () => actions.zoom(0) },
+        { type: 'separator' },
+        { label: 'Pop the video out', accelerator: 'CmdOrCtrl+Shift+P', click: () => actions.popOut() },
+        { role: 'togglefullscreen' },
       ],
     },
     { role: 'windowMenu' },

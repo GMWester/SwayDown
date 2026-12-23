@@ -147,7 +147,7 @@ export class MainWindow {
   play(id: string, title: string): void {
     this.#playing = id;
     // Two videos at once help nobody.
-    this.youtube.webContents.send('youtube:pause');
+    this.youtube.webContents.send('youtube:order', 'pause');
     this.window.setTitle(title);
     this.closePanel();
     this.#arrange();

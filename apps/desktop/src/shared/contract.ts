@@ -37,6 +37,8 @@ export interface AppState {
   downloads: DownloadItem[];
   /** Why the waiting downloads are not being started, when YouTube wants a break. */
   paused: Problem | null;
+  /** How many would go on if somebody said so. */
+  heldUp: number;
   blocking: {
     enabled: boolean;
     /** Requests stopped since SwayDown was opened. */
@@ -54,6 +56,10 @@ export interface AppActions {
   back(): void;
   forward(): void;
   reload(): void;
+  /** Makes YouTube's page bigger (1), smaller (-1), or as it was (0). */
+  zoom(step: -1 | 0 | 1): void;
+  /** Lets the video float on top of everything, or takes it back into the window. */
+  popOut(): void;
   /** Loads the page that failed once more. */
   tryAgain(): void;
   closeNotice(): void;
@@ -77,6 +83,8 @@ export interface AppActions {
   /** Plays it in the window, in YouTube's place. */
   watchDownload(id: string): Promise<void>;
   closePlayer(): void;
+  /** Whether the saved video can be heard. */
+  tellPlaying(playing: boolean): void;
   rememberPosition(id: string, seconds: number): void;
   /** Opens it in whatever program the person usually watches videos with. */
   openDownload(id: string): void;

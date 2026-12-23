@@ -20,7 +20,8 @@ export interface Settings {
   window: { width: number; height: number; x: number | null; y: number | null; maximized: boolean };
   look: Look;
   page: { downloadButtons: boolean; thumbnailButtons: boolean; cleanLinks: boolean; keepPlaying: boolean };
-  background: { keepPlayingWhenClosed: boolean };
+  /** `explained`: whether SwayDown has said where it goes when its window closes. */
+  background: { keepPlayingWhenClosed: boolean; explained: boolean };
   downloads: {
     /** Null means the usual place: the person's Downloads folder, or the portable folder's own. */
     folder: string | null;
@@ -43,7 +44,7 @@ export function defaultSettings(): Settings {
     window: { width: 1280, height: 800, x: null, y: null, maximized: false },
     look: { theme: 'youtube', colors: { ...FIRST_OWN_COLORS } },
     page: { downloadButtons: true, thumbnailButtons: true, cleanLinks: true, keepPlaying: true },
-    background: { keepPlayingWhenClosed: true },
+    background: { keepPlayingWhenClosed: true, explained: false },
     downloads: {
       folder: null,
       folderNear: null,
@@ -103,6 +104,7 @@ export function repairSettings(raw: unknown): Settings {
         record(background)['keepPlayingWhenClosed'],
         fallback.background.keepPlayingWhenClosed,
       ),
+      explained: flag(record(background)['explained'], false),
     },
     downloads: {
       folder: textOr(d['folder'], null),

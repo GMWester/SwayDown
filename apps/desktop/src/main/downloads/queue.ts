@@ -216,12 +216,16 @@ export class DownloadQueue {
     return this.#paused;
   }
 
-  /** Tries again after a pause, with those YouTube turned away as well. */
+  /** How many wait for nothing but a word: turned away by YouTube, or stopped when SwayDown was closed. */
+  get heldUp(): number {
+    return this.#entries.filter(isHeldUp).length;
+  }
+
+  /** Goes on with all of those, in the order they had. */
   goOn(): void {
-    if (!this.#paused) return;
     this.#paused = null;
     for (const entry of this.#entries) {
-      if (entry.state === 'failed' && entry.problem?.kind === 'robot-check') Object.assign(entry, FRESH);
+      if (isHeldUp(entry)) Object.assign(entry, FRESH);
     }
     this.#changed();
     this.#next();
@@ -529,6 +533,10 @@ export class DownloadQueue {
 
 /** How every try begins. */
 const FRESH = { state: 'waiting', done: 0, total: null, speed: null, problem: null, interrupted: false } as const;
+
+function isHeldUp({ state, interrupted, problem: why }: DownloadItem): boolean {
+  return (state === 'cancelled' && interrupted) || (state === 'failed' && why?.kind === 'robot-check');
+}
 
 /** Some videos can be looked at but not saved. */
 export function refuseImpossible(options: VideoOptions): void {

@@ -5,6 +5,7 @@ import { ipcRenderer, webFrame } from 'electron';
 import { pageButtons, type WantedButtons } from '../../../../packages/page/src/isolated/buttons.ts';
 import { pageColors, type PageColors } from '../../../../packages/page/src/isolated/colors.ts';
 import { pickToHide } from '../../../../packages/page/src/isolated/picker.ts';
+import { followPlayback } from '../../../../packages/page/src/isolated/playback.ts';
 import { followTheme } from '../../../../packages/page/src/isolated/theme.ts';
 import { isSwayPage } from '../main/navigation.ts';
 import type { PageStart } from '../main/page-scripts.ts';
@@ -36,9 +37,8 @@ if (isSwayPage(location.href)) {
       ipcRenderer.on('youtube:pick', (_event, at: { x: number; y: number } | null) =>
         pickToHide({ insert, keep: (rule) => ipcRenderer.send('youtube:hide', rule), forget: (rule) => ipcRenderer.send('youtube:unhide', rule) }, at),
       );
-      ipcRenderer.on('youtube:pause', () => {
-        for (const video of document.querySelectorAll('video')) video.pause();
-      });
+      const order = followPlayback((playing) => ipcRenderer.send('youtube:playing', playing));
+      ipcRenderer.on('youtube:order', (_event, what: Parameters<typeof order>[0]) => order(what));
       ipcRenderer.on('youtube:buttons', (_event, wanted: WantedButtons) => show(wanted));
     },
     { once: true },

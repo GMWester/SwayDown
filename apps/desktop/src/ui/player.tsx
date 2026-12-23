@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { duration } from '../../../../packages/core/src/format.ts';
+import { neighbours } from '../shared/shelves.ts';
 import { Glyph } from './glyphs.tsx';
 import './player.css';
-import { neighbours, type Item } from './saved.tsx';
-import { sway } from './sway.ts';
+import type { Item } from './saved.tsx';
+import { sway, useOrders } from './sway.ts';
 
 /** The engine can switch between sounds, but its types do not say so. */
 type Video = HTMLVideoElement & { audioTracks?: ArrayLike<{ enabled: boolean; label: string }> };
@@ -95,6 +96,13 @@ export function Player({ item, downloads, home }: { item: Item; downloads: Item[
     element.current!.playbackRate = to;
     setSpeed(to);
   };
+
+  // From the icon by the clock.
+  useOrders((order) => (order === 'pause' ? element.current?.pause() : element.current && toggle()));
+  useEffect(() => {
+    void sway.tellPlaying(!paused && volume > 0);
+  }, [paused, volume > 0]);
+  useEffect(() => () => void sway.tellPlaying(false), []);
 
   const rest = useRef(0);
   const wake = () => {

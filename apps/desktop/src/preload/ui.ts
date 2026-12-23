@@ -8,4 +8,9 @@ contextBridge.exposeInMainWorld('sway', {
   onState: (listener: (state: unknown) => void) => {
     ipcRenderer.on('sway:state', (_event, state) => listener(state));
   },
+  onOrder: (listener: (order: unknown) => void) => {
+    const hear = (_event: unknown, order: unknown) => listener(order);
+    ipcRenderer.on('sway:order', hear);
+    return () => ipcRenderer.removeListener('sway:order', hear);
+  },
 });

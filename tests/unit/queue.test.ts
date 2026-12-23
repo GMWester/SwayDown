@@ -453,3 +453,26 @@ test('the whole list still works after the portable folder moved', async () => {
   assert.equal(readFileSync(again.file!, 'utf8'), 'finished film');
   assert.equal(readFileSync(again.picture!, 'utf8'), 'jpg');
 });
+
+test('everything stopped by closing goes on together, in the order it had', async () => {
+  const folder = temp('queue');
+  const save = temp('videos');
+  const first = make({ folder, save, atOnce: 1 });
+  first.queue.addAll(['a', 'b', 'c', 'd'].map((id) => ({ url: `https://www.youtube.com/watch?v=${id}`, title: id, wishes })));
+  await until(() => first.running[0], 'the first to start');
+  const byHand = first.queue.list().find(({ title }) => title === 'c')!.id;
+  first.queue.cancel(byHand);
+  await first.queue.stopAll();
+
+  const { queue, asked, running } = make({ folder, save, atOnce: 1 });
+  assert.equal(queue.heldUp, 3, 'not the one stopped by hand');
+  queue.goOn();
+  assert.equal(queue.heldUp, 0);
+  for (const id of ['a', 'b', 'd']) {
+    const next = await until(() => running.find(({ job }) => job.info.webpage_url!.endsWith(`v=${id}`)), `${id} to start`);
+    next.finish();
+  }
+  await until(() => queue.active === 0, 'all to finish');
+  assert.deepEqual(asked.map((url) => url.slice(-1)), ['a', 'b', 'd']);
+  assert.equal(queue.list().find(({ id }) => id === byHand)!.state, 'cancelled');
+});

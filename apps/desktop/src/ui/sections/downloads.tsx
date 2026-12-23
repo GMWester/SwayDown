@@ -17,7 +17,7 @@ const MOST_WAITING = 10;
 const MOST_ENDED = 60;
 
 export function DownloadsSection({ state }: { state: AppState }) {
-  const { downloads, paused } = state;
+  const { downloads, paused, heldUp } = state;
   const active = downloads.filter((item) => ACTIVE.includes(item.state));
   const running = active.filter((item) => item.state !== 'waiting');
   // The list is newest first, and the oldest gets the next turn.
@@ -39,9 +39,9 @@ export function DownloadsSection({ state }: { state: AppState }) {
           </button>
         </div>
       )}
-      {paused && (
+      {(paused || (heldUp > 1 && !active.length)) && (
         <div class="paused">
-          <p>{paused.message}</p>
+          <p>{paused?.message ?? `${heldUp} downloads stopped when SwayDown was closed.`}</p>
           <button class="plain" onClick={() => sway.goOnDownloading()}>
             Go on
           </button>

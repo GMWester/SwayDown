@@ -59,6 +59,11 @@ function Bar() {
             </button>
           </div>
         )}
+        {(onScreen === 'video' || playing) && (
+          <button class="round" aria-label="Pop the video out" title="Pop the video out" onClick={() => sway.popOut()}>
+            <Glyph name="float" />
+          </button>
+        )}
         <button class="round own" aria-label={download} title={download} aria-pressed={panel === 'download'} onClick={() => (panel === 'download' ? sway.closePanel() : sway.look())}>
           <Mark />
         </button>

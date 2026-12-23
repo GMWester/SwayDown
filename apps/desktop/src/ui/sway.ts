@@ -9,6 +9,7 @@ declare global {
       do(name: string, ...values: unknown[]): Promise<unknown>;
       state(): Promise<AppState>;
       onState(listener: (state: AppState) => void): void;
+      onOrder(listener: (order: 'toggle' | 'pause') => void): () => void;
     };
   }
 }
@@ -36,6 +37,11 @@ export function useAppState(): AppState | null {
     void window.sway.state().then(take);
   }, []);
   return state;
+}
+
+/** Hears what the app wants from the player. */
+export function useOrders(act: (order: 'toggle' | 'pause') => void): void {
+  useEffect(() => window.sway.onOrder(act));
 }
 
 let worn: string[] = [];
