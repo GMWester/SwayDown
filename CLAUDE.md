@@ -1,9 +1,9 @@
 # SwayDown
 
-A YouTube app for Windows, macOS and Linux (Electron), with Android and iOS to follow. It shows
-YouTube's own site and adds blocking, downloads without an account, background play, plain share
-links and themes. What it has to do, and why, is in `docs/superpowers/specs/`; the desktop plan is in
-`docs/superpowers/plans/`.
+A YouTube app for Windows, macOS and Linux (Electron), and one for Android in the making (Kotlin with
+Firefox's engine), with iOS to follow. It shows YouTube's own site and adds blocking, downloads without
+an account, background play, plain share links and themes. What it has to do, and why, is in
+`docs/superpowers/specs/`; the plans are in `docs/superpowers/plans/`.
 
 ## Rules that hold everywhere
 
@@ -25,6 +25,10 @@ links and themes. What it has to do, and why, is in `docs/superpowers/specs/`; t
 - `apps/desktop/src/main`: the app itself. `preload`: the two openings between pages and the app.
   `ui`: the bar with the player and library (`bar.tsx`) and the panel (`panel.tsx`), in Preact.
 - `apps/desktop/src/shared/contract.ts`: all the pages are told and may ask for.
+- `apps/android`: the Android app. `extension` is SwayDown's own part beside the page and uses the
+  scripts in `packages/page`. `Addresses.kt` has the rules of the desktop's `navigation.ts`, and
+  `tests/fixtures/addresses.json` holds both to them.
+- `tests/stand-in/internet.ts`: answers in place of the internet, for the desktop and the phone tests.
 - `tools`: fetch or build what is bundled. `build/` holds the results and is not in git.
 
 ## Commands
@@ -34,13 +38,20 @@ npm run check               types and unit tests, a few seconds
 npm run test:app            the real app against a stand-in internet, about 40 s
 npm run test:integration    the real downloader and media tool against a local server
 npm start                   the app, with its data in .swaydown-dev/
+npm run build:android       uBlock Origin and SwayDown's extension into the Android app, then
+                            cd apps/android && ./gradlew testDebugUnitTest assembleRelease
+npm run test:phone          the finished Android app on the phone or virtual phone that is connected
 ```
 
 `node tests/app/run.mjs panel themes` runs single files after `npm run build`. The app tests need
 `build/media/<target>` (`tools/media/build.sh`, with `ZIG` set) for making videos to play. Integration
 tests also need `node tools/fetch-downloader.mjs <target>`; the app needs `node tools/fetch-lists.mjs`.
 
-GitHub builds all six versions on every push and tries each on a real machine of its kind.
+`npm run test:phone background` runs single files. A virtual phone without KVM is about fifteen times
+slower: `PHONE_PATIENCE=12`. `tools/android/start-phone.sh` starts one where there is KVM.
+
+GitHub builds all six desktop versions and tries each on a real machine of its kind, and tries the
+Android app on virtual phones with Android 8, 14 and 17.
 
 ## Things that are not obvious
 
@@ -64,4 +75,13 @@ GitHub builds all six versions on every push and tries each on a real machine of
 - After the window is closed news still arrives. Asking a destroyed window anything throws.
 - YouTube asks machines in data centres to prove they are no robots. Real playback, ads and sign-in can
   only be tried at home. Do not try to get around it.
+- Android: the page belongs to the app (`SwayDown.kt`), not to its window. While something plays, the
+  engine takes the page for visible even when the app is not (`stayAwake`). Without a display it makes
+  no calls for new frames, so `off-screen.ts` makes them.
+- Android: anything the engine does for a visible page, it then does in the background too. That is why
+  its way of keeping the display on is switched off.
+- Android: the engine takes a new version of a built-in extension only when its version number differs.
+  `apps/android/build.mjs` makes the number from the content.
+- Android: the packaging tool drops folders whose name begins with `_` unless told not to.
+- YouTube asks "still watching?" differently on phones: a clock that only keys and touches stop.
 - The repository names its commits with SHA-256, which older tools and GitHub actions do not know.

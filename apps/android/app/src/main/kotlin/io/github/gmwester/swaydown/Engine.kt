@@ -32,6 +32,7 @@ class Engine(private val app: SwayDown) {
             .build(),
     )
 
+    private val main = Handler(Looper.getMainLooper())
     private val extensions = runtime.webExtensionController
     private val waiting = mutableListOf<() -> Unit>()
 
@@ -96,7 +97,7 @@ class Engine(private val app: SwayDown) {
             },
         )
         // YouTube without the additions is better than no YouTube.
-        Handler(Looper.getMainLooper()).postDelayed({
+        main.postDelayed({
             if (!ready) {
                 app.diary.note("Opened YouTube without waiting for $missing")
                 begin()
@@ -137,7 +138,8 @@ class Engine(private val app: SwayDown) {
                 } else {
                     extensions.disable(extension, EnableSource.APP).accept {
                         blocker = it
-                        placed(BLOCKER)
+                        // What it had put beside the pages takes a moment to go.
+                        main.postDelayed({ placed(BLOCKER) }, 500)
                     }
                 }
             }
@@ -167,6 +169,7 @@ class Engine(private val app: SwayDown) {
             when ((message as? JSONObject)?.optString("kind")) {
                 "ready" -> placed(BESIDE)
                 "video" -> app.page.video(message.optBoolean("playing"), message.optInt("width"), message.optInt("height"), message.optInt("drawn"), message.optInt("dropped"))
+                "fixes" -> app.page.fixes(message.optBoolean("there"))
                 "trouble" -> app.page.trouble(message.optString("what"), message.optInt("code"), message.optInt("seconds"))
             }
         }

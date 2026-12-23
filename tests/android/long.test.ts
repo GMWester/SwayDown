@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { pause, phoneTest, shell } from './harness.ts';
-import { player, playing, watch } from './player.ts';
+import { site, playing, watch } from './player.ts';
 
 const MINUTES = Number(process.env['LONG_MINUTES'] ?? 30);
 // Five videos of twelve seconds, each often enough to fill a fifth of the time.
@@ -28,4 +28,4 @@ phoneTest(`${MINUTES} minutes with the phone locked and Android asleep, five vid
   } finally {
     await shell('dumpsys deviceidle unforce; dumpsys battery reset');
   }
-}, { site: player, radio: true, minutes: MINUTES + 5 });
+}, { site, radio: true, minutes: MINUTES + 5 });

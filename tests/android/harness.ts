@@ -36,6 +36,8 @@ export interface PhoneOptions {
   site?: Site;
   /** Start without an internet. */
   offline?: boolean;
+  /** The real internet, for looking at the real YouTube. */
+  real?: boolean;
   /** Bring the internet in through the virtual phone's radio, which Android can shut off, not through the cable. */
   radio?: boolean;
   /** For tests that need longer than most. */
@@ -52,14 +54,19 @@ after(() => rmSync(folder, { recursive: true, force: true }));
 export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, options: PhoneOptions = {}): void {
   test(name, { timeout: (options.minutes ?? 1.5) * 60_000 * patience }, async () => {
     const closing: (() => unknown)[] = [];
+    let where = async () => 'no page';
     try {
-      await run(await start(options, closing));
+      const phone = await start(options, closing);
+      where = async () => phone.page.evaluate<string>('`${location.href}, ${document.readyState}, ${document.body?.innerText.slice(0, 200)}`').catch(String);
+      await run(phone);
       // The app's own mistakes, which a test might not notice.
       const crashes = await crashLog();
       if (crashes) throw new Error(`The app crashed:\n${crashes}`);
     } catch (error) {
       const log = await adb('logcat', '-d').catch(() => '');
-      console.log(`--- ${name}\n${await crashLog()}\n${log.split('\n').filter((line) => /GeckoRuntime|GeckoThread|GeckoDebug|I Gecko {3}:|E Gecko {3}:|AndroidRuntime: [^V]/.test(line)).slice(-25).join('\n')}`);
+      const diary = await shell(`cat /data/data/${PACKAGE}/files/diary.txt`).catch(() => 'no diary');
+      const windows = await shell('dumpsys window | grep mCurrentFocus').catch(() => '');
+      console.log(`--- ${name}\n${await crashLog()}\n${log.split('\n').filter((line) => /START u0|I Gecko {3}:|E Gecko {3}:|AndroidRuntime: [^V]/.test(line)).slice(-15).join('\n')}\n${diary}\n${windows.trim()}\n${await where()}`);
       throw error;
     } finally {
       for (const close of closing.reverse()) await close();
@@ -87,15 +94,13 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
 
   // A virtual phone finds the computer it runs on at this address.
   const [address, gate] = options.radio ? ['10.0.2.2', RADIO] : ['127.0.0.1', 8443];
-  writeFileSync(
-    join(folder, 'config.yaml'),
-    `args:\n  - --remote-debugging-port\n  - "9222"\nprefs:\n  network.dns.forceResolve: ${address}\n  network.socket.forcePort: "443=${gate}"\n  security.enterprise_roots.enabled: true\n`,
-  );
-  await shell(`am force-stop ${PACKAGE}; pm clear ${PACKAGE}; am set-debug-app --persistent ${PACKAGE}; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put global always_finish_activities 0; cmd uimode night no; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; logcat -b all -c || true`);
+  const settings = options.real ? '' : `prefs:\n  network.dns.forceResolve: ${address}\n  network.socket.forcePort: "443=${gate}"\n  security.enterprise_roots.enabled: true\n`;
+  writeFileSync(join(folder, 'config.yaml'), `args:\n  - --remote-debugging-port\n  - "9222"\n${settings}`);
+  await shell(`am force-stop ${PACKAGE}; pm clear ${PACKAGE}; am set-debug-app --persistent ${PACKAGE}; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put global always_finish_activities 0; settings put secure show_ime_with_hard_keyboard 1; cmd uimode night no; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; logcat -b all -c || true`);
   await adb('push', join(folder, 'config.yaml'), `/data/local/tmp/${PACKAGE}-geckoview-config.yaml`);
   // The engine refuses orders that seem to be for another port, so it is the same one here.
   await adb('forward', 'tcp:9222', 'tcp:9222');
-  if (options.offline) await adb('reverse', '--remove', 'tcp:8443').catch(() => {});
+  if (options.offline || options.real) await adb('reverse', '--remove', 'tcp:8443').catch(() => {});
   else await startNet();
 
   let steering: Steering | undefined;
@@ -105,7 +110,7 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     steering?.close();
     await open();
     steering = await until(() => Steering.connect(9222), 'the engine to start', 20_000);
-    if (internet) await until(async () => (await steering!.evaluate(`location.protocol === 'https:' && document.readyState === 'complete'`)), 'the first page');
+    if (internet || options.real) await until(async () => (await steering!.evaluate(`location.protocol === 'https:' && document.readyState === 'complete'`)), 'the first page');
   };
   await connect();
 
@@ -148,7 +153,8 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
 
 /** What is written on the display, and where. */
 async function words(): Promise<{ text: string; x: number; y: number }[]> {
-  const xml = await adb('exec-out', 'uiautomator', 'dump', '/dev/tty');
+  const file = '/data/local/tmp/display.xml';
+  const xml = await shell(`rm -f ${file}; uiautomator dump ${file} > /dev/null; cat ${file}`);
   return [...xml.matchAll(/<node [^>]*>/g)].flatMap(([node]) => {
     const text = /(?<= text=")[^"]+/.exec(node)?.[0] ?? /(?<= content-desc=")[^"]+/.exec(node)?.[0];
     const [left, top, right, bottom] = (/(?<= bounds=")[^"]+/.exec(node)?.[0].match(/\d+/g) ?? []).map(Number);

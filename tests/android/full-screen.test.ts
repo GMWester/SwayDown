@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readPng, strangeEdges } from '../packaging/picture.ts';
 import { html, pause, phoneTest, shell, until, type Phone } from './harness.ts';
-import { player, playing, watch } from './player.ts';
+import { site, playing, watch } from './player.ts';
 
 const GREEN = [0, 160, 64];
 /** Which way the display is turned: 0 is upright. */
@@ -45,7 +45,7 @@ phoneTest('a video in full screen covers the whole display, also around the came
     await until(async () => (await turned()) === 0, 'the display to turn back');
     await until(barsShown, 'the bars');
     assert.equal((await playing(phone)).video, 'first');
-  }), { site: player });
+  }), { site });
 
 phoneTest('a tall video fills the display upright', (phone) =>
   withCamera(async () => {
@@ -53,7 +53,7 @@ phoneTest('a tall video fills the display upright', (phone) =>
     await phone.page.tap('#full');
     await fillsDisplay(phone);
     assert.equal(await turned(), 0);
-  }), { site: player });
+  }), { site });
 
 phoneTest('otherwise the page keeps clear of the bars and of the keyboard', async (phone) => {
   const size = () => phone.page.evaluate<number[]>('[innerWidth, innerHeight].map((one) => Math.round(one * devicePixelRatio))');
@@ -79,4 +79,4 @@ phoneTest('the display stays on for a video, and goes dark when only the sound i
   } finally {
     await shell('settings put system screen_off_timeout 1800000; svc power stayon true; input keyevent KEYCODE_WAKEUP');
   }
-}, { site: player });
+}, { site });

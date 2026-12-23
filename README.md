@@ -1,7 +1,8 @@
 # SwayDown
 
 YouTube as an app of its own, for Windows, macOS and Linux. It is YouTube itself, with your own
-account and YouTube's own features, custom feeds included. SwayDown adds what is usually missing:
+account and YouTube's own features, custom feeds included. An app for Android is being built, and there
+is [a first test version](#on-an-android-phone-first-test-version). SwayDown adds what is usually missing:
 
 - **No ads, no trackers.** It uses the same lists as uBlock Origin and keeps them up to date. Write
   your own rules, or point at anything on the page to hide it for good.
@@ -47,6 +48,32 @@ SwayDown is not signed with a paid certificate, so each system warns you once.
 - **Ubuntu 24.04 and newer** only lets installed programs protect themselves fully. The `.deb` does that
   by itself. In the portable folder, run `sudo ./allow-protection.sh` once. SwayDown tells you if this
   protection is missing.
+
+## On an Android phone (first test version)
+
+This version is there to find out whether the difficult parts work on real phones: signing in,
+watching without ads, and sound that goes on when the phone is locked. Real full screen and plain
+links are in it too. Downloads, swipes, the small player and themes are not; they come next.
+
+You need Android 8 or newer and a 64-bit processor, which nearly every phone has. The test version is
+an app of its own, "SwayDown test". Remove it when the real one is there.
+
+1. On the phone, open the [Android page](https://github.com/GMWester/SwayDown/actions/workflows/android.yml),
+   then the topmost run with a green tick. Under Artifacts, download `SwayDown-test-android`. GitHub asks
+   you to sign in for that. Unpack the file in your phone's Files app.
+2. Open the `.apk` in it. Android asks once whether the app you opened it with may install others.
+3. Android warns that it does not know who made this. Choose *Install anyway*, which may be behind
+   *More details*.
+
+In Brazil, Indonesia, Singapore and Thailand, Android refuses apps whose maker is not registered with
+Google. The rest of the world follows in 2027. You can
+[allow them once](https://android-developers.googleblog.com/2026/03/android-developer-verification.html):
+switch on the developer options in the phone's settings, allow apps from unverified developers there,
+restart, and confirm it a day later.
+
+**If something does not work**, hold your finger on SwayDown's icon, choose *Details and switches*, and
+then *Copy details*. They say what the app did and when, and nothing about what you watched. Each of
+the three additions has a switch there.
 
 ## Good to know
 
@@ -97,6 +124,14 @@ npm start
 
 Use the name of your own system: `win`, `mac` or `linux`, with `x64` or `arm64`. `npm run check` and
 `npm run test:app` run the tests, and `npx electron-builder` makes the installers.
+
+The Android app needs Java 21 and Google's Android SDK:
+
+```
+npm ci
+npm run build:android
+cd apps/android && ./gradlew assembleRelease
+```
 
 ## Licence
 

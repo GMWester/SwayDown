@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { adb } from './phone.ts';
 import { PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
-import { player, playing, progress, watch } from './player.ts';
+import { site, playing, progress, watch } from './player.ts';
 
 const NEXT = 32;
 
@@ -34,7 +34,7 @@ phoneTest('the lock screen shows what plays, and pauses and plays it', async (ph
   await shows(PLAYING);
   assert.ok((await progress(phone)) >= 3);
   assert.deepEqual((await playing(phone)).seen, []);
-}, { site: player });
+}, { site });
 
 phoneTest('next is there when YouTube has a next video, and only then', async (phone) => {
   await watch(phone, '/watch?v=first&next=second&loop');
@@ -47,7 +47,7 @@ phoneTest('next is there when YouTube has a next video, and only then', async (p
   await until(async () => (await playing(phone)).video === 'last', 'the last video');
   await until(async () => !((await controls())!.actions & NEXT), 'the button to go');
   assert.match((await controls())!.shows, /^Video last/);
-}, { site: player });
+}, { site });
 
 phoneTest('the phone stays awake for the sound and no longer', async (phone) => {
   const awake = async () => (await shell('dumpsys power')).includes("'SwayDown:playing'");
@@ -58,7 +58,7 @@ phoneTest('the phone stays awake for the sound and no longer', async (phone) => 
   await until(() => paused(phone), 'the video to stop');
   await pause(33_000);
   assert.equal(await awake(), false);
-}, { site: player });
+}, { site });
 
 phoneTest('pulling out the headphones pauses', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
@@ -66,7 +66,7 @@ phoneTest('pulling out the headphones pauses', async (phone) => {
   await shell('am broadcast -a android.media.AUDIO_BECOMING_NOISY');
   await until(() => paused(phone), 'the video to stop');
   await shows(PAUSED);
-}, { site: player });
+}, { site });
 
 phoneTest('a phone call pauses, and the video goes on after it', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
@@ -78,7 +78,7 @@ phoneTest('a phone call pauses, and the video goes on after it', async (phone) =
     await adb('emu', 'gsm', 'cancel', '5551234');
   }
   await until(async () => (await progress(phone)) > 3, 'the video to go on', 25_000);
-}, { site: player });
+}, { site });
 
 phoneTest('swiping the app away ends it', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
@@ -88,4 +88,4 @@ phoneTest('swiping the app away ends it', async (phone) => {
   await shell(`am stack remove $(am stack list | grep -B3 'taskId=${task}:' | grep -oE '(RootTask|Stack) id=[0-9]+' | tail -1 | grep -oE '[0-9]+')`);
   await until(async () => !(await controls()), 'the controls to go');
   assert.doesNotMatch(await shell(`dumpsys activity services ${PACKAGE}`), /PlaybackService/);
-}, { site: player });
+}, { site });

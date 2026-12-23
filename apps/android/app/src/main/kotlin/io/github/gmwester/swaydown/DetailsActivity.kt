@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.text.util.Linkify
 import android.util.TypedValue
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -51,6 +52,11 @@ class DetailsActivity : ComponentActivity() {
                 addView(button(R.string.send_details) { send() })
             })
             addView(text(details(), 12f).apply { setTextIsSelectable(true) })
+            addView(text(getString(R.string.licence), 14f).apply {
+                autoLinkMask = Linkify.WEB_URLS
+                text = getString(R.string.licence)
+                setPadding(0, dp(32), 0, 0)
+            })
         }
         val page = ScrollView(this).apply {
             clipToPadding = false

@@ -14,6 +14,15 @@ It brings these along, each under its own licence:
 | EasyList and EasyPrivacy | Block ads and trackers | GPL 3 or CC BY-SA 3.0 | https://easylist.to |
 | Peter Lowe's list | Blocks ad and tracking servers | See its page | https://pgl.yoyo.org/adservers/ |
 
+The Android app brings these along instead:
+
+| Part | What it does | Licence | Where from |
+|---|---|---|---|
+| GeckoView, Firefox's engine for apps | Shows YouTube | MPL 2.0; Firefox lists its many parts under `about:license` | https://github.com/mozilla-firefox/firefox |
+| uBlock Origin 1.78.0, unchanged, with its filter lists | Blocks ads, trackers and annoyances | GPL 3, in `assets/extensions/ublock/LICENSE.txt` | https://github.com/gorhill/uBlock |
+| AndroidX and Media3 | Controls on the lock screen, and parts of the window | Apache 2.0 | https://developer.android.com/jetpack/androidx |
+| Kotlin's standard library | | Apache 2.0 | https://kotlinlang.org |
+
 The licences of the libraries and the typeface packed into SwayDown itself, such as Ghostery's
 filter engine (MPL 2.0), Preact (MIT) and Bricolage Grotesque (OFL 1.1), are in `licenses.txt`.
 

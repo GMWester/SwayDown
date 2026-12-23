@@ -24,7 +24,7 @@ const site = ({ url, headers }: Request) => {
 
 const heading = `document.querySelector('h1')?.textContent`;
 /** What the app asked Android to open. Android notes the host only. */
-const opened = async () => (await shell(`logcat -d -s ActivityTaskManager:I | grep 'act=android.intent.action.VIEW' || true`)).match(/(?<=dat=)\S+/g) ?? [];
+const opened = async () => (await shell(`logcat -d | grep 'START u0.*act=android.intent.action.VIEW' || true`)).match(/(?<=dat=)\S+/g) ?? [];
 
 phoneTest('other sites open in the browser, and the page stays', async (phone) => {
   await phone.page.tap('#out');

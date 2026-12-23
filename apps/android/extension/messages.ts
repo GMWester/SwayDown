@@ -3,6 +3,7 @@
 /** From the page to the app. */
 export type FromPage =
   | { kind: 'video'; playing: boolean; width: number; height: number; drawn: number; dropped: number }
+  | { kind: 'fixes'; there: boolean }
   | { kind: 'trouble'; what: 'waiting'; seconds: number }
   | { kind: 'trouble'; what: 'error'; code: number };
 

@@ -64,17 +64,21 @@ jobs:
           retention-days: 3
 
   phone:
-    name: Android ${{ matrix.version }}
+    name: Android ${{ matrix.version }}, ${{ matrix.part }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
+        version: [8, 14, 17]
+        part: [sound, page]
         include:
           - { version: 8, image: system-images;android-26;default;x86_64 }
           - { version: 14, image: system-images;android-34;default;x86_64 }
           - { version: 17, image: system-images;android-37.0;default;x86_64 }
+          - { part: sound, files: background controls }
+          - { part: page, files: blocking details full-screen links share start }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -83,4 +87,4 @@ jobs:
         with: { name: for-virtual-phones, path: apps/android/app/build/outputs/apk/release }
       - name: Start the phone
         run: tools/android/start-phone.sh "${{ matrix.image }}"
-      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs ${{ inputs.only }}
+      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs ${{ inputs.only || matrix.files }}

@@ -11,8 +11,8 @@ enum class Switch(val key: String) {
 }
 
 /** The person's choices. Everything is on until they say otherwise. */
-class Settings(context: Context) {
-    private val kept = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+class Settings(private val app: SwayDown) {
+    private val kept = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     /** Called after a switch was turned. */
     var changed: (Switch) -> Unit = {}
@@ -22,6 +22,7 @@ class Settings(context: Context) {
     operator fun set(switch: Switch, on: Boolean) {
         if (get(switch) == on) return
         kept.edit { putBoolean(switch.key, on) }
+        app.diary.note("${switch.key} switched ${if (on) "on" else "off"}")
         changed(switch)
     }
 }

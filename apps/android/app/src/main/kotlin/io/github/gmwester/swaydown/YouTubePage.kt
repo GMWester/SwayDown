@@ -3,6 +3,8 @@ package io.github.gmwester.swaydown
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.widget.Toast
 import androidx.core.net.toUri
@@ -82,6 +84,8 @@ class YouTubePage(private val app: SwayDown) :
     /** The address that could not be loaded. */
     private var failed: String? = null
 
+    /** How often in a row uBlock Origin was late. */
+    private var late = 0
     private var painted = false
     private var fullScreen = false
     private var moving = false
@@ -217,6 +221,17 @@ class YouTubePage(private val app: SwayDown) :
         failed = uri ?: START
         window?.unreachable(true)
         return null
+    }
+
+    /** Whether uBlock Origin's fixes were in the page before anything else, told by SwayDown's part beside it. */
+    fun fixes(there: Boolean) {
+        if (there) {
+            late = 0
+        } else if (app.settings[Switch.BLOCKING]) {
+            app.diary.note(if (late < 3) "uBlock Origin was late, the page is loaded again" else "The page is without uBlock Origin's fixes")
+            // The next page has them. Should they ever go by another name, this must not go on for ever.
+            if (late++ < 3) Handler(Looper.getMainLooper()).postDelayed(::reload, 100)
+        }
     }
 
     /** How the video is doing, told by SwayDown's part beside the page. */

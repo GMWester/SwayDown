@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { pause, phoneTest, shell, until } from './harness.ts';
-import { player, playing, progress, watch } from './player.ts';
+import { site, playing, progress, watch } from './player.ts';
 
 const asleep = async () => /mWakefulness=(Asleep|Dozing)/.test(await shell('dumpsys power | grep mWakefulness='));
 
@@ -14,7 +14,7 @@ phoneTest('a video goes on after the home button and with the phone locked, and 
   assert.ok(await asleep());
   assert.deepEqual((await playing(phone)).seen, []);
   assert.deepEqual(await phone.page.evaluate('[document.hidden, document.visibilityState, document.hasFocus()]'), [false, 'visible', true]);
-}, { site: player });
+}, { site });
 
 phoneTest('the next videos start with the phone locked', async (phone) => {
   await watch(phone, '/watch?v=first&next=second');
@@ -22,7 +22,7 @@ phoneTest('the next videos start with the phone locked', async (phone) => {
   await until(async () => (await playing(phone)).video === 'last', 'the third video', 50_000);
   assert.ok((await progress(phone)) >= 3);
   assert.deepEqual(phone.requests.filter(({ url }) => url.pathname === '/wide.webm').map(({ url }) => url.search).filter((one, index, all) => all.indexOf(one) === index), ['', '?first', '?second', '?last']);
-}, { site: player });
+}, { site });
 
 phoneTest('back in the app the picture moves again', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
@@ -37,11 +37,11 @@ phoneTest('back in the app the picture moves again', async (phone) => {
   await pause(1000);
   assert.ok(!before.equals(await phone.photo()));
   assert.deepEqual((await playing(phone)).seen, []);
-}, { site: player });
+}, { site });
 
 phoneTest('with that switched off the video stops when the app is left', async (phone) => {
   await phone.flick('Keep playing');
   await watch(phone, '/watch?v=first&loop');
   await phone.key('HOME');
   await until(async () => (await playing(phone)).paused, 'the video to stop');
-}, { site: player });
+}, { site });

@@ -25,12 +25,12 @@ phoneTest('Copy and Share hand over the plain link', async (phone) => {
   await phone.page.tap('#share');
   // Android shows what is about to be shared, since version 10.
   if (Number(await shell('getprop ro.build.version.sdk')) >= 29) await until(async () => (await phone.screen()).includes(PLAIN), 'the link in the share window');
-  else await until(async () => /Chooser|Resolver/.test(await shell('dumpsys window windows | grep mCurrentFocus')), 'the share window');
+  else await until(async () => /Chooser|Resolver/.test(await shell('dumpsys window | grep mCurrentFocus')), 'the share window');
 }, { site });
 
 phoneTest('a button for another site takes the plain link there', async (phone) => {
   await phone.page.tap('#other');
-  await until(async () => (await shell(`logcat -d -s ActivityTaskManager:I`)).includes('dat=https://example.com'), 'the browser to be asked for');
+  await until(async () => /START u0.*dat=https:\/\/example\.com/.test(await shell('logcat -d')), 'the browser to be asked for');
   // Android notes no more than the site, but the link in the page shows what was opened.
   assert.equal(await phone.page.evaluate(`new URL(document.querySelector('#other').href).searchParams.get('url')`), PLAIN);
 }, { site });

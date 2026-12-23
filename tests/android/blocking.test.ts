@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { html, phoneTest, until, type Phone } from './harness.ts';
+import { html, pause, phoneTest, until, type Phone } from './harness.ts';
 import type { Request } from '../stand-in/internet.ts';
 
 /** A page that uses its ad data the way YouTube does: at once, in the first script on the page. */
@@ -26,9 +26,15 @@ phoneTest('the very first page after installing is without ads', async (phone) =
   await until(() => asked(phone, 'i.ytimg.com') && asked(phone, 'api/stats/watchtime'), 'the page to be complete');
   assert.ok(!asked(phone, 'doubleclick'));
   assert.ok(!asked(phone, 'api/stats/ads'));
-  const first = await phone.page.evaluate<string>('window.first');
-  assert.doesNotMatch(first, /adPlacements|playerAds|adSlots/);
+  // uBlock Origin is late for the first page of a site, which is then loaded once more, before
+  // anybody could have started a video.
+  const first = await until(async () => {
+    const first = await phone.page.evaluate<string>('window.first');
+    return !/adPlacements|playerAds|adSlots/.test(first) && first;
+  }, 'the page without ads', 5000);
   assert.match(first, /videoDetails/, 'the video itself is untouched');
+  await pause(1500);
+  assert.ok(phone.requests.filter(({ url }) => url.hostname === 'm.youtube.com' && url.pathname === '/').length <= 2, 'loaded again once at most');
   // The next video fetches its data instead of loading a page.
   const next = await phone.page.evaluate<string>('window.next()');
   assert.doesNotMatch(next, /adPlacements|adSlots/);

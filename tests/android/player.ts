@@ -114,6 +114,9 @@ export interface Playing {
 
 export const PLAYING = `({ at: video.currentTime, played, paused: video.paused, video: document.querySelector('h1').textContent, seen })`;
 
+/** The player, and an empty page for everything else. */
+export const site = (request: Request): Answer => player(request) ?? html('<h1>Start</h1>');
+
 export const playing = (phone: Phone): Promise<Playing> => phone.page.evaluate<Playing>(PLAYING);
 
 /** Opens a video and waits until it plays. */
