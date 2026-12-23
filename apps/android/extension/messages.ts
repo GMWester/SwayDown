@@ -14,4 +14,7 @@ export interface Switches {
   kind: 'switches';
   plainLinks: boolean;
   background: boolean;
+  /** In YouTube's bar at the bottom. */
+  shorts: boolean;
+  subscriptions: boolean;
 }

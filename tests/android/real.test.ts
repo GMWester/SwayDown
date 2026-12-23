@@ -27,12 +27,14 @@ phoneTest('the real YouTube', async (phone) => {
   await step('start', async () => {});
   // Where Europe is asked about cookies first.
   await step('home', () => phone.page.evaluate(`[...document.querySelectorAll('button')].find((one) => /reject all|accept all/i.test(one.textContent + one.ariaLabel))?.click()`));
+  console.log(`BAR ${await phone.page.evaluate(`[...document.querySelectorAll('.pivot-bar-item-tab')].map((one) => one.innerText).join()`)}`);
   // The way a person does it.
   await step('search-open', () => phone.page.touch('[aria-label="Search YouTube"]'));
   await step('search', () => shell('input text "big%sbuck%sbunny"; input keyevent KEYCODE_ENTER'), `[location.href, document.querySelectorAll('a[href*="/watch"]').length]`);
   await step('watch', () => phone.page.touch('ytm-search a[href*="/watch"], a[href*="/watch"]'), `(() => { const video = document.querySelector('video'); return [location.href, document.title, video && [video.currentTime, video.paused, video.videoWidth, video.videoHeight, video.error?.code], document.body.innerText.slice(0, 200)]; })()`);
-  await step('sign-in', () => shell(`am start -a android.intent.action.MAIN -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity; input keyevent KEYCODE_BACK`));
-  await step('account', () => phone.page.evaluate(`void setTimeout(() => (location.href = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F'))`));
+  await step('back', () => phone.key('BACK'));
+  // Without an account this leads to Google's sign-in page.
+  await step('subscriptions', () => phone.page.touch('.pivot-subs'));
   console.log(`DIARY\n${await shell(`cat /data/data/${PACKAGE}/files/diary.txt`)}`);
   console.log((await shell('logcat -d')).split('\n').filter((line) => /[IWE] Gecko|ANR|not responding|START u0/.test(line)).slice(-40).join('\n'));
   await shell('wm size reset; wm density reset');

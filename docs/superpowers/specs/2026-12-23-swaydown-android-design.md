@@ -1,7 +1,7 @@
 # SwayDown for Android: design
 
 Status: approved 2026-12-23. Builds on `2026-12-22-swaydown-design.md`, which says
-what SwayDown is and lists the thirteen things that were asked for. This document
+what SwayDown is and lists the fourteen things that were asked for. This document
 covers what is different on a phone.
 
 ## Intent
@@ -116,7 +116,7 @@ the official app, and the sound goes on when the phone is locked.
 | Title, channel       |  | Title                |
 |                      |  | Like  Share  Download|
 | [video]  Title     x |  | Comments             |
-| Home   Shorts   You  |  | More videos          |
+| Home Shorts Subs You |  | More videos          |
 +----------------------+  +----------------------+
    ^ mini player, after swiping the video down
 ```
@@ -133,6 +133,15 @@ the official app, and the sound goes on when the phone is locked.
 - Back leaves full screen, then closes SwayDown's window, then shrinks the video, then
   goes back in the lower layer, then leaves the app.
 - Links to other sites open in the person's browser, except the steps of signing in.
+
+### The bar at the bottom
+
+YouTube's bar has Home, Shorts and You. SwayDown puts the subscriptions between Shorts and
+You, where the official app has them, unless YouTube does so itself. The entry goes into the
+data the page builds the bar from, so YouTube's own code draws it, marks it and opens it, and
+the word is YouTube's in the person's language. Without an account it leads to signing in,
+because YouTube shows an empty page there. Shorts and the subscriptions each have a switch.
+Switched off, Shorts is gone from the bar only, not from the rest of YouTube.
 
 ### Full screen
 
@@ -204,8 +213,8 @@ a secret on GitHub, set up before its first version.
 ## The test app comes first
 
 One page, no layers and no gestures yet: YouTube's mobile site with uBlock Origin, plain
-links, sign-in, full screen, background play with controls on the lock screen, and a page
-with what helps to find a problem, to copy and send.
+links, sign-in, full screen, background play with controls on the lock screen, the bar at the
+bottom with subscriptions, and a page with what helps to find a problem, to copy and send.
 
 It has done its job when, on the person's phone:
 

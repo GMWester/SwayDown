@@ -41,11 +41,15 @@ class DetailsActivity : ComponentActivity() {
         enableEdgeToEdge(style, style)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
             addView(text(getString(R.string.app_name), 24f), MATCH_PARENT, WRAP_CONTENT)
             addView(switch(Switch.BLOCKING, R.string.blocking, R.string.blocking_why))
             addView(switch(Switch.BACKGROUND, R.string.background, R.string.background_why))
             addView(switch(Switch.PLAIN_LINKS, R.string.plain_links, R.string.plain_links_why))
-            addView(text(getString(R.string.details), 20f).apply { setPadding(0, dp(32), 0, dp(4)) })
+            addView(heading(R.string.bar))
+            addView(switch(Switch.SHORTS, R.string.shorts))
+            addView(switch(Switch.SUBSCRIPTIONS, R.string.subscriptions))
+            addView(heading(R.string.details))
             addView(text(getString(R.string.details_why), 14f).apply { alpha = 0.7f })
             addView(LinearLayout(context).apply {
                 setPadding(0, dp(8), 0, dp(8))
@@ -59,15 +63,11 @@ class DetailsActivity : ComponentActivity() {
                 setPadding(0, dp(32), 0, 0)
             })
         }
-        val page = ScrollView(this).apply {
-            clipToPadding = false
-            addView(column)
-        }
+        val page = ScrollView(this).apply { addView(column) }
         setContentView(page)
         ViewCompat.setOnApplyWindowInsetsListener(page) { _, insets ->
             val taken = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val space = dp(20)
-            page.updatePadding(taken.left + space, taken.top + space, taken.right + space, taken.bottom + space)
+            page.updatePadding(taken.left, taken.top, taken.right, taken.bottom)
             WindowInsetsCompat.CONSUMED
         }
     }
@@ -85,6 +85,7 @@ class DetailsActivity : ComponentActivity() {
             "${getString(R.string.blocking)}: ${on(Switch.BLOCKING)}",
             "${getString(R.string.background)}: ${on(Switch.BACKGROUND)}",
             "${getString(R.string.plain_links)}: ${on(Switch.PLAIN_LINKS)}",
+            "${getString(R.string.bar)}: ${getString(R.string.shorts)} ${on(Switch.SHORTS)}, ${getString(R.string.subscriptions)} ${on(Switch.SUBSCRIPTIONS)}",
             "Android holds the app back in the background: ${if (heldBack) "yes" else "no"}",
             "Battery saver: ${if (saving) "on" else "off"}",
             *ends().toTypedArray(),
@@ -135,9 +136,11 @@ class DetailsActivity : ComponentActivity() {
         setOnClickListener { press() }
     }
 
-    private fun switch(which: Switch, name: Int, why: Int) = LinearLayout(this).apply {
+    private fun heading(words: Int) = text(getString(words), 20f).apply { setPadding(0, dp(32), 0, dp(4)) }
+
+    private fun switch(which: Switch, name: Int, why: Int? = null) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(20), 0, 0)
+        setPadding(0, if (why == null) 0 else dp(20), 0, 0)
         addView(
             android.widget.Switch(context).apply {
                 setText(name)
@@ -150,7 +153,7 @@ class DetailsActivity : ComponentActivity() {
             WRAP_CONTENT,
         )
         // Clear of the switch itself, so that both read as one.
-        addView(text(getString(why), 14f).apply { alpha = 0.7f; setPadding(0, 0, dp(64), 0) })
+        if (why != null) addView(text(getString(why), 14f).apply { alpha = 0.7f; setPadding(0, 0, dp(64), 0) })
     }
 
     private fun text(words: String, size: Float) = TextView(this).apply {

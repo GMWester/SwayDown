@@ -143,7 +143,7 @@ class Engine(private val app: SwayDown) {
                     }
                 }
             }
-            Switch.BACKGROUND, Switch.PLAIN_LINKS -> beside?.postMessage(switches())
+            Switch.BACKGROUND, Switch.PLAIN_LINKS, Switch.SHORTS, Switch.SUBSCRIPTIONS -> beside?.postMessage(switches())
         }
     }
 
@@ -157,6 +157,8 @@ class Engine(private val app: SwayDown) {
         .put("kind", "switches")
         .put("plainLinks", app.settings[Switch.PLAIN_LINKS])
         .put("background", app.settings[Switch.BACKGROUND])
+        .put("shorts", app.settings[Switch.SHORTS])
+        .put("subscriptions", app.settings[Switch.SUBSCRIPTIONS])
 
     private inner class Beside : WebExtension.MessageDelegate, WebExtension.PortDelegate {
         override fun onConnect(port: WebExtension.Port) {

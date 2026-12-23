@@ -32,6 +32,8 @@ What was asked for:
     approval.)
 13. Full screen is really full, with nothing around the edges. (Added
     2026-12-23, after approval.)
+14. On phones, the bar at the bottom has the subscriptions, and Shorts can be
+    taken out of it. (Added 2026-12-23, after approval.)
 
 ## Goals
 

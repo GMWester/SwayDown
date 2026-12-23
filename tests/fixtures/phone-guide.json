@@ -1,0 +1,134 @@
+{
+  "items": [
+    {
+      "pivotBarRenderer": {
+        "items": [
+          {
+            "pivotBarItemRenderer": {
+              "pivotIdentifier": "FEwhat_to_watch",
+              "navigationEndpoint": {
+                "commandMetadata": {
+                  "webCommandMetadata": {
+                    "url": "/",
+                    "webPageType": "WEB_PAGE_TYPE_BROWSE",
+                    "rootVe": 3854,
+                    "apiUrl": "/youtubei/v1/browse"
+                  }
+                },
+                "browseEndpoint": {
+                  "browseId": "FEwhat_to_watch"
+                }
+              },
+              "title": {
+                "runs": [
+                  {
+                    "text": "Home"
+                  }
+                ]
+              },
+              "accessibility": {
+                "accessibilityData": {
+                  "label": "Home"
+                }
+              },
+              "icon": {
+                "iconType": "TAB_HOME_CAIRO"
+              },
+              "targetId": "pivot-w2w"
+            }
+          },
+          {
+            "pivotBarItemRenderer": {
+              "pivotIdentifier": "FEshorts",
+              "navigationEndpoint": {
+                "commandMetadata": {
+                  "webCommandMetadata": {
+                    "url": "/shorts/",
+                    "webPageType": "WEB_PAGE_TYPE_SHORTS",
+                    "rootVe": 37414
+                  }
+                },
+                "reelWatchEndpoint": {
+                  "playerParams": "8AEBuAQPkAcC",
+                  "overlay": {
+                    "reelPlayerOverlayRenderer": {
+                      "style": "REEL_PLAYER_OVERLAY_STYLE_SHORTS",
+                      "reelPlayerNavigationModel": "REEL_PLAYER_NAVIGATION_MODEL_UNSPECIFIED"
+                    }
+                  },
+                  "params": "CA8%3D",
+                  "sequenceProvider": "REEL_WATCH_SEQUENCE_PROVIDER_RPC",
+                  "inputType": "REEL_WATCH_INPUT_TYPE_SEEDLESS",
+                  "updateKey": "EhhTSE9SVFNfU0VFRExFU1NfRU5EUE9JTlQg5gEoAQ%3D%3D",
+                  "loggingContext": {
+                    "vssLoggingContext": {
+                      "serializedContextData": "CgIIDA%3D%3D"
+                    },
+                    "qoeLoggingContext": {
+                      "serializedContextData": "CgIIDA%3D%3D"
+                    }
+                  },
+                  "ustreamerConfig": "CAw="
+                }
+              },
+              "title": {
+                "runs": [
+                  {
+                    "text": "Shorts"
+                  }
+                ]
+              },
+              "accessibility": {
+                "accessibilityData": {
+                  "label": "Shorts"
+                }
+              },
+              "icon": {
+                "iconType": "TAB_SHORTS_CAIRO"
+              },
+              "targetId": "pivot-shorts",
+              "navigationType": "PIVOT_BAR_NAVIGATION_TYPE_UNSELECTABLE_TAB"
+            }
+          },
+          {
+            "pivotBarItemRenderer": {
+              "pivotIdentifier": "FElibrary",
+              "navigationEndpoint": {
+                "commandMetadata": {
+                  "webCommandMetadata": {
+                    "url": "/feed/library",
+                    "webPageType": "WEB_PAGE_TYPE_BROWSE",
+                    "rootVe": 6827,
+                    "apiUrl": "/youtubei/v1/browse"
+                  }
+                },
+                "browseEndpoint": {
+                  "browseId": "FElibrary"
+                }
+              },
+              "title": {
+                "runs": [
+                  {
+                    "text": "Library"
+                  }
+                ]
+              },
+              "accessibility": {
+                "accessibilityData": {
+                  "label": "Library"
+                }
+              },
+              "icon": {
+                "iconType": "VIDEO_LIBRARY_WHITE"
+              },
+              "targetId": "pivot-library"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "mobileTopbarRenderer": {}
+    }
+  ]
+}

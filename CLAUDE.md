@@ -89,5 +89,8 @@ the last line of `look.yml` lets it look at the real YouTube in the app, with ph
 - Android: the engine takes a new version of a built-in extension only when its version number differs.
   `apps/android/build.mjs` makes the number from the content.
 - Android: the packaging tool drops folders whose name begins with `_` unless told not to.
+- On phones YouTube's page builds its bar at the bottom from data it asks for (`/youtubei/v1/guide`).
+  `subscriptions-in-bar.ts` adds to that data and leaves the rest to the page. Before the data has come,
+  the bar has entries of its own with other class names.
 - YouTube asks "still watching?" differently on phones: a clock that only keys and touches stop.
 - The repository names its commits with SHA-256, which older tools and GitHub actions do not know.

@@ -80,7 +80,7 @@ jobs:
           # the emulator's do not agree.
           - { version: 17, image: system-images;android-37.2;aosp_atd;x86_64 }
           - { part: sound, files: background controls }
-          - { part: page, files: blocking details full-screen links share start }
+          - { part: page, files: bar blocking details full-screen links share start }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

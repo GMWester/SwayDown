@@ -3,11 +3,15 @@ package io.github.gmwester.swaydown
 import android.content.Context
 import androidx.core.content.edit
 
-/** What SwayDown adds to YouTube. All of it can be switched off. */
+/** What SwayDown adds to YouTube, all of which can be switched off, and what of YouTube need not be there. */
 enum class Switch(val key: String) {
     BLOCKING("blocking"),
     BACKGROUND("background"),
     PLAIN_LINKS("plainLinks"),
+
+    // In YouTube's bar at the bottom.
+    SHORTS("shorts"),
+    SUBSCRIPTIONS("subscriptions"),
 }
 
 /** The person's choices. Everything is on until they say otherwise. */

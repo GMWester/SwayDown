@@ -9,6 +9,9 @@
     <string name="background_why">When you leave SwayDown or lock the phone, and without YouTube asking whether you are still there</string>
     <string name="plain_links">Plain links</string>
     <string name="plain_links_why">What you share or copy carries no tracker</string>
+    <string name="bar">Bar at the bottom</string>
+    <string name="shorts">Shorts</string>
+    <string name="subscriptions">Subscriptions</string>
     <string name="details">Details</string>
     <string name="details_why">What happened lately, for finding out why something did not work. Nothing in here says what you watched.</string>
     <string name="copy_details">Copy details</string>

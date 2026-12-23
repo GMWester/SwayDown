@@ -1,0 +1,4 @@
+/* For phones. YouTube's bar at the bottom without Shorts. The second name is from before its data has come. */
+ytm-pivot-bar-item-renderer:has(.pivot-shorts, .shorts) {
+  display: none !important;
+}

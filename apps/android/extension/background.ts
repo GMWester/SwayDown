@@ -7,7 +7,8 @@ import { EXCLUDE_MATCHES, MATCHES } from './where.ts';
 
 interface Script {
   id: string;
-  js: string[];
+  js?: string[];
+  css?: string[];
   matches: string[];
   excludeMatches: string[];
   runAt: 'document_start';
@@ -34,11 +35,15 @@ app.onMessage.addListener((switches) => {
 
 browser.runtime.onMessage.addListener((message) => app.postMessage(message));
 
-async function use({ plainLinks, background }: Switches): Promise<void> {
-  const inPage = [...(plainLinks ? ['clean-share'] : []), ...(background ? ['keep-playing', 'off-screen'] : [])];
-  const script = (id: string, world: Script['world']): Script => ({
+async function use({ plainLinks, background, shorts, subscriptions }: Switches): Promise<void> {
+  const inPage = [
+    ...(plainLinks ? ['clean-share'] : []),
+    ...(background ? ['keep-playing', 'off-screen'] : []),
+    ...(subscriptions ? ['subscriptions-in-bar'] : []),
+  ];
+  const beside = (id: string, world: Script['world'], parts: Pick<Script, 'js' | 'css'>): Script => ({
     id,
-    js: [`${id}.js`],
+    ...parts,
     matches: MATCHES,
     excludeMatches: EXCLUDE_MATCHES,
     runAt: 'document_start',
@@ -46,6 +51,10 @@ async function use({ plainLinks, background }: Switches): Promise<void> {
     persistAcrossSessions: false,
   });
   await browser.scripting.unregisterContentScripts();
-  await browser.scripting.registerContentScripts([script('page', 'ISOLATED'), ...inPage.map((id) => script(id, 'MAIN'))]);
+  await browser.scripting.registerContentScripts([
+    beside('page', 'ISOLATED', { js: ['page.js'] }),
+    ...inPage.map((id) => beside(id, 'MAIN', { js: [`${id}.js`] })),
+    ...(shorts ? [] : [beside('no-shorts-in-bar', 'ISOLATED', { css: ['no-shorts-in-bar.css'] })]),
+  ]);
   app.postMessage({ kind: 'ready' });
 }
