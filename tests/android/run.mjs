@@ -16,7 +16,8 @@ let failed = 0;
 for (const file of files) {
   const started = Date.now();
   const code = await new Promise((done) => {
-    spawn(process.execPath, ['--test', '--test-reporter=spec', file], { stdio: 'inherit' }).on('close', done);
+    // A test that got stuck should not keep the others waiting.
+    spawn(process.execPath, ['--test', '--test-force-exit', '--test-reporter=spec', file], { stdio: 'inherit' }).on('close', done);
   });
   if (code) failed += 1;
   console.log(`${code ? 'FAILED' : 'passed'}  ${file}  (${Math.round((Date.now() - started) / 1000)}s)\n`);
