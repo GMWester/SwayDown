@@ -3,6 +3,11 @@ node_modules/
 dist/
 release/
 build/
+.gradle/
+.kotlin/
+local.properties
+# parts that are fetched or built into the Android app
+apps/android/app/src/main/assets/
 # data of a development run
 .swaydown-dev/
 .superpowers/

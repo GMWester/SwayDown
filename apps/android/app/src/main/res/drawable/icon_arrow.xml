@@ -1,0 +1,26 @@
+<!-- The arrow of apps/desktop/assets/icon.svg, small enough for every shape a phone cuts out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:pivotX="507"
+        android:pivotY="510"
+        android:scaleX="0.7"
+        android:scaleY="0.7"
+        android:translateX="5">
+        <path
+            android:pathData="M560 214C410 262 344 356 420 452C486 536 566 560 520 786"
+            android:strokeWidth="92"
+            android:strokeColor="#8df7cd"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M338 640L516 806L676 624"
+            android:strokeWidth="92"
+            android:strokeColor="#8df7cd"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

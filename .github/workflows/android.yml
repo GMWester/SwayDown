@@ -1,0 +1,85 @@
+# Builds the Android app and tries the very file people get on virtual phones.
+# The finished files are attached to the run as artifacts.
+name: Android
+
+on:
+  push:
+    paths:
+      - apps/android/**
+      - packages/**
+      - tests/android/**
+      - tests/stand-in/**
+      - tests/fixtures/**
+      - tools/fetch-ublock.mjs
+      - package.json
+      - .github/workflows/android.yml
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Only these phone tests, such as "background controls" or "long"
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run check
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/caches/build-cache-1
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle/wrapper/*.properties') }}
+          restore-keys: gradle-
+      - name: Compile and test
+        working-directory: apps/android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+          JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew --no-daemon --console=plain testDebugUnitTest assembleRelease
+      - run: ls -l apps/android/app/build/outputs/apk/release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SwayDown-test-android
+          path: apps/android/app/build/outputs/apk/release/*-arm64-v8a-release.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: for-virtual-phones
+          path: apps/android/app/build/outputs/apk/release/*-x86_64-release.apk
+          retention-days: 3
+
+  phone:
+    name: Android ${{ matrix.version }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: 8, image: system-images;android-26;default;x86_64 }
+          - { version: 14, image: system-images;android-34;default;x86_64 }
+          - { version: 17, image: system-images;android-37.0;default;x86_64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: for-virtual-phones, path: apps/android/app/build/outputs/apk/release }
+      - name: Start the phone
+        run: tools/android/start-phone.sh "${{ matrix.image }}"
+      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs ${{ inputs.only }}

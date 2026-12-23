@@ -19,6 +19,7 @@
     "build": "node build.mjs",
     "start": "npm run build && electron .",
     "test:app": "npm run build && node tests/app/run.mjs",
+    "test:phone": "node tests/android/run.mjs",
     "test:integration": "node --test --test-concurrency=1 \"tests/integration/**/*.test.ts\""
   },
   "devDependencies": {

@@ -1,0 +1,4 @@
+<resources>
+    <item name="title" type="id" />
+    <item name="why" type="id" />
+</resources>

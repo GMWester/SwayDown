@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { html, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+
+const site = ({ url }: { url: URL }) => html(`<h1>${url.pathname}</h1><a id="on" href="/watch?v=abc">A video</a>`);
+
+phoneTest('it opens YouTube as Firefox does', async (phone) => {
+  assert.equal(await phone.page.address(), 'https://m.youtube.com/');
+  assert.match(await phone.page.evaluate('navigator.userAgent'), /^Mozilla\/5\.0 \(Android \d+; Mobile; rv:\d+\.0\) Gecko\/\d+\.0 Firefox\/\d+\.0$/);
+}, { site });
+
+phoneTest('without internet it says so, and goes on by itself once there is one', async (phone) => {
+  await until(async () => (await phone.screen()).includes("YouTube can't be reached"), 'the message', 20_000);
+  await phone.internet.start();
+  await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/'`), 'the page', 20_000);
+  assert.ok(!(await phone.screen()).includes("can't be reached"));
+}, { site, offline: true });
+
+phoneTest('the page stays as it is when the phone turns, turns dark, or the window is closed', async (phone) => {
+  await phone.page.evaluate('window.mine = 1');
+  await shell('settings put system user_rotation 1');
+  await until(() => phone.page.evaluate('innerWidth > innerHeight'), 'the page to turn');
+  await shell('cmd uimode night yes');
+  // Below Android 10 there is no such switch.
+  if (Number(await shell('getprop ro.build.version.sdk')) >= 29) {
+    await until(() => phone.page.evaluate(`matchMedia('(prefers-color-scheme: dark)').matches`), 'the page to turn dark');
+  }
+  // Android closes windows nobody sees when it needs the memory. This makes it do so at once.
+  await shell('settings put global always_finish_activities 1');
+  await phone.key('HOME');
+  await until(async () => !(await shell('dumpsys activity activities')).includes(`Hist #0: ActivityRecord{`) || !(await shell(`dumpsys activity activities | grep -c 'ActivityRecord.*${PACKAGE}' || true`)).match(/^[1-9]/), 'the window to be gone').catch(() => {});
+  await phone.open();
+  assert.equal(await phone.page.evaluate('window.mine'), 1);
+}, { site });
+
+phoneTest('the same page comes back when Android ended it to save memory', async (phone) => {
+  await phone.page.open('/watch?v=abc');
+  await phone.page.evaluate('window.mine = 1');
+  await phone.key('HOME');
+  await pause(1000);
+  await shell(`kill -9 $(ps -A -o PID,NAME | grep '${PACKAGE}:tab' | awk '{print $1}')`);
+  await phone.open();
+  await until(() => phone.page.evaluate(`location.pathname + location.search === '/watch?v=abc' && document.querySelector('h1').textContent === '/watch' && !window.mine`), 'the page', 20_000);
+}, { site });
+
+phoneTest('Back goes back, and from the first page out of the app without ending it', async (phone) => {
+  await phone.page.evaluate('window.mine = 1');
+  await phone.page.tap('#on');
+  await until(async () => (await phone.page.address()).endsWith('/watch?v=abc'), 'the video');
+  await phone.key('BACK');
+  await until(async () => (await phone.page.address()) === 'https://m.youtube.com/', 'the first page');
+  await phone.page.evaluate('window.mine = 1');
+  await phone.key('BACK');
+  await until(async () => !(await shell('dumpsys window | grep mCurrentFocus')).includes(PACKAGE), 'the home screen');
+  await phone.open();
+  assert.equal(await phone.page.evaluate('window.mine'), 1);
+}, { site });

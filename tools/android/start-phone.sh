@@ -1,0 +1,28 @@
+#!/bin/bash
+# start-phone.sh IMAGE: makes a virtual phone from one of Google's system images, starts it and
+# waits until it is ready. For Linux with KVM.
+set -euo pipefail
+image=$1
+sdk=$ANDROID_HOME/cmdline-tools/latest/bin
+export PATH=$ANDROID_HOME/platform-tools:$PATH
+
+# GitHub's machines have KVM, but not for everybody.
+[ -w /dev/kvm ] || sudo chmod 666 /dev/kvm
+
+yes | "$sdk/sdkmanager" emulator platform-tools "$image" > /dev/null
+echo no | "$sdk/avdmanager" create avd --force --name tests --package "$image" --device pixel_5 > /dev/null
+nohup "$ANDROID_HOME/emulator/emulator" -avd tests -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
+  -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+
+timeout 60 adb wait-for-device || { tail -20 emulator.log; exit 1; }
+for _ in $(seq 150); do
+  if [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then
+    # Nothing on the phone itself should move while a test looks at it.
+    adb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put system screen_off_timeout 1800000; svc power stayon true'
+    echo "Ready after $SECONDS s: Android $(adb shell getprop ro.build.version.release)"
+    exit 0
+  fi
+  sleep 2
+done
+tail -20 emulator.log
+exit 1

@@ -1,0 +1,156 @@
+// Runs the real app on a phone, with every address on the internet answered by the test.
+// The app is the one people get. Android lets the engine of one chosen app take orders from outside.
+
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import { html, startInternet, type Request, type Site } from '../stand-in/internet.ts';
+import { adb, PACKAGE, patience, proof, shell } from './phone.ts';
+import { Steering } from './steering.ts';
+
+export { html, shell, PACKAGE };
+
+export interface Phone {
+  page: Pick<Steering, 'evaluate' | 'tap'> & { address(): Promise<string>; open(address: string): Promise<void> };
+  /** Everything the engine asked the internet for. */
+  requests: Request[];
+  internet: { stop(): void; start(): Promise<void> };
+  /** A button of the phone, such as HOME or BACK. */
+  key(name: string): Promise<void>;
+  /** The words on the display, outside the page. */
+  screen(): Promise<string>;
+  /** A finger on some words on the display, outside the page. */
+  tapText(words: string): Promise<void>;
+  /** Taps the app's icon, or comes back to the app. */
+  open(): Promise<void>;
+  /** Ends the app and starts it again. */
+  restart(): Promise<void>;
+}
+
+export interface PhoneOptions {
+  site?: Site;
+  /** Start without an internet. */
+  offline?: boolean;
+}
+
+const HOME = 'https://m.youtube.com/';
+const folder = mkdtempSync(join(tmpdir(), 'sway-phone-'));
+after(() => rmSync(folder, { recursive: true, force: true }));
+
+/** A test on the phone. It starts with a newly installed app and ends with a look for crashes. */
+export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, options: PhoneOptions = {}): void {
+  test(name, { timeout: 60_000 * patience }, async () => {
+    const { phone, close } = await start(options);
+    try {
+      await run(phone);
+      // The app's own mistakes, which a test might not notice.
+      const crashes = (await adb('logcat', '-b', 'crash', '-d')).split('\n').filter((line) => /FATAL|Exception|Error|signal/.test(line));
+      if (crashes.length) throw new Error(`The app crashed:\n${crashes.join('\n')}`);
+    } catch (error) {
+      console.log((await adb('logcat', '-d', '-t', '400').catch(() => '')).split('\n').filter((line) => /SwayDown|AndroidRuntime|GeckoRuntime|Gecko {3}: /.test(line)).slice(-40).join('\n'));
+      throw error;
+    } finally {
+      await close();
+    }
+  });
+}
+
+async function start(options: PhoneOptions): Promise<{ phone: Phone; close(): Promise<void> }> {
+  const requests: Request[] = [];
+  const site = options.site ?? (() => html('<h1>YouTube stand-in</h1>'));
+  let internet: { port: number; stop(): void } | undefined;
+  const startNet = async () => {
+    internet = await startInternet(site, requests, proof());
+    await adb('reverse', 'tcp:8443', `tcp:${internet.port}`);
+  };
+  const stopNet = () => {
+    internet?.stop();
+    internet = undefined;
+  };
+
+  writeFileSync(
+    join(folder, 'config.yaml'),
+    'args:\n  - --remote-debugging-port\n  - "9222"\nprefs:\n  network.dns.forceResolve: 127.0.0.1\n  network.socket.forcePort: "443=8443;80=8443"\n  security.enterprise_roots.enabled: true\n',
+  );
+  await shell(`am force-stop ${PACKAGE}; pm clear ${PACKAGE}; am set-debug-app --persistent ${PACKAGE}; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put global always_finish_activities 0; cmd uimode night no; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; logcat -b all -c`);
+  await adb('push', join(folder, 'config.yaml'), `/data/local/tmp/${PACKAGE}-geckoview-config.yaml`);
+  const port = Number(await adb('forward', 'tcp:0', 'tcp:9222'));
+  if (options.offline) await adb('reverse', '--remove', 'tcp:8443').catch(() => {});
+  else await startNet();
+
+  let steering: Steering | undefined;
+  const open = async () => void (await shell(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`));
+  const connect = async () => {
+    steering?.close();
+    await open();
+    steering = await until(() => Steering.connect(port), 'the engine to start', 20_000);
+    if (internet) await until(async () => (await steering!.evaluate(`location.protocol === 'https:' && document.readyState === 'complete'`)), 'the first page');
+  };
+  await connect();
+
+  const phone: Phone = {
+    page: {
+      evaluate: (code) => steering!.evaluate(code),
+      tap: (selector) => steering!.tap(selector),
+      address: async () => (await steering!.page()).url,
+      open: async (address) => {
+        const { context } = await steering!.page();
+        await steering!.ask('browsingContext.navigate', { context, url: new URL(address, HOME).href, wait: 'complete' });
+      },
+    },
+    requests,
+    internet: { stop: stopNet, start: startNet },
+    key: async (name) => void (await shell(`input keyevent KEYCODE_${name}`)),
+    screen: async () => (await words()).map(({ text }) => text).join('\n'),
+    async tapText(wanted) {
+      const place = await until(async () => (await words()).find(({ text }) => text === wanted), `"${wanted}" on the display`);
+      await shell(`input tap ${place.x} ${place.y}`);
+    },
+    open,
+    async restart() {
+      await shell(`am force-stop ${PACKAGE}`);
+      await connect();
+    },
+  };
+  return {
+    phone,
+    async close() {
+      steering?.close();
+      stopNet();
+      await adb('forward', '--remove', `tcp:${port}`).catch(() => {});
+      await shell(`am force-stop ${PACKAGE}`);
+    },
+  };
+}
+
+/** What is written on the display, and where. */
+async function words(): Promise<{ text: string; x: number; y: number }[]> {
+  const xml = await adb('exec-out', 'uiautomator', 'dump', '/dev/tty');
+  return [...xml.matchAll(/<node [^>]*>/g)].flatMap(([node]) => {
+    const text = /(?<= text=")[^"]+/.exec(node)?.[0] ?? /(?<= content-desc=")[^"]+/.exec(node)?.[0];
+    const [left, top, right, bottom] = (/(?<= bounds=")[^"]+/.exec(node)?.[0].match(/\d+/g) ?? []).map(Number);
+    if (!text) return [];
+    const plain = text.replaceAll('&#10;', '\n').replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+    return [{ text: plain, x: (left! + right!) / 2, y: (top! + bottom!) / 2 }];
+  });
+}
+
+/** Asks again until the answer is something, and returns it. */
+export async function until<T>(check: () => T | Promise<T>, what: string, timeout = 10_000): Promise<Exclude<T, false | null | undefined | void>> {
+  const end = Date.now() + timeout * patience;
+  let last: unknown;
+  while (Date.now() < end) {
+    try {
+      const value = await check();
+      if (value) return value as Exclude<T, false | null | undefined | void>;
+      last = value;
+    } catch (error) {
+      last = error;
+    }
+    await new Promise((done) => setTimeout(done, 200));
+  }
+  throw new Error(`Gave up waiting for ${what}. Last seen: ${last instanceof Error ? last.message : JSON.stringify(last)}`);
+}
+
+export const pause = (milliseconds: number): Promise<void> => new Promise((done) => setTimeout(done, milliseconds));
