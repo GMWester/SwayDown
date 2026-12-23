@@ -96,9 +96,7 @@ export class Blocker {
       getRulesFromHostname: true,
     });
     return {
-      // Each fix gets a scope of its own: one that fails does not stop the rest, and the page
-      // finds none of their helpers.
-      scripts: scripts.map((code) => `(()=>{try{${code}\n}catch{}})();`).join('\n'),
+      scripts: together(scripts),
       css: styles,
     };
   }
@@ -151,6 +149,27 @@ export class Blocker {
     return engine;
   }
 }
+
+/**
+ * Each fix gets a scope of its own: one that fails does not stop the rest, and the page finds none
+ * of their helpers. But they have to share `scriptletGlobals`, where the first one puts the
+ * browser's own functions. Without that, each takes what the one before it changed for the
+ * original, and eight fixes to the same function make it 256 times slower.
+ */
+function together(scripts: string[]): string {
+  if (!scripts.length) return '';
+  const fixes = scripts.map((code) => `((scriptletGlobals)=>{try{${code}\n}catch{}})(shared);`);
+  return `((shared)=>{const plain=JSON.stringify;${fixes.join('\n')}\n${SHORT_WAY}})({});`;
+}
+
+/**
+ * YouTube's player turns thousands of single values into text whenever something changes, such as
+ * full screen. Nothing can hide in a yes or a number, so those need not pass through every fix.
+ */
+const SHORT_WAY = `if(JSON.stringify!==plain)JSON.stringify=new Proxy(JSON.stringify,{apply(fixed,self,values){
+  const kind=typeof values[0];
+  return Reflect.apply(kind==='undefined'||kind==='boolean'||kind==='number'?plain:fixed,self,values);
+}});`;
 
 export function listsInUse(settings: Pick<Options, 'lists'>): string[] {
   return FILTER_LISTS.filter(({ id, onByDefault }) => settings.lists[id] ?? onByDefault).map(({ id }) => id);

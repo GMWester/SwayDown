@@ -54,6 +54,8 @@ GitHub builds all six versions on every push and tries each on a real machine of
 - The filter engine misreads some uBlock rules in a way that would block all video.
   `build-engine.ts` leaves those out, and `dropHarmfulRules` catches what slips through. Keep both.
 - `page-fixes.json` is uBlock's scriptlet code. The lists update by themselves; this does not.
+- The fixes have to share `scriptletGlobals` (`together` in `blocker.ts`). On their own, each wraps the
+  wrapper of the one before and calls it twice, which made YouTube's player 256 times slower.
 - The engine plays `.mkv` with H.264, VP9 or AV1 and Opus or AAC, but no Dolby.
 - Stop the downloader with SIGINT, not SIGTERM, or it loses what it has not written yet.
 - After the window is closed news still arrives. Asking a destroyed window anything throws.

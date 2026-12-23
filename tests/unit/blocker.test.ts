@@ -88,6 +88,32 @@ test('the fixes leave nothing behind for the page to notice', async () => {
   assert.equal(added.filter((name) => /safeSelf|scriptlet|proxyApply/i.test(name)).join(), '');
 });
 
+test('the fixes add their work up, they do not multiply it', async () => {
+  // Eight like the ones uBlock has for YouTube. Each looks at everything the page turns into text.
+  const eight = Array.from({ length: 8 }, (_, n) => `www.youtube.com##+js(trusted-edit-inbound-object, JSON.stringify, 0, [?.nothing${n}]+={"a":1})`);
+  const { blocker } = make(undefined, eight.join('\n'));
+  await blocker.start(options());
+  const page = vm.createContext({ console });
+  // As much of a browser as they need to start.
+  vm.runInContext(`globalThis.self = globalThis; globalThis.fetch = () => {};
+    globalThis.EventTarget = class { addEventListener() {} removeEventListener() {} };
+    globalThis.Request = class { clone() {} }; globalThis.XMLHttpRequest = class {};`, page);
+  vm.runInContext(`globalThis.calls = 0; const plain = JSON.stringify; JSON.stringify = function (...values) { calls += 1; return plain.apply(JSON, values); };`, page);
+  vm.runInContext(blocker.forPage(WATCH).scripts, page);
+  assert.equal(vm.runInContext(`calls = 0; JSON.stringify({ some: 'thing' })`, page), '{"some":"thing"}');
+  const calls = vm.runInContext('calls', page) as number;
+  // One for each fix, and the page's own.
+  assert.ok(calls >= 9 && calls <= 20, `one call of the page's became ${calls}`);
+
+  // YouTube's player does this thousands of times in a row, and nothing can hide in a yes or a number.
+  for (const [value, text] of [['undefined', undefined], ['true', 'true'], ['17', '17']] as const) {
+    assert.equal(vm.runInContext(`calls = 0; JSON.stringify(${value})`, page), text);
+    assert.equal(vm.runInContext('calls', page), 1, value);
+  }
+  assert.equal(vm.runInContext(`calls = 0; JSON.stringify('text')`, page), '"text"');
+  assert.ok((vm.runInContext('calls', page) as number) >= 9, 'something could be in a text');
+});
+
 test('leaves every page that is not YouTube alone', async () => {
   const { blocker } = make();
   await blocker.start(options());
