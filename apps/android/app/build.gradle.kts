@@ -11,7 +11,8 @@ android {
         // An app of its own, next to which the real one can be installed later.
         applicationId = "io.github.gmwester.swaydown.test"
         minSdk = 26
-        targetSdk = 37
+        // Android 17 is stricter about sound in the background with apps made for it.
+        targetSdk = 36
         versionCode = 1
         versionName = version
     }

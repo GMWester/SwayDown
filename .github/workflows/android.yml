@@ -104,5 +104,5 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: for-virtual-phones, path: apps/android/app/build/outputs/apk/release }
       - name: Start the phone
-        run: tools/android/start-phone.sh "system-images;android-37.2;aosp_atd;x86_64"
+        run: tools/android/start-phone.sh "system-images;android-36;default;x86_64"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs long

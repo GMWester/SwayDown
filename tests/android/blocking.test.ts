@@ -49,5 +49,5 @@ phoneTest('switched off, YouTube is as it comes, also after a restart', async (p
   await phone.restart();
   assert.match(await phone.page.evaluate('window.first'), /adPlacements/);
   await phone.flick('Block ads and trackers');
-  assert.doesNotMatch(await phone.page.evaluate('window.first'), /adPlacements/);
+  await until(async () => !/adPlacements/.test(await phone.page.evaluate<string>('window.first')), 'the ads to be gone again');
 }, { site });

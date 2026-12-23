@@ -29,7 +29,7 @@ export interface Phone {
   /** The words on the display, outside the page. */
   screen(): Promise<string>;
   /** A finger on some words on the display, outside the page. */
-  tapText(words: string, patience?: number): Promise<void>;
+  tapText(words: string, timeout?: number): Promise<void>;
   /** Turns one of the app's switches, as a person does, and comes back to the page. */
   flick(name: string): Promise<void>;
   /** Taps the app's icon, or comes back to the app. */
@@ -78,12 +78,14 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
       if (crashes) throw new Error(`The app crashed:\n${crashes}`);
     } catch (error) {
       const log = await adb('logcat', '-d').catch(() => '');
-      const lines = log.split('\n').filter((line) => /START u0|[IE] Gecko {3}:|AndroidRuntime: [^V]/.test(line) || (/Activity(Task)?Manager/.test(line) && line.includes(PACKAGE)));
+      const lines = log.split('\n').filter((line) => /START u0|[IE] Gecko {3}:|AndroidRuntime: [^V]|MediaSession|MediaKey|MediaButton|InputDispatcher.*(key|Key)/.test(line) || (/Activity(Task)?Manager/.test(line) && line.includes(PACKAGE)));
       const states = [
         shell(`cat /data/data/${PACKAGE}/files/diary.txt`),
         focus(),
         shell(`dumpsys input_method | grep -oE '(mInputShown|mShowRequested|mServedView|mCurMethodId|mIsInputViewShown)=[^ ]*' | sort -u`),
         shell(`dumpsys media_session | grep -iE -A2 'media button session is|audio playback'`),
+        shell(`dumpsys audio | grep -E 'AudioPlaybackConfiguration.*(started|muted)' | tail -4`),
+        shell(`dumpsys power | grep -E 'mWakefulness='`),
         where(),
       ].map((state) => state.then((text) => text.trim(), (problem: Error) => problem.message.split('\n')[0]));
       console.log([`--- ${name}`, await crashLog(), ...lines.slice(-24), ...(await Promise.all(states))].join('\n'));
@@ -134,9 +136,6 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
       'cmd uimode night no',
       'input keyevent KEYCODE_WAKEUP',
       'wm dismiss-keyguard',
-      // The browser of the oldest test phone crashes, and says so in front of everything else.
-      'am force-stop org.chromium.webview_shell',
-      'am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS',
       'logcat -b all -c',
     ].join('; ') + ' || true',
   );
@@ -149,6 +148,8 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   let steering: Steering | undefined;
   closing.push(() => steering?.close());
   const open = async () => {
+    // The browser of the oldest test phone crashes, and says so in front of everything else.
+    if (API < 28) await shell('am force-stop org.chromium.webview_shell; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS');
     await shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
     await until(async () => (await focus()).includes('MainActivity'), 'the app to be on the display');
   };
@@ -158,14 +159,19 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     steering = await until(() => Steering.connect(9222), 'the engine to start', 20_000);
     if (!internet && !options.real) return;
     await until(async () => (await steering!.evaluate(`location.protocol === 'https:' && document.readyState === 'complete'`)), 'the first page');
-    // uBlock Origin is late for it, and it is loaded once more. With blocking switched off it is not.
-    await until(() => steering!.evaluate(`Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse')?.get && document.readyState === 'complete'`), '', 6000).catch(() => {});
+    await settled();
   };
+  /** uBlock Origin may be late for a page, which is then loaded once more. */
+  const settled = async () => {
+    if (!blocking || !(await steering!.evaluate('/(^|\\.)youtube\\.com$/.test(location.hostname) && !/^(accounts|consent)\\./.test(location.hostname)'))) return;
+    await until(() => steering!.evaluate(`Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse')?.get && document.readyState === 'complete'`), "uBlock Origin's fixes");
+  };
+  let blocking = true;
   await connect();
 
-  const tapText = async (wanted: string, patience = 10_000) => {
+  const tapText = async (wanted: string, timeout = 10_000) => {
     // Older versions of Android add to a switch's name whether it is on.
-    const place = await until(async () => (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted), `"${wanted}" on the display`, patience);
+    const place = await until(async () => (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted), `"${wanted}" on the display`, timeout);
     await shell(`input tap ${place.x} ${place.y}`);
   };
   return {
@@ -182,7 +188,12 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
       address: async () => (await steering!.page()).url,
       open: async (address) => {
         const { context } = await steering!.page();
-        await steering!.ask('browsingContext.navigate', { context, url: new URL(address, HOME).href, wait: 'complete' });
+        const url = new URL(address, HOME).href;
+        await steering!.evaluate('window.before = 1');
+        await steering!.ask('browsingContext.navigate', { context, url, wait: 'none' });
+        // SwayDown loads a page once more when uBlock Origin was late for it, so this looks for the result.
+        await until(() => steering!.evaluate(`!window.before && document.readyState === 'complete' && location.href === ${JSON.stringify(url)}`), `the page ${address}`);
+        await settled();
       },
     },
     requests,
@@ -199,6 +210,8 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
       await until(async () => (await focus()).includes('MainActivity'), 'the page to be on the display again');
       // The page is loaded anew with the switch as it is now.
       await until(() => steering!.evaluate(`!window.before && document.readyState === 'complete'`), 'the page to be loaded again');
+      if (name === 'Block ads and trackers') blocking = !blocking;
+      await settled();
     },
     open,
     async restart() {

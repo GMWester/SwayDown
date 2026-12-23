@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { pause, phoneTest, shell, until } from './harness.ts';
+import { API, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { site, playing, progress, watch } from './player.ts';
 
 const asleep = async () => /mWakefulness=(Asleep|Dozing)/.test(await shell('dumpsys power | grep mWakefulness='));
@@ -12,6 +12,14 @@ phoneTest('a video goes on after the home button and with the phone locked, and 
     assert.ok((await progress(phone)) >= 3, `after ${key}`);
   }
   assert.ok(await asleep());
+  // It moves, but is it heard? Android silences apps in the background that it does not trust with sound.
+  if (API >= 34) {
+    const user = /uid:(\d+)/.exec(await shell(`pm list packages -U ${PACKAGE}`))?.[1];
+    const sound = (await shell('dumpsys audio')).split('\n').filter((line) => line.includes('AudioPlaybackConfiguration') && line.includes(`:${user}/`) && line.includes('state:started'));
+    assert.equal(sound.length, 1, sound.join('\n'));
+    console.log(sound[0]);
+    assert.doesNotMatch(sound[0]!, /restricted|appops/i);
+  }
   assert.deepEqual((await playing(phone)).seen, []);
   assert.deepEqual(await phone.page.evaluate('[document.hidden, document.visibilityState, document.hasFocus()]'), [false, 'visible', true]);
 }, { site });
