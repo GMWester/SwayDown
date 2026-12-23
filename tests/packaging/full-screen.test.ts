@@ -24,8 +24,10 @@ async function until(check: () => boolean, what: string, timeout = 60_000): Prom
 /** The log is the only place where anybody can look at it. */
 const show = (file: string) => console.log(`${file}.jpg ${readFileSync(`${file}.jpg`).toString('base64')}`);
 
+const newWindows = Boolean(process.env['CI']) && process.platform === 'win32';
+
 before(() => {
-  if (program && process.env['CI'] && process.platform === 'win32') console.log('Cleared away:', clearDesktop() || 'nothing');
+  if (program && newWindows) console.log('Cleared away:', clearDesktop() || 'nothing');
 });
 
 for (const scale of process.platform === 'win32' ? ['1', '1.5'] : ['']) {
@@ -45,7 +47,14 @@ for (const scale of process.platform === 'win32' ? ['1', '1.5'] : ['']) {
       for (const what of ['video', 'page']) {
         await until(() => existsSync(join(work, `${what}.ready`)), `the ${what} to fill the screen`);
         const file = join(pictures, `${what}${scale}.png`);
-        const picture = photographScreen(file);
+        let picture = photographScreen(file);
+        // Such a Windows may put a notice of its own in front at any moment.
+        if (!showsTestPage(picture) && newWindows) {
+          show(file);
+          console.log('Cleared away, once more:', clearDesktop() || 'nothing');
+          click();
+          picture = photographScreen(file);
+        }
         show(file);
         if (!showsTestPage(picture)) problems.push(`${what}: the test page is not on the screen, but ${picture.at(picture.width >> 1, picture.height >> 1).join(' ')}`);
         console.log(what, scale, `${picture.width}x${picture.height}`, readFileSync(join(work, `${what}.ready`), 'utf8'), strangeEdges(picture));
