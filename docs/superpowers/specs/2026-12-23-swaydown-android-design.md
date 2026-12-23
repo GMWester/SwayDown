@@ -46,11 +46,16 @@ the official app, and the sound goes on when the phone is locked.
 ## Found while researching (2026-12-23)
 
 - **Background play.** Since January 2026 YouTube's mobile site stops videos in the
-  background for people without Premium. The switch for it is set on the page. As far
-  as its scripts show, the page goes by three things: it is no longer visible, its
-  window lost focus, or it is being put away. In an app the app decides what the page
-  is told, so the page can be left in the belief that it is on screen. The desktop
-  site's player has no such block and is the way out if the mobile one tightens.
+  background for people without Premium. The switch for it is set on the page, and the
+  page goes by whether it is visible and, as its scripts show, by whether its window has
+  the focus. Firefox has an answer of its own since version 156, still switched off: it
+  tells the page that it is visible. In an app this works without telling the page
+  anything, because the app decides whether the engine takes the page for visible. Tried
+  on a virtual phone: after the home button and with the phone locked, the video and the
+  page's clocks go on and the page notices nothing. Only one thing stops, the call the
+  engine makes for each new frame, which YouTube uses for part of its work, so SwayDown
+  has to make that call itself. The desktop site's player has no block at all and is the
+  way out if the mobile one tightens.
 - **Custom feeds** are rolling out in the US and in English only. The code for them
   is in the desktop site's scripts; the mobile site's have none.
 - **Installing.** Since 30 September 2026 phones in Brazil, Indonesia, Singapore and
