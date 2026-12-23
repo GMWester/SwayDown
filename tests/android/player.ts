@@ -25,7 +25,8 @@ export function media({ url, headers }: Request): Answer | undefined {
 
 /**
  * The page of one video. In its address: `shape` is wide or tall, `loop` plays it for ever,
- * `next` is the video after it, and `asks` the seconds until it asks whether somebody is there.
+ * `next` is the video after it, `asks` the seconds until it asks whether somebody is there, and
+ * `fill` stretches the picture in full screen, so that its shape leaves no bars.
  */
 export function player(request: Request): Answer | undefined {
   const { url } = request;
@@ -78,18 +79,14 @@ export function player(request: Request): Answer | undefined {
       }
       video.addEventListener('ended', () => { if (set.has('next')) next(set.get('next')); });
 
-      document.querySelector('#full').onclick = () => {
-        document.querySelector('#player').requestFullscreen().then(() => {
-          if (video.videoWidth > video.videoHeight) return screen.orientation.lock('landscape').catch(() => {});
-        });
-      };
+      document.querySelector('#full').onclick = () => document.querySelector('#player').requestFullscreen();
       begin();
     </script>`,
     `<meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
       body { margin: 0; font: 16px sans-serif; }
       video { display: block; width: 100%; max-height: 60vh; background: #00a040; }
-      :fullscreen video { height: 100%; max-height: none; }
+      :fullscreen video { height: 100%; max-height: none; ${set.has('fill') ? 'object-fit: fill;' : ''} }
     </style>`,
   );
 }

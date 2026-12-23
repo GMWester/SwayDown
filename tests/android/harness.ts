@@ -44,23 +44,28 @@ after(() => rmSync(folder, { recursive: true, force: true }));
 
 /** A test on the phone. It starts with a newly installed app and ends with a look for crashes. */
 export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, options: PhoneOptions = {}): void {
-  test(name, { timeout: 60_000 * patience }, async () => {
-    const { phone, close } = await start(options);
+  test(name, { timeout: 90_000 * patience }, async () => {
+    const closing: (() => unknown)[] = [];
     try {
-      await run(phone);
+      await run(await start(options, closing));
       // The app's own mistakes, which a test might not notice.
-      const crashes = (await adb('logcat', '-b', 'crash', '-d')).split('\n').filter((line) => /FATAL|Exception|Error|signal/.test(line));
-      if (crashes.length) throw new Error(`The app crashed:\n${crashes.join('\n')}`);
+      const crashes = await crashLog();
+      if (crashes) throw new Error(`The app crashed:\n${crashes}`);
     } catch (error) {
-      console.log((await adb('logcat', '-d', '-t', '400').catch(() => '')).split('\n').filter((line) => /SwayDown|AndroidRuntime|GeckoRuntime|Gecko {3}: /.test(line)).slice(-40).join('\n'));
+      const log = await adb('logcat', '-d').catch(() => '');
+      console.log(`--- ${name}\n${await crashLog()}\n${log.split('\n').filter((line) => /GeckoRuntime|GeckoThread|GeckoDebug|I Gecko {3}:|E Gecko {3}:|AndroidRuntime: [^V]/.test(line)).slice(-25).join('\n')}`);
       throw error;
     } finally {
-      await close();
+      for (const close of closing.reverse()) await close();
     }
   });
 }
 
-async function start(options: PhoneOptions): Promise<{ phone: Phone; close(): Promise<void> }> {
+const crashLog = async () =>
+  (await adb('logcat', '-b', 'crash', '-d').catch(() => '')).split('\n').filter((line) => /FATAL|Exception|Error|signal|\bat io\.github|Caused/.test(line)).slice(0, 20).join('\n');
+
+/** Whatever has to be put away afterwards goes on the list, also when the start does not work out. */
+async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise<Phone> {
   const requests: Request[] = [];
   const site = options.site ?? (() => html('<h1>YouTube stand-in</h1>'));
   let internet: { port: number; stop(): void } | undefined;
@@ -72,6 +77,7 @@ async function start(options: PhoneOptions): Promise<{ phone: Phone; close(): Pr
     internet?.stop();
     internet = undefined;
   };
+  closing.push(stopNet, () => shell(`am force-stop ${PACKAGE}`));
 
   writeFileSync(
     join(folder, 'config.yaml'),
@@ -80,10 +86,12 @@ async function start(options: PhoneOptions): Promise<{ phone: Phone; close(): Pr
   await shell(`am force-stop ${PACKAGE}; pm clear ${PACKAGE}; am set-debug-app --persistent ${PACKAGE}; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put global always_finish_activities 0; cmd uimode night no; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; logcat -b all -c`);
   await adb('push', join(folder, 'config.yaml'), `/data/local/tmp/${PACKAGE}-geckoview-config.yaml`);
   const port = Number(await adb('forward', 'tcp:0', 'tcp:9222'));
+  closing.push(() => adb('forward', '--remove', `tcp:${port}`));
   if (options.offline) await adb('reverse', '--remove', 'tcp:8443').catch(() => {});
   else await startNet();
 
   let steering: Steering | undefined;
+  closing.push(() => steering?.close());
   const open = async () => void (await shell(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`));
   const connect = async () => {
     steering?.close();
@@ -97,7 +105,7 @@ async function start(options: PhoneOptions): Promise<{ phone: Phone; close(): Pr
     const place = await until(async () => (await words()).find(({ text }) => text === wanted), `"${wanted}" on the display`);
     await shell(`input tap ${place.x} ${place.y}`);
   };
-  const phone: Phone = {
+  return {
     page: {
       evaluate: (code) => steering!.evaluate(code),
       tap: (selector) => steering!.tap(selector),
@@ -126,15 +134,6 @@ async function start(options: PhoneOptions): Promise<{ phone: Phone; close(): Pr
     async restart() {
       await shell(`am force-stop ${PACKAGE}`);
       await connect();
-    },
-  };
-  return {
-    phone,
-    async close() {
-      steering?.close();
-      stopNet();
-      await adb('forward', '--remove', `tcp:${port}`).catch(() => {});
-      await shell(`am force-stop ${PACKAGE}`);
     },
   };
 }

@@ -37,7 +37,7 @@ phoneTest('the same page comes back when Android ended it to save memory', async
   await phone.page.evaluate('window.mine = 1');
   await phone.key('HOME');
   await pause(1000);
-  await shell(`kill -9 $(ps -A -o PID,NAME | grep '${PACKAGE}:tab' | awk '{print $1}')`);
+  await shell(`kill -9 $(ps -A -o PID,NAME | grep -E '${PACKAGE}:.*tab' | awk '{print $1}')`);
   await phone.open();
   await until(() => phone.page.evaluate(`location.pathname + location.search === '/watch?v=abc' && document.querySelector('h1').textContent === '/watch' && !window.mine`), 'the page', 20_000);
 }, { site });
