@@ -103,7 +103,7 @@ appTest('says when there is no connection, and gets going again', () =>
     await it.app.context().setOffline(false);
     await it.bar.getByRole('button', { name: 'Go to YouTube' }).click();
     await until(shown, 'YouTube to be back');
-    assert.equal(it.youtube.url(), 'https://www.youtube.com/');
+    await until(() => it.youtube.url() === 'https://www.youtube.com/', 'its page');
   }));
 
 appTest('asks before the microphone is used, and never gives the location away', () =>

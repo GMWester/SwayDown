@@ -1,6 +1,6 @@
 // The saved videos, in YouTube's place when it can't be reached.
 
-import { useEffect, useState } from 'preact/hooks';
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { duration } from '../../../../packages/core/src/format.ts';
 import type { AppState } from '../shared/contract.ts';
 import { shelves } from '../shared/shelves.ts';
@@ -71,7 +71,8 @@ function Card({ item }: { item: Item }) {
 /** Whether the connection returned while this was on screen. */
 function useCameBack(): boolean {
   const [back, setBack] = useState(false);
-  useEffect(() => {
+  // Before anything is drawn, or a connection that returns at that very moment goes unnoticed.
+  useLayoutEffect(() => {
     const on = () => setBack(true);
     const off = () => setBack(false);
     addEventListener('online', on);

@@ -116,7 +116,7 @@ appTest('offers YouTube again when the internet is back', () =>
     await it.app.context().setOffline(false);
     await it.bar.getByRole('button', { name: 'Go to YouTube' }).click();
     await until(() => youtubeShows(it), 'YouTube to be back');
-    assert.equal(it.youtube.url(), 'https://www.youtube.com/');
+    await until(() => it.youtube.url() === 'https://www.youtube.com/', 'its page');
   }));
 
 appTest('YouTube goes quiet when a saved video starts', () =>
