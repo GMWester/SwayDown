@@ -259,6 +259,8 @@ lists, downloader updates, the download list, logs, and unfinished downloads.
 
 ## Phones (after desktop)
 
+Android has a design of its own since 2026-12-23: `2026-12-23-swaydown-android-design.md`.
+
 - Android: Firefox's engine for apps, with uBlock Origin itself built in.
 - iOS 18.4 or later: Apple's web view with uBlock Origin Lite.
 - Two layers: one for browsing, one for the playing video, so the video can
