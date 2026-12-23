@@ -3,7 +3,7 @@
 import { useState } from 'preact/hooks';
 import { ago } from '../../../../../packages/core/src/format.ts';
 import type { AppState } from '../../shared/contract.ts';
-import { Switch } from '../parts.tsx';
+import { Switch, Tick } from '../parts.tsx';
 import { sway } from '../sway.ts';
 
 export function BlockingSection({ state }: { state: AppState }) {
@@ -11,7 +11,7 @@ export function BlockingSection({ state }: { state: AppState }) {
   const [changed, setChanged] = useState(false);
   const change = (values: Parameters<typeof sway.changeSettings>[0]['blocking']) => {
     setChanged(true);
-    void sway.changeSettings({ blocking: values ?? {} });
+    return sway.changeSettings({ blocking: values ?? {} });
   };
   return (
     <div class="section" role="tabpanel" aria-labelledby="tab-blocking">
@@ -42,7 +42,7 @@ export function BlockingSection({ state }: { state: AppState }) {
   );
 }
 
-function Lists({ blocking, change }: { blocking: AppState['blocking']; change: (lists: Record<string, boolean>) => void }) {
+function Lists({ blocking, change }: { blocking: AppState['blocking']; change: (lists: Record<string, boolean>) => unknown }) {
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const update = async () => {
@@ -57,13 +57,7 @@ function Lists({ blocking, change }: { blocking: AppState['blocking']; change: (
       <p>The same ones uBlock Origin uses. They update by themselves.</p>
       <div class="quiet" style="margin-top: 8px">
         {blocking.lists.map(({ id, title, about, on }) => (
-          <label class="choice" key={id}>
-            <input type="checkbox" checked={on} onChange={(event) => change({ [id]: event.currentTarget.checked })} />
-            <span class="what">
-              {title}
-              <small>{about}</small>
-            </span>
-          </label>
+          <Tick key={id} name={title} about={about} on={on} change={(wanted) => change({ [id]: wanted })} />
         ))}
       </div>
       <div class="setting">
@@ -76,7 +70,7 @@ function Lists({ blocking, change }: { blocking: AppState['blocking']; change: (
   );
 }
 
-function OwnRules({ rules, save }: { rules: string; save: (rules: string) => void }) {
+function OwnRules({ rules, save }: { rules: string; save: (rules: string) => unknown }) {
   const [text, setText] = useState(rules);
   const [before, setBefore] = useState(rules);
   // Rules can also change elsewhere, by hiding something on the page.

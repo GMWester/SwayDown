@@ -7,10 +7,10 @@
 .over { position: absolute; left: 0; right: 0; transition: opacity 0.18s; }
 .resting { cursor: none; }
 .resting .over { opacity: 0; }
-.over.top { top: 0; display: flex; align-items: center; gap: 12px; padding: 14px 20px 40px 14px; background: linear-gradient(rgb(0 0 0 / 70%), transparent); }
+.over.top { top: 0; display: flex; align-items: center; gap: 12px; padding: 14px 20px 40px 14px; background: linear-gradient(rgb(0 0 0 / 82%), rgb(0 0 0 / 45%) 60%, transparent); }
 .over.top h1 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
 .over.top p { margin: 0; font-size: 13px; color: rgb(255 255 255 / 75%); }
-.over.foot { bottom: 0; padding: 48px 20px 12px; background: linear-gradient(transparent, rgb(0 0 0 / 78%)); }
+.over.foot { bottom: 0; padding: 48px 20px 12px; background: linear-gradient(transparent, rgb(0 0 0 / 52%) 45%, rgb(0 0 0 / 86%)); }
 .player .round:hover:enabled { background: rgb(255 255 255 / 16%); }
 .player .round:disabled { opacity: 0.35; }
 .player .round.big { width: 42px; height: 42px; }

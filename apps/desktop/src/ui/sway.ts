@@ -1,6 +1,6 @@
 // How SwayDown's own pages talk to the app.
 
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AppActions, AppState } from '../shared/contract.ts';
 
 declare global {
@@ -37,6 +37,25 @@ export function useAppState(): AppState | null {
     void window.sway.state().then(take);
   }, []);
   return state;
+}
+
+/**
+ * Shows what somebody just picked, while the app is still hearing about it. News about other
+ * things keeps coming in the meantime, with the old value in it.
+ */
+export function usePicked<Value>(value: Value, tell: (value: Value) => unknown): [Value, (value: Value) => void] {
+  const [picked, setPicked] = useState<{ value: Value } | null>(null);
+  const latest = useRef(0);
+  return [
+    picked ? picked.value : value,
+    (next) => {
+      const turn = (latest.current += 1);
+      setPicked({ value: next });
+      // The news that has the new value in it follows shortly after the answer.
+      const done = () => setTimeout(() => latest.current === turn && setPicked(null), 250);
+      void Promise.resolve(tell(next)).then(done, done);
+    },
+  ];
 }
 
 /** Hears what the app wants from the player. */

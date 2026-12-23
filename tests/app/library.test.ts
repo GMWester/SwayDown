@@ -119,6 +119,21 @@ appTest('offers YouTube again when the internet is back', () =>
     await until(() => it.youtube.url() === 'https://www.youtube.com/', 'its page');
   }));
 
+appTest('keeps trying for a moment when the connection is not quite back', () => {
+  let answers = false;
+  return withSaved([FILM], async (it) => {
+    await it.app.context().setOffline(true);
+    await it.bar.getByRole('button', { name: 'Reload' }).click();
+    const again = it.bar.getByRole('button', { name: 'Try again' });
+    await again.click();
+    await it.bar.getByRole('button', { name: 'Connecting' }).waitFor();
+    answers = true;
+    await it.app.context().setOffline(false);
+    await until(() => youtubeShows(it), 'YouTube to be back without another click');
+    assert.equal(answers, true);
+  });
+});
+
 appTest('YouTube goes quiet when a saved video starts', () =>
   withSaved([FILM], async (it) => {
     await it.youtube.evaluate(async () => {

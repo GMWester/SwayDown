@@ -27,6 +27,8 @@ export interface AppState {
   onScreen: 'video' | 'playlist' | null;
   /** Why YouTube is not on screen, when it is not. */
   trouble: 'offline' | 'unreachable' | null;
+  /** Trying to get there again, after somebody asked for it. */
+  connecting: boolean;
   /** Something the person should know, shown until they close it. */
   notice: { text: string; detail: string } | null;
   panel: Section | null;

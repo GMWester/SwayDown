@@ -2,6 +2,7 @@
 //
 //   SWAYDOWN_APP=<program>       a packaged or installed app
 //   SWAYDOWN_PORTABLE=<archive>  a portable version, still packed
+//   SWAYDOWN_RESTRICTED=1        this system only lets installed programs lock web pages into boxes
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -11,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
 import type { SelfTestResult } from '../../apps/desktop/src/main/self-test.ts';
 
-const { SWAYDOWN_APP: program, SWAYDOWN_PORTABLE: archive } = process.env;
+const { SWAYDOWN_APP: program, SWAYDOWN_PORTABLE: archive, SWAYDOWN_RESTRICTED: restricted } = process.env;
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'sway-packaged-')));
 after(() => rmSync(work, { recursive: true, force: true, maxRetries: 10 }));
 
@@ -31,11 +32,24 @@ function check(result: SelfTestResult): void {
   console.log(result);
   assert.equal(result.version, (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version);
   assert.equal(result.window, true, 'its own interface comes up');
+  if (process.getuid?.() !== 0) assert.equal(result.protected, true, 'web pages are locked into boxes of their own');
   assert.equal(result.media, '8.0.1');
   assert.match(result.downloader, /^\d{4}\.\d{2}\.\d{2}/);
   assert.match(result.engine, /^\d+\.\d+\.\d+$/, 'the downloader can use the engine');
   assert.equal(result.blocking, 'ready');
 }
+
+test('where the system forbids the protection, the portable version starts, says so, and can be allowed it', { skip: !archive || !restricted }, () => {
+  const place = join(work, 'restricted');
+  execFileSync(process.execPath, ['-e', 'fs.mkdirSync(process.argv[1])', place]);
+  execFileSync('tar', ['-xzf', archive!, '-C', place]);
+  const folder = join(place, 'SwayDown');
+  const before = run(join(folder, 'SwayDown'), {});
+  assert.equal(before.window, true, 'it starts all the same');
+  assert.equal(before.protected, false, 'and knows what is missing');
+  execFileSync('sudo', [join(folder, 'allow-protection.sh')], { stdio: 'inherit' });
+  assert.equal(run(join(folder, 'SwayDown'), {}).protected, true, 'one command puts it right');
+});
 
 test('the packaged app is complete', { skip: !program }, () => {
   check(run(program!, { SWAYDOWN_DATA: join(work, 'chosen') }));

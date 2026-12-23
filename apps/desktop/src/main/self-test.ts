@@ -15,6 +15,8 @@ export interface SelfTestResult {
   system: string;
   /** Where data is kept. */
   data: string;
+  /** Web pages are locked into boxes of their own. */
+  protected: boolean;
   /** SwayDown's own interface came up. */
   window: boolean;
   /** What the YouTube view shows. */
@@ -46,6 +48,7 @@ export async function selfTest(
     version: app.getVersion(),
     system: `${process.platform}-${process.arch}`,
     data,
+    protected: !app.commandLine.hasSwitch('no-sandbox'),
     window: await bar.executeJavaScript('Boolean(document.querySelector("header button"))').catch(() => false),
     youtube: window.state().trouble ?? window.youtube.webContents.getURL(),
     media: /ffmpeg version (\S+)/.exec(media.out)?.[1] ?? media.err,

@@ -81,6 +81,8 @@ jobs:
         run: |
           export SWAYDOWN_PORTABLE="$PWD/$(ls release/*-portable.*)"
           if [ "$RUNNER_OS" = Linux ]; then
+            # First the way Ubuntu comes, where only installed programs may use the engine's protection.
+            SWAYDOWN_RESTRICTED=1 xvfb-run -a node --test --test-name-pattern='forbids the protection' tests/packaging/packaged.test.ts
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
             xvfb-run -a node --test tests/packaging/packaged.test.ts
           else
@@ -102,7 +104,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ./release/*.deb libfuse2t64
+          # The installed version brings its own permission along.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo apt-get install -y -qq ./release/*.deb
           SWAYDOWN_APP=/opt/SwayDown/swaydown xvfb-run -a node --test tests/packaging/packaged.test.ts
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           chmod +x release/*.AppImage
           SWAYDOWN_APP="$PWD/$(ls release/*.AppImage)" xvfb-run -a node --test tests/packaging/packaged.test.ts

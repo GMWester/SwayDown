@@ -14,6 +14,9 @@ const PANEL_LEAVES = 170;
 export const HOME = 'https://www.youtube.com/';
 
 const OFFLINE_ERRORS = new Set([-7, -21, -105, -106, -109, -118, -137]);
+/** A connection that has just returned often needs a few seconds before anything gets through. */
+const TRIES = 8;
+const BETWEEN_TRIES = 700;
 const CANCELLED = -3;
 
 /** YouTube's own two. */
@@ -54,6 +57,7 @@ export class MainWindow {
   #trouble: AppState['trouble'] = null;
   #notice: AppState['notice'] = null;
   #failedAddress = HOME;
+  #triesLeft = 0;
   #videoFillsWindow = false;
   /** The saved video being watched in YouTube's place, by its id. */
   #playing: string | null = null;
@@ -136,7 +140,9 @@ export class MainWindow {
   }
 
   tryAgain(): void {
+    this.#triesLeft = TRIES;
     this.go(this.#failedAddress);
+    this.#options.onChange();
   }
 
   get playing(): string | null {
@@ -214,7 +220,7 @@ export class MainWindow {
     this.#options.onChange();
   }
 
-  state(): Pick<AppState, 'dark' | 'navigation' | 'trouble' | 'notice' | 'panel' | 'playing'> {
+  state(): Pick<AppState, 'dark' | 'navigation' | 'trouble' | 'connecting' | 'notice' | 'panel' | 'playing'> {
     const { webContents } = this.youtube;
     return {
       dark: this.#colors().dark,
@@ -224,6 +230,7 @@ export class MainWindow {
         loading: webContents.isLoadingMainFrame(),
       },
       trouble: this.#trouble,
+      connecting: this.#triesLeft > 0,
       notice: this.#notice,
       panel: this.#section,
       playing: this.#playing,
@@ -244,11 +251,18 @@ export class MainWindow {
     });
     webContents.on('did-navigate', (_event, address) => {
       this.#options.onPage(address);
+      this.#triesLeft = 0;
       this.#setTrouble(net.isOnline() ? null : 'offline');
     });
     webContents.on('did-fail-load', (_event, code, _description, address, isMainFrame) => {
       if (!isMainFrame || code === CANCELLED) return;
       this.#failedAddress = address || HOME;
+      if (this.#triesLeft > 0 && OFFLINE_ERRORS.has(code)) {
+        this.#triesLeft -= 1;
+        if (this.#triesLeft) setTimeout(() => this.#triesLeft && this.go(this.#failedAddress), BETWEEN_TRIES);
+      } else {
+        this.#triesLeft = 0;
+      }
       this.#setTrouble(OFFLINE_ERRORS.has(code) || !net.isOnline() ? 'offline' : 'unreachable');
     });
     // The engine makes the window full screen by itself; the bar and the panel have to get out of the way.

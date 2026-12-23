@@ -53,6 +53,10 @@ mac:
     NSMicrophoneUsageDescription: YouTube uses the microphone when you search by voice.
     NSCameraUsageDescription: YouTube uses the camera when you go live or record.
 
+# The newer kind of AppImage needs nothing installed, and does not always switch the engine's protection off.
+toolsets:
+  appimage: 1.0.3
+
 linux:
   icon: apps/desktop/assets/icon.png
   executableName: swaydown

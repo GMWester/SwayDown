@@ -1,6 +1,6 @@
 // SwayDown for Windows, macOS and Linux.
 
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { app, dialog, ipcMain, net, shell, webContents, type IpcMainEvent } from 'electron';
@@ -19,6 +19,7 @@ import { MainWindow } from './main-window.ts';
 import { followRightClicks, setApplicationMenu } from './menus.ts';
 import { isSwayPage } from './navigation.ts';
 import { servePageScripts } from './page-scripts.ts';
+import { isUnprotected, unprotectedText } from './protection.ts';
 import { selfTest } from './self-test.ts';
 import { SettingsStore } from './settings-store.ts';
 import { registerUiScheme, serveUi } from './ui-server.ts';
@@ -34,8 +35,28 @@ if (place.problem) {
 } else {
   useDataFolder(app, place.folder);
   // A second SwayDown hands over to the first and leaves.
-  if (app.requestSingleInstanceLock()) void app.whenReady().then(() => start(place));
+  if (app.requestSingleInstanceLock()) void app.whenReady().then(async () => ((await isFineWithoutProtection(place.folder)) ? start(place) : app.quit()));
   else app.quit();
+}
+
+/** Asks once whether to go on where the engine's protection is not available. */
+async function isFineWithoutProtection(dataFolder: string): Promise<boolean> {
+  const withoutSandbox = app.commandLine.hasSwitch('no-sandbox');
+  if (!isUnprotected({ platform: process.platform, packaged: app.isPackaged, user: process.getuid?.(), withoutSandbox })) return true;
+  const settings = new SettingsStore(dataFolder);
+  if (settings.get().safety.unprotectedIsFine || process.env['SWAYDOWN_SELF_TEST']) return true;
+  const script = join(dirname(dirname(app.getPath('exe'))), 'allow-protection.sh');
+  const { response, checkboxChecked } = await dialog.showMessageBox({
+    type: 'warning',
+    message: 'Your Linux keeps SwayDown from protecting you fully',
+    detail: unprotectedText(existsSync(script) ? script : null),
+    buttons: ['Quit', 'Open anyway'],
+    defaultId: 0,
+    cancelId: 0,
+    checkboxLabel: "Don't tell me again",
+  });
+  if (response === 1 && checkboxChecked) settings.update({ safety: { unprotectedIsFine: true } });
+  return response === 1;
 }
 
 function start(place: Extract<DataPlace, { problem?: never }>): void {

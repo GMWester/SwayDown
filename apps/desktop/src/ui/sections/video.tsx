@@ -134,7 +134,7 @@ function Sound({ options, choice, change }: { options: VideoOptions; choice: Cho
 
 function Subtitles({ tracks, chosen, change }: { tracks: SubtitleTrack[]; chosen: string[]; change: (keys: string[]) => void }) {
   const shown = tracks.filter(({ translated, key }) => !translated || chosen.includes(key));
-  const translations = tracks.filter(({ translated, key }) => translated && !chosen.includes(key));
+  const translations = tracks.filter(({ translated, key }) => translated && !chosen.includes(key)).sort((a, b) => a.label.localeCompare(b.label, 'en'));
   return (
     <fieldset>
       <legend>Subtitles</legend>

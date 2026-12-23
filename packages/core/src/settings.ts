@@ -33,6 +33,8 @@ export interface Settings {
     last: Preferences;
   };
   blocking: { enabled: boolean; lists: Record<string, boolean>; ownRules: string };
+  /** Somebody was told that pages cannot be locked into boxes on this computer, and went on. */
+  safety: { unprotectedIsFine: boolean };
 }
 
 /** A change to some settings; everything not mentioned stays as it is. */
@@ -62,13 +64,14 @@ export function defaultSettings(): Settings {
       },
     },
     blocking: { enabled: true, lists: {}, ownRules: '' },
+    safety: { unprotectedIsFine: false },
   };
 }
 
 /** Good values are kept, missing or wrong ones become the default, unknown ones are dropped. Never throws. */
 export function repairSettings(raw: unknown): Settings {
   const fallback = defaultSettings();
-  const { window, look, page, background, downloads, blocking } = record(raw);
+  const { window, look, page, background, downloads, blocking, safety } = record(raw);
   const w = record(window);
   const colors = record(record(look)['colors']);
   const p = record(page);
@@ -129,6 +132,7 @@ export function repairSettings(raw: unknown): Settings {
       ),
       ownRules: typeof b['ownRules'] === 'string' ? b['ownRules'] : '',
     },
+    safety: { unprotectedIsFine: flag(record(safety)['unprotectedIsFine'], false) },
   };
 }
 

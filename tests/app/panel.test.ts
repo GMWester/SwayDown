@@ -180,6 +180,36 @@ appTest('settings change what they say, and show where everything is kept', () =
     await panel.getByText('9999.1.1').waitFor();
   }));
 
+appTest('a switch stays where it was put, whatever arrives from the app in the meantime', () =>
+  watching('', async (it) => {
+    const panel = await it.panel('Settings');
+    // An app that is slow to hear about it, and full of news about other things.
+    await it.app.evaluate(({ ipcMain, webContents }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...values: unknown[]) => Promise<unknown>> })._invokeHandlers;
+      const [act, state] = [handlers.get('sway:do')!, handlers.get('sway:state')!];
+      ipcMain.removeHandler('sway:do');
+      ipcMain.handle('sway:do', async (event, ...values) => {
+        for (let i = 0; i < 6; i += 1) {
+          const old = await state(event);
+          for (const contents of webContents.getAllWebContents()) if (contents.getURL().includes('panel.html')) contents.send('sway:state', old);
+          await new Promise((done) => setTimeout(done, 40));
+        }
+        return act(event, ...values);
+      });
+    });
+    const plain = panel.getByRole('switch', { name: /Plain links/ });
+    const flicker = plain.evaluate(async (input: HTMLInputElement) => {
+      const seen: boolean[] = [];
+      input.click();
+      for (let i = 0; i < 60; i += 1) {
+        await new Promise(requestAnimationFrame);
+        seen.push(input.checked);
+      }
+      return seen;
+    });
+    assert.deepEqual([...new Set(await flicker)], [false]);
+  }));
+
 appTest('works from the keyboard, and Escape puts it away', () =>
   watching('aqz-KE-bpKQ', async (it) => {
     const visible = () =>

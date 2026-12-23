@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { contrast, FIRST_OWN_COLORS, PREVIEWS, type Look, type OwnColors } from '../../../../../packages/core/src/themes.ts';
-import { sway } from '../sway.ts';
+import { sway, usePicked } from '../sway.ts';
 
 /** Below this, small print gets hard to read. */
 const READABLE = 4.5;
@@ -18,6 +18,7 @@ const WELLS: [keyof OwnColors, string][] = [
 
 export function LookSettings({ look }: { look: Look }) {
   const [colors, setColors] = useSmoothly(look.colors);
+  const [theme, setTheme] = usePicked(look.theme, (next) => sway.changeSettings({ look: { theme: next } }));
   const looks: [Look['theme'], string, OwnColors | null][] = [
     ['youtube', 'Same as YouTube', null],
     ['gray', 'Dark gray', PREVIEWS.gray],
@@ -29,9 +30,9 @@ export function LookSettings({ look }: { look: Look }) {
     <>
       <h2 id="look">Look</h2>
       <div class="looks" role="radiogroup" aria-labelledby="look">
-        {looks.map(([theme, name, shown]) => (
-          <label class="look" key={theme}>
-            <input type="radio" name="look" checked={look.theme === theme} onChange={() => sway.changeSettings({ look: { theme } })} />
+        {looks.map(([one, name, shown]) => (
+          <label class="look" key={one}>
+            <input type="radio" name="look" checked={theme === one} onChange={() => setTheme(one)} />
             <span class="preview" style={shown ? previewOf(shown) : HALVES} aria-hidden="true">
               <i />
               <i />
@@ -42,7 +43,7 @@ export function LookSettings({ look }: { look: Look }) {
           </label>
         ))}
       </div>
-      {look.theme === 'custom' && (
+      {theme === 'custom' && (
         <div style="margin-top: 14px">
           {WELLS.map(([part, name]) => (
             <label class="setting" key={part}>

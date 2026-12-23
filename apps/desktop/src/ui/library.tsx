@@ -11,7 +11,7 @@ import { sway } from './sway.ts';
 /** From this many on, looking for one by eye takes too long. */
 const MANY = 12;
 
-export function Library({ trouble, downloads }: { trouble: NonNullable<AppState['trouble']>; downloads: Item[] }) {
+export function Library({ trouble, connecting, downloads }: { trouble: NonNullable<AppState['trouble']>; connecting: boolean; downloads: Item[] }) {
   const back = useCameBack();
   const [wanted, setWanted] = useState('');
   const all = shelves(downloads);
@@ -33,8 +33,8 @@ export function Library({ trouble, downloads }: { trouble: NonNullable<AppState[
                   : 'Your connection works, but YouTube could not be reached.'}
           </p>
         </div>
-        <button class={back || !count ? 'go' : ''} onClick={() => sway.tryAgain()}>
-          {back ? 'Go to YouTube' : 'Try again'}
+        <button class={back || !count ? 'go' : ''} disabled={connecting} onClick={() => sway.tryAgain()}>
+          {connecting ? 'Connecting' : back ? 'Go to YouTube' : 'Try again'}
         </button>
       </div>
       {count >= MANY && <input type="search" placeholder="Search your videos" aria-label="Search your videos" value={wanted} onInput={(event) => setWanted(event.currentTarget.value)} />}

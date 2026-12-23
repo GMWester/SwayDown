@@ -309,7 +309,15 @@ function subtitleSource(info: RawInfo, key: string): RawSubtitle | null {
 
 const names = new Intl.DisplayNames(['en'], { type: 'language', languageDisplay: 'standard' });
 
+/** Languages YouTube translates into whose names the engine was built without. */
+const RARE: Record<string, string> = {
+  aa: 'Afar', ab: 'Abkhazian', ba: 'Bashkir', bo: 'Tibetan', crs: 'Seychellois Creole', dz: 'Dzongkha', fj: 'Fijian', gaa: 'Ga', gv: 'Manx',
+  iu: 'Inuktitut', kha: 'Khasi', kl: 'Greenlandic', lua: 'Luba-Lulua', luo: 'Luo', mfe: 'Mauritian Creole', new: 'Newari', os: 'Ossetian',
+  pam: 'Kapampangan', rn: 'Kirundi', sg: 'Sango', ss: 'Swati', tum: 'Tumbuka', ve: 'Venda', war: 'Waray',
+};
+
 export function languageName(code: string): string {
+  if (Object.hasOwn(RARE, code)) return RARE[code]!;
   try {
     return names.of(code) ?? code;
   } catch {

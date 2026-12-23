@@ -34,7 +34,7 @@ function Downloads({ downloads, open }: { downloads: AppState['downloads']; open
 function Bar() {
   const state = useAppState();
   if (!state) return null;
-  const { navigation, notice, trouble, panel, blocking, downloads, onScreen, playing } = state;
+  const { navigation, notice, trouble, connecting, panel, blocking, downloads, onScreen, playing } = state;
   const watched = downloads.find(({ id }) => id === playing);
   const download = onScreen === 'playlist' ? 'Download this playlist' : 'Download this video';
   const toggle = (section: Section) => (panel === section ? sway.closePanel() : sway.openPanel(section));
@@ -82,7 +82,7 @@ function Bar() {
           <Glyph name="sliders" />
         </button>
       </header>
-      {watched ? <Player key={watched.id} item={watched} downloads={downloads} home={trouble ? 'your videos' : 'YouTube'} /> : trouble && <Library trouble={trouble} downloads={downloads} />}
+      {watched ? <Player key={watched.id} item={watched} downloads={downloads} home={trouble ? 'your videos' : 'YouTube'} /> : trouble && <Library trouble={trouble} connecting={connecting} downloads={downloads} />}
     </>
   );
 }

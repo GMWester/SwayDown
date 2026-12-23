@@ -98,8 +98,6 @@ appTest('says when there is no connection, and gets going again', () =>
     await it.bar.getByText("You're offline").waitFor();
     const shown = () => it.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children[0]!.getVisible());
     assert.equal(await shown(), false, 'the empty YouTube page is out of the way');
-    await it.bar.getByRole('button', { name: 'Try again' }).click();
-    await it.bar.getByText("You're offline").waitFor();
     await it.app.context().setOffline(false);
     await it.bar.getByRole('button', { name: 'Go to YouTube' }).click();
     await until(shown, 'YouTube to be back');
