@@ -11,7 +11,8 @@ export interface Picture {
   at(x: number, y: number): [number, number, number];
 }
 
-const powershell = (script: string) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 30_000 }).trim();
+/** Takes its time on a slow machine, above all the first time. */
+const powershell = (script: string, timeout = 60_000) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout }).trim();
 
 /** Puts a small copy for people to look at beside the picture, with .jpg at the end of its name. */
 export function photographScreen(file: string): Picture {
@@ -31,11 +32,11 @@ export function photographScreen(file: string): Picture {
 }
 
 /**
- * Gets the window that covers the middle of the screen out of the way, and says whose it was. A new
- * Windows greets its first user with questions that fill the screen. Only for machines that are
- * thrown away afterwards, where nobody is there to answer them.
+ * Clears the desktop of a Windows nobody has used yet: its welcome screen, the Start menu that opens
+ * by itself, and any other window in the middle of the screen. Says what there was. Only for machines
+ * that are thrown away afterwards.
  */
-export function clearView(): string {
+export function clearDesktop(): string {
   return powershell(`Add-Type -Namespace Sway -Name Windows -MemberDefinition '
       [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long point);
       [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint which);
@@ -44,15 +45,19 @@ export function clearView(): string {
     Add-Type -AssemblyName System.Windows.Forms
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $middle = [long][int]($screen.Height / 2) * 4294967296 + [long][int]($screen.Width / 2)
-    $window = [Sway.Windows]::GetAncestor([Sway.Windows]::WindowFromPoint($middle), 2)
-    $id = [uint32]0
-    [void][Sway.Windows]::GetWindowThreadProcessId($window, [ref]$id)
-    $process = Get-Process -Id $id
-    "$($process.ProcessName) ($id): $($process.MainWindowTitle)"
-    if ($process.ProcessName -in 'WWAHost', 'CloudExperienceHostBroker', 'UserOOBEBroker', 'WebExperienceHostApp') { Stop-Process -Id $id -Force }
-    elseif ($process.ProcessName -ne 'SwayDown') { [void][Sway.Windows]::ShowWindowAsync($window, 6) }
-    # What else has a window, in case that was not it.
-    Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { "  $($_.ProcessName) ($($_.Id)): $($_.MainWindowTitle)" }`);
+    # Done when there has been nothing but the desktop itself for three seconds.
+    for ($clear = 0; $clear -lt 6; Start-Sleep -Milliseconds 500) {
+      $window = [Sway.Windows]::GetAncestor([Sway.Windows]::WindowFromPoint($middle), 2)
+      $id = [uint32]0
+      [void][Sway.Windows]::GetWindowThreadProcessId($window, [ref]$id)
+      $name = (Get-Process -Id $id).ProcessName
+      if ($name -eq 'explorer') { $clear += 1; continue }
+      $clear = 0
+      $name
+      if ($name -eq 'WWAHost') { Stop-Process -Id $id -Force }
+      elseif ($name -match 'StartMenu|Search|ShellExperience') { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }
+      else { [void][Sway.Windows]::ShowWindowAsync($window, 6) }
+    }`, 150_000);
 }
 
 /** Just enough of PNG for a screenshot: eight bits for each colour, not interlaced. */

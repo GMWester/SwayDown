@@ -68,7 +68,7 @@ async function fillScreen(folder: string, { window, youtube }: MainWindow): Prom
   const page = youtube.webContents;
   const wait = (time: number) => new Promise((done) => setTimeout(done, time));
   const until = async (check: () => boolean) => {
-    for (let i = 0; i < 300 && !check(); i += 1) await wait(100);
+    for (let i = 0; i < 900 && !check(); i += 1) await wait(100);
   };
   const html = '<body style="margin: 0; background: #2a9d4f"><div style="width: 300px; height: 200px; background: #2a9d4f"></div>';
   const address = `data:text/html,${encodeURIComponent(html)}`;

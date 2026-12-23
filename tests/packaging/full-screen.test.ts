@@ -7,13 +7,13 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { test } from 'node:test';
-import { clearView, photographScreen, showsTestPage, strangeEdges } from './picture.ts';
+import { before, test } from 'node:test';
+import { clearDesktop, photographScreen, showsTestPage, strangeEdges } from './picture.ts';
 
 const program = process.env['SWAYDOWN_APP'];
 const pictures = resolve('screens');
 
-async function until(check: () => boolean, what: string, timeout = 40_000): Promise<void> {
+async function until(check: () => boolean, what: string, timeout = 60_000): Promise<void> {
   const end = Date.now() + timeout;
   while (!check()) {
     if (Date.now() > end) throw new Error(`Gave up waiting for ${what}`);
@@ -24,8 +24,12 @@ async function until(check: () => boolean, what: string, timeout = 40_000): Prom
 /** The log is the only place where anybody can look at it. */
 const show = (file: string) => console.log(`${file}.jpg ${readFileSync(`${file}.jpg`).toString('base64')}`);
 
+before(() => {
+  if (program && process.env['CI'] && process.platform === 'win32') console.log('Cleared away:', clearDesktop() || 'nothing');
+});
+
 for (const scale of process.platform === 'win32' ? ['1', '1.5'] : ['']) {
-  test(`full screen is really full${scale && `, with the screen at ${Number(scale) * 100} %`}`, { skip: !program, timeout: 110_000 }, async () => {
+  test(`full screen is really full${scale && `, with the screen at ${Number(scale) * 100} %`}`, { skip: !program, timeout: 240_000 }, async () => {
     const work = mkdtempSync(join(tmpdir(), 'sway-full-'));
     mkdirSync(pictures, { recursive: true });
     const app = spawn(program!, scale ? [`--force-device-scale-factor=${scale}`] : [], {
@@ -37,13 +41,7 @@ for (const scale of process.platform === 'win32' ? ['1', '1.5'] : ['']) {
       for (const what of ['video', 'page']) {
         await until(() => existsSync(join(work, `${what}.ready`)), `the ${what} to fill the screen`);
         const file = join(pictures, `${what}${scale}.png`);
-        let picture = photographScreen(file);
-        for (let tries = 0; tries < 2 && !showsTestPage(picture) && process.env['CI'] && process.platform === 'win32'; tries += 1) {
-          show(file);
-          console.log('In the way:', clearView());
-          await new Promise((done) => setTimeout(done, 1500));
-          picture = photographScreen(file);
-        }
+        const picture = photographScreen(file);
         show(file);
         if (!showsTestPage(picture)) problems.push(`${what}: the test page is not on the screen, but ${picture.at(picture.width >> 1, picture.height >> 1).join(' ')}`);
         console.log(what, scale, `${picture.width}x${picture.height}`, readFileSync(join(work, `${what}.ready`), 'utf8'), strangeEdges(picture));
