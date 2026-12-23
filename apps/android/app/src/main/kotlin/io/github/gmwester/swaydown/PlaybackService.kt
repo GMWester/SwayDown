@@ -76,6 +76,12 @@ class PlaybackService : MediaSessionService(), Player.Listener {
         if (startInForegroundRequired) needed = true else if (needed) pauseAllPlayersAndStopSelf()
     }
 
+    /** Should Android end the app, it must not start this again by itself. Without the page there is nothing to play. */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        return START_NOT_STICKY
+    }
+
     /** Somebody swiped the app away. They want quiet, not a video without an app. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         app.diary.note("The app was swiped away")

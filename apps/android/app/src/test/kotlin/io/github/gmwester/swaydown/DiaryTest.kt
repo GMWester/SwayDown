@@ -43,6 +43,13 @@ class DiaryTest {
     }
 
     @Test
+    fun `an address never gets in, whoever wrote it into a message`() {
+        val diary = diary()
+        diary.note("SwayDown crashed: no such page: https://m.youtube.com/watch?v=aqz-KE-bpKQ&t=1, at YouTubePage.kt")
+        assertEquals("2026-12-23 14:03:10  SwayDown crashed: no such page: (address) at YouTubePage.kt", diary.text())
+    }
+
+    @Test
     fun `without a place to write it still notes`() {
         val diary = Diary(folder.root) { LocalDateTime.of(2026, 12, 23, 14, 3, 10) }
         diary.note("Playing")

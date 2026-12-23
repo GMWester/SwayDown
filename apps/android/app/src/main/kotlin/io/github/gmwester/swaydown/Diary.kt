@@ -20,7 +20,7 @@ class Diary(private val file: File, private val now: () -> LocalDateTime = Local
 
     @Synchronized
     fun note(what: String) {
-        val line = "${now().format(TIME)}  ${what.replace(Regex("\\s+"), " ").trim()}"
+        val line = "${now().format(TIME)}  ${what.replace(ADDRESS, "(address)").replace(Regex("\\s+"), " ").trim()}"
         lines += line
         try {
             if (lines.size > LENGTH) lines.removeFirst()
@@ -41,6 +41,7 @@ class Diary(private val file: File, private val now: () -> LocalDateTime = Local
 
     private companion object {
         const val LENGTH = 1000
+        val ADDRESS = Regex("https?://\\S+")
         val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     }
 }
