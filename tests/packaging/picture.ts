@@ -33,7 +33,7 @@ export function photographScreen(file: string): Picture {
 
 /**
  * Clears the desktop of a Windows nobody has used yet: its welcome screen, the Start menu that opens
- * by itself, and any other window in the middle of the screen. Says what there was. Only for machines
+ * by itself, and whatever else is in the middle of the screen or floats above it. Says what there was. Only for machines
  * that are thrown away afterwards.
  */
 export function clearDesktop(): string {
@@ -41,12 +41,21 @@ export function clearDesktop(): string {
       [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long point);
       [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint which);
       [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr window, int how);
+      [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+      [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
       [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
     Add-Type -AssemblyName System.Windows.Forms
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $middle = [long][int]($screen.Height / 2) * 4294967296 + [long][int]($screen.Width / 2)
-    # Done when there has been nothing but the desktop itself for three seconds.
-    for ($clear = 0; $clear -lt 6; Start-Sleep -Milliseconds 500) {
+    # Done when there has been nothing but the desktop itself for four seconds.
+    for ($clear = 0; $clear -lt 8; Start-Sleep -Milliseconds 500) {
+      # A small one that floats above everything else.
+      $small = [Sway.Windows]::FindWindow([NullString]::Value, 'System Properties')
+      if ([Sway.Windows]::IsWindowVisible($small)) {
+        $clear = 0
+        'System Properties'
+        [void][Sway.Windows]::ShowWindowAsync($small, 0)
+      }
       $window = [Sway.Windows]::GetAncestor([Sway.Windows]::WindowFromPoint($middle), 2)
       $id = [uint32]0
       [void][Sway.Windows]::GetWindowThreadProcessId($window, [ref]$id)

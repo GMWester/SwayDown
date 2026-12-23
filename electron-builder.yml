@@ -42,6 +42,8 @@ nsis:
   perMachine: false
   allowElevation: false
   allowToChangeInstallationDirectory: true
+  # One for each kind of processor, not a third with both in it.
+  buildUniversalInstaller: false
   include: apps/desktop/installer.nsh
 
 mac:
