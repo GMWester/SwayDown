@@ -19,12 +19,10 @@ jobs:
       - name: Take the newest finished app
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" -q '.workflow_runs[].id' | while read -r id; do
-            [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" -q '[.artifacts[] | select(.name == "for-virtual-phones")] | length')" = 1 ] && { echo "$id"; break; }
-          done)
+          run=51429824190
           echo "From run $run"
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
       - name: Start the phone
         run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs background
-# 8
+# 9

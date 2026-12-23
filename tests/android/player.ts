@@ -25,8 +25,8 @@ export function media({ url, headers }: Request): Answer | undefined {
 
 /**
  * The page of one video. In its address: `shape` is wide or tall, `loop` plays it for ever,
- * `next` is the video after it, `gap` the seconds in which there is no video at all before the next
- * one, `times` how often it plays before that, `asks` the seconds until it
+ * `next` is the video after it, `gap` lets it come with a page of its own after so many seconds
+ * without any video, `times` how often it plays before that, `asks` the seconds until it
  * asks whether somebody is there, and `fill` stretches the picture in full screen, so that its shape
  * leaves no bars.
  */
@@ -73,9 +73,8 @@ export function player(request: Request): Answer | undefined {
       // The next video, as YouTube's page does it: in the same page, and from a call for a new frame.
       const next = (id) => {
         if (!set.has('gap')) return requestAnimationFrame(() => go(id));
-        video.removeAttribute('src');
-        video.load();
-        setTimeout(() => requestAnimationFrame(() => go(id)), set.get('gap') * 1000);
+        video.remove();
+        setTimeout(() => (location.href = '/watch?v=' + id), set.get('gap') * 1000);
       };
       const go = (id) => {
         set.set('v', id);

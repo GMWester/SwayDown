@@ -32,10 +32,10 @@ phoneTest('the next videos start with the phone locked', async (phone) => {
   assert.deepEqual(phone.requests.filter(({ url }) => url.pathname === '/wide.webm').map(({ url }) => url.search).filter((one, index, all) => all.indexOf(one) === index), ['?first', '?second', '?last']);
 }, { site });
 
-phoneTest('the next video also starts when there is none for a while in between', async (phone) => {
+phoneTest('the next video also starts when it takes a while and brings a page of its own', async (phone) => {
   await watch(phone, '/watch?v=first&next=second&gap=12');
   await phone.key('SLEEP');
-  await until(async () => (await playing(phone)).video === 'second', 'the second video', 40_000);
+  await until(async () => (await playing(phone)).video === 'second' && (await playing(phone)).played > 0.5, 'the second video', 45_000);
   assert.ok((await progress(phone)) >= 3);
   // Without its place in the foreground Android would silence or end it sooner or later.
   assert.match(await shell(`dumpsys activity services ${PACKAGE}`), /PlaybackService[^]*isForeground=true/);
