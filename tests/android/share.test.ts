@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { html, phoneTest, shell, until, type Phone } from './harness.ts';
+import { API, html, phoneTest, shell, until, type Phone } from './harness.ts';
 import { player, playing } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
 
@@ -24,7 +24,7 @@ phoneTest('Copy and Share hand over the plain link', async (phone) => {
   assert.equal(await copied(phone), PLAIN);
   await phone.page.tap('#share');
   // Android shows what is about to be shared, since version 10.
-  if (Number(await shell('getprop ro.build.version.sdk')) >= 29) await until(async () => (await phone.screen()).includes(PLAIN), 'the link in the share window');
+  if (API >= 29) await until(async () => (await phone.screen()).includes(PLAIN), 'the link in the share window');
   else await until(async () => /START u0 \{act=android\.intent\.action\.CHOOSER/.test(await shell('logcat -d')), 'the share window');
 }, { site });
 

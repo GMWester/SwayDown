@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { html, type Answer, type Request } from '../stand-in/internet.ts';
-import { pause, shell, until, type Phone } from './harness.ts';
+import { API, PACKAGE, pause, shell, until, type Phone } from './harness.ts';
 
 const video = (name: string) => readFileSync(new URL(`../fixtures/media/${name}.webm`, import.meta.url));
 const videos: Record<string, Buffer> = { '/wide.webm': video('wide'), '/tall.webm': video('tall') };
@@ -134,8 +134,15 @@ export async function progress(phone: Phone): Promise<number> {
 
 /** A button for the sound, on the lock screen or on headphones. */
 export async function press(phone: Phone, button: 'Play' | 'Pause' | 'Next'): Promise<void> {
+  if (API >= 28) {
+    // Android gives headphones to whoever made the last sound, and takes a moment to notice.
+    await until(async () => (await shell(`dumpsys media_session | grep -i 'media button session is'`)).includes(PACKAGE), 'the headphones to belong to SwayDown');
+    return phone.key(`MEDIA_${button.toUpperCase()}`);
+  }
   // Android 8 has rules of its own for headphones. There it is the button in the notification.
-  if (Number(await shell('getprop ro.build.version.sdk')) >= 28) return phone.key(`MEDIA_${button.toUpperCase()}`);
-  await shell('input keyevent KEYCODE_WAKEUP; cmd statusbar expand-notifications');
-  await phone.tapText(button === 'Next' ? 'Seek to next item' : button);
+  await until(async () => {
+    await shell('input keyevent KEYCODE_WAKEUP; cmd statusbar expand-notifications');
+    await pause(700);
+    return phone.tapText(button === 'Next' ? 'Seek to next item' : button, 2000).then(() => true);
+  }, `the button ${button}`, 15_000);
 }

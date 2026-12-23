@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readPng, strangeEdges } from '../packaging/picture.ts';
-import { html, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { html, NO_TURNING, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { site, playing, watch } from './player.ts';
 
 /** The video, as the phone decodes it. */
@@ -47,7 +47,7 @@ phoneTest('a video in full screen covers the whole display, also around the came
     await until(upright, 'the display to turn back');
     await until(async () => (await size(phone))[1] < (await longSide()) - 60, 'the bars to have their place again');
     assert.equal((await playing(phone)).video, 'first');
-  }), { site });
+  }), { site, unless: NO_TURNING });
 
 phoneTest('a tall video fills the display upright', (phone) =>
   withCamera(async () => {
@@ -55,7 +55,7 @@ phoneTest('a tall video fills the display upright', (phone) =>
     await phone.page.tap('#full');
     await fillsDisplay(phone);
     assert.ok(await upright());
-  }), { site });
+  }), { site, unless: NO_TURNING });
 
 phoneTest('otherwise the page keeps clear of the bars and of the keyboard', async (phone) => {
   const height = await longSide();
@@ -65,7 +65,7 @@ phoneTest('otherwise the page keeps clear of the bars and of the keyboard', asyn
   await phone.page.touch('#field');
   await until(async () => (await size(phone))[1] < before - 200, 'the keyboard to take its place');
   assert.ok(await phone.page.evaluate(`document.querySelector('#field').getBoundingClientRect().bottom <= innerHeight`));
-}, { site: () => html('<div style="height: 90vh">Above</div><input id="field"><div style="height: 50vh">Below</div>', '<meta name="viewport" content="width=device-width">') });
+}, { site: () => html('<div style="height: 90vh">Above</div><input id="field"><div style="height: 50vh">Below</div>', '<meta name="viewport" content="width=device-width">'), unless: NO_TURNING });
 
 phoneTest('the display stays on for a video, and goes dark when only the sound is left', async (phone) => {
   const dark = async () => /mWakefulness=(Asleep|Dozing)/.test(await shell('dumpsys power | grep mWakefulness='));

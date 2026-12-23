@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { html, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+import { API, html, NO_TURNING, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 
 const site = ({ url }: { url: URL }) => html(`<h1>${url.pathname}</h1><a id="on" href="/watch?v=abc">A video</a>`);
 
@@ -12,16 +12,18 @@ phoneTest('without internet it says so, and goes on by itself once there is one'
   await until(async () => (await phone.screen()).includes("YouTube can't be reached"), 'the message', 20_000);
   await phone.internet.start();
   await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/'`), 'the page', 20_000);
-  assert.ok(!(await phone.screen()).includes("can't be reached"));
+  await until(async () => !(await phone.screen()).includes("can't be reached"), 'the message to go');
 }, { site, offline: true });
 
 phoneTest('the page stays as it is when the phone turns, turns dark, or the window is closed', async (phone) => {
   await phone.page.evaluate('window.mine = 1');
-  await shell('settings put system user_rotation 1');
-  await until(() => phone.page.evaluate('innerWidth > innerHeight'), 'the page to turn');
+  if (!NO_TURNING) {
+    await shell('settings put system user_rotation 1');
+    await until(() => phone.page.evaluate('innerWidth > innerHeight'), 'the page to turn');
+  }
   await shell('cmd uimode night yes');
   // Below Android 10 there is no such switch.
-  if (Number(await shell('getprop ro.build.version.sdk')) >= 29) {
+  if (API >= 29) {
     await until(() => phone.page.evaluate(`matchMedia('(prefers-color-scheme: dark)').matches`), 'the page to turn dark');
   }
   // Android closes windows nobody sees when it needs the memory. This makes it do so at once.

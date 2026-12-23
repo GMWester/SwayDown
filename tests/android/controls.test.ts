@@ -43,6 +43,7 @@ phoneTest('next is there when YouTube has a next video, and only then', async (p
   assert.ok((await controls())!.actions & NEXT);
   await press(phone, 'Next');
   await until(async () => (await playing(phone)).video === 'second', 'the second video');
+  await until(async () => (await controls())!.actions & NEXT, 'the button to be there again');
   await press(phone, 'Next');
   await until(async () => (await playing(phone)).video === 'last', 'the last video');
   await until(async () => !((await controls())!.actions & NEXT), 'the button to go');

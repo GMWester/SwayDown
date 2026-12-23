@@ -1,6 +1,7 @@
 // Runs the real app on a phone, with every address on the internet answered by the test.
 // The app is the one people get. Android lets the engine of one chosen app take orders from outside.
 
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,7 +29,7 @@ export interface Phone {
   /** The words on the display, outside the page. */
   screen(): Promise<string>;
   /** A finger on some words on the display, outside the page. */
-  tapText(words: string): Promise<void>;
+  tapText(words: string, patience?: number): Promise<void>;
   /** Turns one of the app's switches, as a person does, and comes back to the page. */
   flick(name: string): Promise<void>;
   /** Taps the app's icon, or comes back to the app. */
@@ -47,7 +48,15 @@ export interface PhoneOptions {
   radio?: boolean;
   /** For tests that need longer than most. */
   minutes?: number;
+  /** Why this phone cannot do it, if it cannot. */
+  unless?: string | false;
 }
+
+/** The phone's generation of Android, as the number that counts for apps: 26 is Android 8, 34 is 14. */
+export const API = Number(execFileSync('adb', ['shell', 'getprop ro.build.version.sdk'], { encoding: 'utf8' }));
+
+/** Google's virtual phone with Android 17 restarts whenever its display turns, and its slim version has no bars. */
+export const NO_TURNING = API >= 37 && 'this virtual phone cannot turn its display';
 
 const HOME = 'https://m.youtube.com/';
 /** Where the stand-in internet listens on this computer. */
@@ -57,7 +66,7 @@ after(() => rmSync(folder, { recursive: true, force: true }));
 
 /** A test on the phone. It starts with a newly installed app and ends with a look for crashes. */
 export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, options: PhoneOptions = {}): void {
-  test(name, { timeout: (options.minutes ?? 1.5) * 60_000 * patience }, async () => {
+  test(name, { timeout: (options.minutes ?? 1.5) * 60_000 * patience, skip: options.unless ?? false }, async () => {
     const closing: (() => unknown)[] = [];
     let where = async () => 'no page';
     try {
@@ -69,9 +78,16 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
       if (crashes) throw new Error(`The app crashed:\n${crashes}`);
     } catch (error) {
       const log = await adb('logcat', '-d').catch(() => '');
-      const diary = await shell(`cat /data/data/${PACKAGE}/files/diary.txt`).catch(() => 'no diary');
-      const windows = await focus().catch(() => '');
-      console.log(`--- ${name}\n${await crashLog()}\n${log.split('\n').filter((line) => /START u0|I Gecko {3}:|E Gecko {3}:|AndroidRuntime: [^V]/.test(line)).slice(-15).join('\n')}\n${diary}\n${windows.trim()}\n${await where()}`);
+      const lines = log.split('\n').filter((line) => /START u0|[IE] Gecko {3}:|AndroidRuntime: [^V]/.test(line) || (/Activity(Task)?Manager/.test(line) && line.includes(PACKAGE)));
+      const states = [
+        shell(`cat /data/data/${PACKAGE}/files/diary.txt`),
+        focus(),
+        shell(`dumpsys input_method | grep -oE '(mInputShown|mShowRequested|mServedView|mCurMethodId|mIsInputViewShown)=[^ ]*' | sort -u`),
+        shell(`dumpsys media_session | grep -iE -A2 'media button session is|audio playback'`),
+        where(),
+      ].map((state) => state.then((text) => text.trim(), (problem: Error) => problem.message.split('\n')[0]));
+      console.log([`--- ${name}`, await crashLog(), ...lines.slice(-24), ...(await Promise.all(states))].join('\n'));
+      console.log(`PHOTO ${name.replaceAll(/\W+/g, '-')} ${(await photo()).toString('base64')}`);
       throw error;
     } finally {
       for (const close of closing.reverse()) await close();
@@ -118,6 +134,8 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
       'cmd uimode night no',
       'input keyevent KEYCODE_WAKEUP',
       'wm dismiss-keyguard',
+      // The browser of the oldest test phone crashes, and says so in front of everything else.
+      'am force-stop org.chromium.webview_shell',
       'am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS',
       'logcat -b all -c',
     ].join('; ') + ' || true',
@@ -141,13 +159,13 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     if (!internet && !options.real) return;
     await until(async () => (await steering!.evaluate(`location.protocol === 'https:' && document.readyState === 'complete'`)), 'the first page');
     // uBlock Origin is late for it, and it is loaded once more. With blocking switched off it is not.
-    await until(() => steering!.evaluate(`Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse')?.get && document.readyState === 'complete'`), '', 3000).catch(() => {});
+    await until(() => steering!.evaluate(`Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse')?.get && document.readyState === 'complete'`), '', 6000).catch(() => {});
   };
   await connect();
 
-  const tapText = async (wanted: string) => {
+  const tapText = async (wanted: string, patience = 10_000) => {
     // Older versions of Android add to a switch's name whether it is on.
-    const place = await until(async () => (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted), `"${wanted}" on the display`);
+    const place = await until(async () => (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted), `"${wanted}" on the display`, patience);
     await shell(`input tap ${place.x} ${place.y}`);
   };
   return {
@@ -178,6 +196,7 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
       await shell(`am start -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
       await tapText(name);
       await shell('input keyevent KEYCODE_BACK');
+      await until(async () => (await focus()).includes('MainActivity'), 'the page to be on the display again');
       // The page is loaded anew with the switch as it is now.
       await until(() => steering!.evaluate(`!window.before && document.readyState === 'complete'`), 'the page to be loaded again');
     },
