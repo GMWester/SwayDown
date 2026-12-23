@@ -42,6 +42,9 @@ class DetailsActivity : ComponentActivity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(20))
+            // Before Android 9 the first thing that takes the focus gets it, which would be the details, and
+            // the page would open scrolled down to them.
+            isFocusableInTouchMode = true
             addView(text(getString(R.string.app_name), 24f), MATCH_PARENT, WRAP_CONTENT)
             addView(switch(Switch.BLOCKING, R.string.blocking, R.string.blocking_why))
             addView(switch(Switch.BACKGROUND, R.string.background, R.string.background_why))

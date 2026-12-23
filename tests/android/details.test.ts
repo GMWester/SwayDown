@@ -51,6 +51,16 @@ phoneTest('the details say what happened, and not what was watched', async (phon
   assert.doesNotMatch(text, /Video first|A channel|watch\?|youtube\.com/);
 }, { site });
 
+phoneTest('the page opens at its top, however much has happened', async (phone) => {
+  for (let times = 0; times < 5; times += 1) {
+    await phone.key('HOME');
+    await phone.open();
+  }
+  await openDetails();
+  const seen = await until(async () => /Block ads and trackers/.exec(await phone.screen())?.input, 'the switches');
+  assert.match(seen, /^SwayDown test\nBlock ads and trackers/m);
+}, { site });
+
 phoneTest('the details can be sent, and open from the app\'s icon', async (phone) => {
   await openDetails();
   await phone.tapText('Send details');

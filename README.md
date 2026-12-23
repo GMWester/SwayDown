@@ -53,7 +53,8 @@ SwayDown is not signed with a paid certificate, so each system warns you once.
 
 This version is there to find out whether the difficult parts work on real phones: signing in,
 watching without ads, and sound that goes on when the phone is locked. Real full screen, plain links
-and your subscriptions in the bar at the bottom are in it too. Downloads, swipes, the small player and themes are not; they come next.
+and your subscriptions in the bar at the bottom are in it too. Downloads, swipes, the small player and
+themes are not; they come next.
 
 You need Android 8 or newer and a 64-bit processor, which nearly every phone has. The test version is
 an app of its own, "SwayDown test". Remove it when the real one is there.
