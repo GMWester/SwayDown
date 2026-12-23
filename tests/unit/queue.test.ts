@@ -370,15 +370,21 @@ test('stopping everything at once also takes back what still waits', async () =>
 });
 
 test('after a good number of videos it takes its time, because YouTube only hands out so many an hour', async () => {
-  const { queue, running, asked } = make({ atOnce: 3, pace: { free: 2, pause: 150 } });
+  const pause = 400;
+  const began = Date.now();
+  /** When YouTube was asked about each video. Preparing the rest can take a slow machine much longer. */
+  const asked: number[] = [];
+  const describe = async (url: string) => {
+    asked.push(Date.now() - began);
+    return { ...fourK(), webpage_url: url };
+  };
+  const { queue } = make({ atOnce: 3, pace: { free: 2, pause }, tools: { describe } });
   queue.addAll(['a', 'b', 'c', 'd'].map((id) => ({ url: `https://www.youtube.com/watch?v=${id}`, title: id, wishes })));
-  await until(() => running.length === 2, 'the first two to start');
-  await new Promise((done) => setTimeout(done, 60));
-  assert.equal(asked.length, 2, 'the third waits although there is room for it');
-  await until(() => running.length === 3, 'the third to start after a pause');
-  assert.equal(asked.length, 3);
+  await until(() => asked.length === 3, 'the third to start after a pause');
+  assert.ok(asked[1]! < pause, `the first two go at once, not after ${asked[1]} ms`);
+  assert.ok(asked[2]! >= pause, `the third waits although there is room for it, and not just ${asked[2]} ms`);
   await queue.stopAll();
-  await new Promise((done) => setTimeout(done, 200));
+  await new Promise((done) => setTimeout(done, pause + 50));
   assert.equal(asked.length, 3, 'nothing starts after closing');
 });
 
