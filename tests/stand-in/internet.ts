@@ -19,6 +19,8 @@ export interface Answer {
   status?: number;
   headers?: Record<string, string>;
   body?: string | Buffer;
+  /** Milliseconds to wait before answering. */
+  after?: number;
 }
 
 /** Answers one request, or returns nothing for an empty page. */
@@ -46,8 +48,12 @@ export async function startInternet(site: Site, requests: Request[], proof: Proo
     requests.push(request);
     const reply = site(request) ?? { status: 204 };
     const answer = typeof reply === 'string' ? html(reply) : reply;
-    outgoing.writeHead(answer.status ?? 200, { 'cache-control': 'no-store', ...answer.headers });
-    outgoing.end(answer.body);
+    const send = () => {
+      outgoing.writeHead(answer.status ?? 200, { 'cache-control': 'no-store', ...answer.headers });
+      outgoing.end(answer.body);
+    };
+    if (answer.after) setTimeout(send, answer.after);
+    else send();
   });
   server.on('connection', (socket) => {
     sockets.add(socket);
