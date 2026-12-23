@@ -39,7 +39,7 @@ async function use({ plainLinks, background, shorts, subscriptions }: Switches):
   const inPage = [
     ...(plainLinks ? ['clean-share'] : []),
     ...(background ? ['keep-playing', 'off-screen'] : []),
-    ...(subscriptions ? ['subscriptions-in-bar'] : []),
+    subscriptions ? 'subscriptions-in-bar' : 'no-subscriptions-in-bar',
   ];
   const beside = (id: string, world: Script['world'], parts: Pick<Script, 'js' | 'css'>): Script => ({
     id,

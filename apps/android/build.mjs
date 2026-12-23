@@ -18,6 +18,7 @@ const { outputFiles } = await build({
     'keep-playing': 'packages/page/src/main-world/keep-playing.ts',
     'off-screen': 'packages/page/src/main-world/off-screen.ts',
     'subscriptions-in-bar': 'packages/page/src/main-world/subscriptions-in-bar.ts',
+    'no-subscriptions-in-bar': 'packages/page/src/main-world/no-subscriptions-in-bar.ts',
     'no-shorts-in-bar': 'packages/page/src/no-shorts-in-bar.css',
   },
   outdir: out,

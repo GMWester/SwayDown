@@ -7,6 +7,9 @@ interface Entry {
   pivotBarItemRenderer?: { pivotIdentifier?: string };
 }
 
+type Bar = (Entry | null)[];
+
+const HOME = 'FEwhat_to_watch';
 const SUBSCRIPTIONS = 'FEsubscriptions';
 
 /**
@@ -14,17 +17,27 @@ const SUBSCRIPTIONS = 'FEsubscriptions';
  * is where YouTube's app has them. Data without a bar, or with them in it, stays as it is.
  */
 export function addSubscriptions(answer: unknown, language: string): void {
-  // The bar comes by itself or along with a page.
-  for (const guide of [answer, inside(answer, 'guideResponse')]) {
-    for (const part of list(inside(guide, 'items'))) {
-      const bar = list(inside(inside(part, 'pivotBarRenderer'), 'items')) as (Entry | null)[];
-      if (bar.length && !bar.some((entry) => entry?.pivotBarItemRenderer?.pivotIdentifier === SUBSCRIPTIONS)) {
-        bar.splice(-1, 0, { pivotBarItemRenderer: subscriptions(wordFor(language)) });
-      }
-    }
+  for (const bar of bars(answer)) {
+    if (!bar.some(opens(SUBSCRIPTIONS))) bar.splice(-1, 0, { pivotBarItemRenderer: subscriptions(wordFor(language)) });
   }
 }
 
+/** Takes the subscriptions out of the bar, also when YouTube has put them there. */
+export function removeSubscriptions(answer: unknown): void {
+  for (const bar of bars(answer)) {
+    const at = bar.findIndex(opens(SUBSCRIPTIONS));
+    if (at >= 0) bar.splice(at, 1);
+  }
+}
+
+/** The bars in an answer, which come by themselves or along with a page. YouTube Music's has another home. */
+const bars = (answer: unknown): Bar[] =>
+  [answer, inside(answer, 'guideResponse')]
+    .flatMap((guide) => list(inside(guide, 'items')))
+    .map((part) => list(inside(inside(part, 'pivotBarRenderer'), 'items')) as Bar)
+    .filter((bar) => bar.some(opens(HOME)));
+
+const opens = (place: string) => (entry: Entry | null) => entry?.pivotBarItemRenderer?.pivotIdentifier === place;
 const inside = (one: unknown, name: string): unknown => (one as Record<string, unknown> | null | undefined)?.[name];
 const list = (one: unknown): unknown[] => (Array.isArray(one) ? one : []);
 

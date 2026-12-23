@@ -215,3 +215,28 @@ The app reads `/data/local/tmp/<package>-geckoview-config.yaml` once `am set-deb
 - [ ] **Step 2:** Read the whole change once as somebody who did not write it, against the spec's "What would make this a failure"
 - [ ] **Step 3:** README, "On your phone": getting the file, allowing the installation, what to try, and how to send the details
 - [ ] **Step 4:** All tests on Android 8, 14 and 17, then give the person the file for their phone with the four questions from the spec
+
+---
+
+### Task 10: Subscriptions in the bar at the bottom, Shorts optional there
+
+Asked for on 2026-12-23, while the test app was being finished.
+
+**Files:**
+- Create: `packages/core/src/bottom-bar.ts`, `packages/core/src/subscriptions-words.json`,
+  `packages/page/src/main-world/{page-data,subscriptions-in-bar,no-subscriptions-in-bar}.ts`,
+  `packages/page/src/no-shorts-in-bar.css`
+- Modify: `apps/android/build.mjs`, `apps/android/extension/{background,messages}.ts`, `Settings.kt`,
+  `Engine.kt`, `DetailsActivity.kt`, `strings.xml`
+- Test: `tests/unit/bottom-bar.test.ts`, `tests/android/bar.test.ts`
+
+**Interfaces:**
+- Produces: `addSubscriptions(answer: unknown, language: string): void` and
+  `removeSubscriptions(answer: unknown): void`, which change YouTube's data in place;
+  `changeData(change: (answer: unknown) => void): void` for scripts inside the page;
+  `Switch.SHORTS` and `Switch.SUBSCRIPTIONS`.
+
+- [x] The entry stands before the last one, is made like its neighbours, and has YouTube's own word
+- [x] It is there once when YouTube has it itself, and not in YouTube Music's bar
+- [x] Without an account it leads to signing in
+- [x] Both switches work, on Android 8, 14, 16 and 17

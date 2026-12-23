@@ -65,7 +65,8 @@ phoneTest('otherwise the page keeps clear of the bars and of the keyboard', asyn
   await phone.page.touch('#field');
   // As in Firefox, the page keeps its size. The part of it that can be seen gets smaller.
   await until(async () => (await phone.page.evaluate<number>('visualViewport.height * devicePixelRatio')) < before - 200, 'the keyboard to take its place');
-  await shell('input text hello');
+  // Letter by letter, as a person types. All at once they can overtake each other in the engine.
+  for (const letter of 'hello') await shell(`input text ${letter}`);
   await until(
     () => phone.page.evaluate(`document.querySelector('#field').value === 'hello' && document.querySelector('#field').getBoundingClientRect().bottom <= visualViewport.offsetTop + visualViewport.height + 10`),
     'the field to be in sight',

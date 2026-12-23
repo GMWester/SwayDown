@@ -2,6 +2,7 @@
 // page builds the bar from, so that it draws, marks and opens the entry as it does its own.
 
 import { addSubscriptions } from '../../../core/src/bottom-bar.ts';
+import { changeData } from './page-data.ts';
 
 declare global {
   interface Window {
@@ -12,23 +13,7 @@ declare global {
 
 const tell = (name: string) => window.ytcfg?.get?.(name);
 
-function add<Answer>(answer: Answer): Answer {
-  try {
-    addSubscriptions(answer, String(tell('HL')));
-  } catch (error) {
-    // Better a bar without them than a page without its data.
-    console.error('SwayDown could not add the subscriptions to the bar', error);
-  }
-  return answer;
-}
-
-// The page reads its data in both ways, and which one it takes for the bar may change.
-JSON.parse = new Proxy(JSON.parse, {
-  apply: (target, self, given) => add(Reflect.apply(target, self, given)),
-});
-Response.prototype.json = new Proxy(Response.prototype.json, {
-  apply: (target, self, given) => (Reflect.apply(target, self, given) as Promise<unknown>).then(add),
-});
+changeData((answer) => addSubscriptions(answer, String(tell('HL'))));
 
 // Without an account YouTube shows an empty page there. Signing in leads on to the subscriptions.
 addEventListener(

@@ -6,9 +6,11 @@ import type { Answer, Request } from '../stand-in/internet.ts';
 import { html, phoneTest, until, type Phone } from './harness.ts';
 
 const guide = readFileSync(new URL('../fixtures/phone-guide.json', import.meta.url), 'utf8');
+/** The same, should YouTube have the subscriptions in it itself. */
+const guideWithThem = guide.replaceAll('FEshorts', 'FEsubscriptions').replaceAll('pivot-shorts', 'pivot-own').replaceAll('"Shorts"', '"Subscriptions"');
 
-const site = (account: boolean) => ({ url }: Request): Answer => {
-  if (url.pathname === '/youtubei/v1/guide') return { headers: { 'content-type': 'application/json' }, body: guide };
+const site = (account: boolean, data = guide) => ({ url }: Request): Answer => {
+  if (url.pathname === '/youtubei/v1/guide') return { headers: { 'content-type': 'application/json' }, body: data };
   return html(
     `<h1>${url.pathname}</h1>
     <ytm-pivot-bar-renderer></ytm-pivot-bar-renderer>
@@ -45,6 +47,12 @@ phoneTest('the bar at the bottom has the subscriptions, and they open like the r
   await until(() => phone.page.evaluate(`document.querySelector('h1').textContent === '/feed/subscriptions'`), 'the subscriptions');
   assert.equal(await phone.page.evaluate('window.mark'), 1, 'without loading the page anew');
 }, { site: site(true) });
+
+phoneTest('subscriptions YouTube has in the bar itself are there once, and the switch takes them out too', async (phone) => {
+  assert.deepEqual(await bar(phone), ['Home', 'Subscriptions', 'Library']);
+  await phone.flick('Subscriptions');
+  assert.deepEqual(await bar(phone), ['Home', 'Library']);
+}, { site: site(true, guideWithThem) });
 
 phoneTest('without an account the subscriptions lead to signing in, and from there back to them', async (phone) => {
   await bar(phone);

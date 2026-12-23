@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { addSubscriptions } from '../../packages/core/src/bottom-bar.ts';
+import { addSubscriptions, removeSubscriptions } from '../../packages/core/src/bottom-bar.ts';
 
 interface Entry {
   pivotBarItemRenderer: { pivotIdentifier: string; title: { runs: { text: string }[] }; navigationEndpoint: { commandMetadata: { webCommandMetadata: { url: string } } } };
@@ -48,18 +48,40 @@ test('when YouTube has them itself, they are there once', () => {
   assert.deepEqual(names(bar), ['FEwhat_to_watch', 'FEshorts', 'FEsubscriptions', 'FElibrary']);
 });
 
+test('they can be taken out, whoever put them there', () => {
+  const bar = guide();
+  addSubscriptions(bar, 'en');
+  removeSubscriptions(bar);
+  assert.deepEqual(names(bar), ['FEwhat_to_watch', 'FEshorts', 'FElibrary']);
+  removeSubscriptions(bar);
+  assert.deepEqual(names(bar), ['FEwhat_to_watch', 'FEshorts', 'FElibrary']);
+});
+
 test('the bar may also come along with a page', () => {
   const page = { contents: {}, guideResponse: guide() };
   addSubscriptions(page, 'en');
   assert.equal(names(page.guideResponse)[2], 'FEsubscriptions');
+  removeSubscriptions(page);
+  assert.deepEqual(names(page.guideResponse), names(guide()));
+});
+
+test('YouTube Music has a bar like it, which is left alone', () => {
+  const music = guide();
+  const [home, explore, library] = music.items[0].pivotBarRenderer.items;
+  home!.pivotBarItemRenderer.pivotIdentifier = 'FEmusic_home';
+  explore!.pivotBarItemRenderer.pivotIdentifier = 'FEmusic_explore';
+  library!.pivotBarItemRenderer.pivotIdentifier = 'FEmusic_library_landing';
+  const before = structuredClone(music);
+  addSubscriptions(music, 'en');
+  assert.deepEqual(music, before);
 });
 
 test('everything else stays as it is', () => {
   const others = [null, undefined, 7, 'items', [], {}, { items: 'none' }, { items: [null, 7, {}] }, { items: [{ pivotBarRenderer: null }, { pivotBarRenderer: {} }, { pivotBarRenderer: { items: [] } }] }, { guideResponse: null }, { items: [{ pivotBarRenderer: { items: [null, {}] } }] }];
-  for (const other of others.slice(0, -1)) {
+  for (const other of others) {
     const before = structuredClone(other);
     addSubscriptions(other, 'en');
+    removeSubscriptions(other);
     assert.deepEqual(other, before);
   }
-  assert.doesNotThrow(() => addSubscriptions(others.at(-1), 'en'));
 });
