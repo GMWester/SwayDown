@@ -38,7 +38,7 @@ for (const scale of process.platform === 'win32' ? ['1', '1.5'] : ['']) {
         await until(() => existsSync(join(work, `${what}.ready`)), `the ${what} to fill the screen`);
         const file = join(pictures, `${what}${scale}.png`);
         let picture = photographScreen(file);
-        for (let tries = 0; tries < 3 && !showsTestPage(picture) && process.env['CI'] && process.platform === 'win32'; tries += 1) {
+        for (let tries = 0; tries < 2 && !showsTestPage(picture) && process.env['CI'] && process.platform === 'win32'; tries += 1) {
           show(file);
           console.log('In the way:', clearView());
           await new Promise((done) => setTimeout(done, 1500));

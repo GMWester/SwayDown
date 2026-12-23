@@ -11,7 +11,7 @@ export interface Picture {
   at(x: number, y: number): [number, number, number];
 }
 
-const powershell = (script: string) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
+const powershell = (script: string) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 30_000 }).trim();
 
 /** Puts a small copy for people to look at beside the picture, with .jpg at the end of its name. */
 export function photographScreen(file: string): Picture {
@@ -31,14 +31,15 @@ export function photographScreen(file: string): Picture {
 }
 
 /**
- * Ends the program whose window covers the middle of the screen, and says which it was. A new Windows
- * greets its first user with questions that fill the screen. Only for machines that are thrown away
- * afterwards, where nobody is there to answer them.
+ * Gets the window that covers the middle of the screen out of the way, and says whose it was. A new
+ * Windows greets its first user with questions that fill the screen. Only for machines that are
+ * thrown away afterwards, where nobody is there to answer them.
  */
 export function clearView(): string {
   return powershell(`Add-Type -Namespace Sway -Name Windows -MemberDefinition '
       [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long point);
       [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint which);
+      [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr window, int how);
       [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
     Add-Type -AssemblyName System.Windows.Forms
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -48,7 +49,10 @@ export function clearView(): string {
     [void][Sway.Windows]::GetWindowThreadProcessId($window, [ref]$id)
     $process = Get-Process -Id $id
     "$($process.ProcessName) ($id): $($process.MainWindowTitle)"
-    if ($process.ProcessName -notin 'SwayDown', 'explorer', 'csrss', 'dwm') { Stop-Process -Id $id -Force }`);
+    if ($process.ProcessName -in 'WWAHost', 'CloudExperienceHostBroker', 'UserOOBEBroker', 'WebExperienceHostApp') { Stop-Process -Id $id -Force }
+    elseif ($process.ProcessName -ne 'SwayDown') { [void][Sway.Windows]::ShowWindowAsync($window, 6) }
+    # What else has a window, in case that was not it.
+    Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { "  $($_.ProcessName) ($($_.Id)): $($_.MainWindowTitle)" }`);
 }
 
 /** Just enough of PNG for a screenshot: eight bits for each colour, not interlaced. */
