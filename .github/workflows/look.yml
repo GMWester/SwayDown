@@ -24,5 +24,6 @@ jobs:
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
       - name: Start the phone
         run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
-      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" PHONE_LOG=MediaControl:5 PHONE_SETTING='dom.audio_session.enabled: false' node tests/android/run.mjs real-media
-# 20
+      - run: |
+          PATH="$ANDROID_HOME/platform-tools:$PATH" PHONE_LOG=MediaControl:5 PHONE_SETTING='dom.audio_session.enabled: false' node tests/android/run.mjs real-media
+# 21
