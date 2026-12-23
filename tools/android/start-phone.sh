@@ -20,8 +20,9 @@ nohup "$ANDROID_HOME/emulator/emulator" -avd tests -no-window -no-audio -no-boot
 timeout 60 adb wait-for-device || { tail -20 emulator.log; exit 1; }
 for _ in $(seq 150); do
   if [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ]; then
-    # Nothing on the phone itself should move while a test looks at it.
-    adb shell 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put system screen_off_timeout 1800000; svc power stayon true'
+    # Nothing on the phone itself should move while a test looks at it, and nothing that crashes
+    # there should put a window in front of it.
+    adb shell 'settings put global hide_error_dialogs 1; svc bluetooth disable; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put system screen_off_timeout 1800000; svc power stayon true'
     echo "Ready after $SECONDS s: Android $(adb shell getprop ro.build.version.release)"
     exit 0
   fi

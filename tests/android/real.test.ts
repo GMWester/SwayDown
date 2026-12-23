@@ -6,9 +6,6 @@ import { PACKAGE, pause, phoneTest, shell, type Phone } from './harness.ts';
 
 mkdirSync('build/photos', { recursive: true });
 
-/** Goes there without waiting for the page to be complete, which YouTube's never quite are. */
-const go = (phone: Phone, address: string) => phone.page.evaluate(`void (location.href = ${JSON.stringify(address)})`);
-
 async function look(phone: Phone, name: string, code: string): Promise<void> {
   await pause(9000);
   const photo = await phone.photo();
@@ -18,20 +15,25 @@ async function look(phone: Phone, name: string, code: string): Promise<void> {
   console.log(`PHOTO ${name} ${photo.toString('base64')}`);
 }
 
+const PAGE = '[location.href, document.title, innerWidth, innerHeight, document.body.innerText.slice(0, 300)]';
+
 phoneTest('the real YouTube', async (phone) => {
+  const step = async (name: string, run: () => Promise<unknown>, code = PAGE) => {
+    await run().catch((error: Error) => console.log(`STEP ${name}: ${error.message}`));
+    await look(phone, name, code);
+  };
   // Small enough to print into the log.
   await shell('wm size 540x1170; wm density 210');
-  const page = '[location.href, document.title, innerWidth, innerHeight, document.body.innerText.slice(0, 300)]';
-  await look(phone, 'start', page);
+  await step('start', async () => {});
   // Where Europe is asked about cookies first.
-  await phone.page.evaluate(`[...document.querySelectorAll('button')].find((one) => /reject all|accept all/i.test(one.textContent + one.ariaLabel))?.click()`);
-  await look(phone, 'home', page);
-  await go(phone, '/results?search_query=big+buck+bunny');
-  await look(phone, 'search', `[...document.querySelectorAll('a[href*="/watch"]')].length`);
-  await go(phone, '/watch?v=aqz-KE-bpKQ');
-  await look(phone, 'watch', `(() => { const video = document.querySelector('video'); return [document.title, video && [video.currentTime, video.paused, video.videoWidth, video.videoHeight, video.error?.code], typeof ytInitialPlayerResponse === 'object' && [Object.keys(ytInitialPlayerResponse), ytInitialPlayerResponse.playabilityStatus?.status, ytInitialPlayerResponse.playabilityStatus?.reason]]; })()`);
-  await go(phone, 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F');
-  await look(phone, 'sign-in', '[location.hostname, document.title, document.body.innerText.slice(0, 400)]');
+  await step('home', () => phone.page.evaluate(`[...document.querySelectorAll('button')].find((one) => /reject all|accept all/i.test(one.textContent + one.ariaLabel))?.click()`));
+  // The way a person does it.
+  await step('search-open', () => phone.page.touch('[aria-label="Search YouTube"]'));
+  await step('search', () => shell('input text "big%sbuck%sbunny"; input keyevent KEYCODE_ENTER'), `[location.href, document.querySelectorAll('a[href*="/watch"]').length]`);
+  await step('watch', () => phone.page.touch('ytm-search a[href*="/watch"], a[href*="/watch"]'), `(() => { const video = document.querySelector('video'); return [location.href, document.title, video && [video.currentTime, video.paused, video.videoWidth, video.videoHeight, video.error?.code], document.body.innerText.slice(0, 200)]; })()`);
+  await step('sign-in', () => shell(`am start -a android.intent.action.MAIN -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity; input keyevent KEYCODE_BACK`));
+  await step('account', () => phone.page.evaluate(`void setTimeout(() => (location.href = 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fm.youtube.com%2F'))`));
   console.log(`DIARY\n${await shell(`cat /data/data/${PACKAGE}/files/diary.txt`)}`);
+  console.log((await shell('logcat -d')).split('\n').filter((line) => /[IWE] Gecko|ANR|not responding|START u0/.test(line)).slice(-40).join('\n'));
   await shell('wm size reset; wm density reset');
-}, { real: true, minutes: 5 });
+}, { real: true, minutes: 8 });

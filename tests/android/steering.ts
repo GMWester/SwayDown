@@ -1,5 +1,7 @@
 // Steers the engine inside the app through its own test interface, WebDriver BiDi.
 
+import { patience } from './phone.ts';
+
 interface Reply {
   type: 'success' | 'error' | 'event';
   id?: number;
@@ -50,7 +52,17 @@ export class Steering {
     if (this.#socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error('The app went away'));
     const id = ++this.#last;
     this.#socket.send(JSON.stringify({ id, method, params }));
-    return new Promise((done, failed) => this.#waiting.set(id, { done: (result) => done(result as Result), failed }));
+    return new Promise((done, failed) => {
+      const clock = setTimeout(() => {
+        this.#waiting.delete(id);
+        failed(new Error(`The engine did not answer ${method}`));
+      }, 20_000 * patience);
+      const answered = <Value>(then: (value: Value) => void) => (value: Value) => {
+        clearTimeout(clock);
+        then(value);
+      };
+      this.#waiting.set(id, { done: answered((result: unknown) => done(result as Result)), failed: answered(failed) });
+    });
   }
 
   /** The one page the app shows. */

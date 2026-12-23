@@ -149,7 +149,7 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   closing.push(() => steering?.close());
   const open = async () => {
     // The browser of the oldest test phone crashes, and says so in front of everything else.
-    if (API < 28) await shell('am force-stop org.chromium.webview_shell; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS');
+    await shell(`${API < 28 ? 'am force-stop org.chromium.webview_shell; ' : ''}am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS`);
     await shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
     await until(async () => (await focus()).includes('MainActivity'), 'the app to be on the display');
   };

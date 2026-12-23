@@ -27,4 +27,4 @@ jobs:
       - name: Start the phone
         run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs real
-# 2
+# 3
