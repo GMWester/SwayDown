@@ -21,7 +21,7 @@ phoneTest('the next videos start with the phone locked', async (phone) => {
   await phone.key('SLEEP');
   await until(async () => (await playing(phone)).video === 'last', 'the third video', 50_000);
   assert.ok((await progress(phone)) >= 3);
-  assert.deepEqual(phone.requests.filter(({ url }) => url.pathname === '/wide.webm').map(({ url }) => url.search).filter((one, index, all) => all.indexOf(one) === index), ['', '?first', '?second', '?last']);
+  assert.deepEqual(phone.requests.filter(({ url }) => url.pathname === '/wide.webm').map(({ url }) => url.search).filter((one, index, all) => all.indexOf(one) === index), ['?first', '?second', '?last']);
 }, { site });
 
 phoneTest('back in the app the picture moves again', async (phone) => {

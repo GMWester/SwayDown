@@ -133,10 +133,11 @@ export function showsTestPage({ width, height, at }: Picture): boolean {
   return at(width >> 1, height >> 1).every((part, i) => Math.abs(part - TEST_PAGE[i]!) < 45);
 }
 
-/** What differs from the middle of the picture on its outermost lines. Empty when nothing does. */
-export function strangeEdges({ width, height, at }: Picture, lines = 3): string[] {
-  const middle = at(width >> 1, height >> 1);
-  const same = (x: number, y: number) => at(x, y).every((part, i) => Math.abs(part - middle[i]!) <= 3);
+/** What differs from a colour, the one in the middle by itself, on the picture's outermost lines. Empty when nothing does. */
+export function strangeEdges({ width, height, at }: Picture, lines = 3, colour?: readonly [number, number, number]): string[] {
+  const expected = colour ?? at(width >> 1, height >> 1);
+  // Phones decode the same video a little differently.
+  const same = (x: number, y: number) => at(x, y).every((part, i) => Math.abs(part - expected[i]!) <= (colour ? 12 : 3));
   const found: string[] = [];
   const look = (name: string, length: number, place: (along: number, line: number) => [number, number]) => {
     for (let one = 0; one < lines; one += 1) {

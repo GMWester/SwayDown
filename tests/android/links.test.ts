@@ -49,6 +49,8 @@ phoneTest('signing in stays in the app and lasts', async (phone) => {
   assert.equal(await phone.page.evaluate(`typeof PublicKeyCredential`), 'undefined');
   await phone.page.tap('#go');
   await until(() => phone.page.evaluate(`document.querySelector('#who')?.textContent === 'LOGIN_INFO=mine'`), 'YouTube, signed in');
+  // The engine takes a moment to put a new sign-in on the disk.
+  await pause(2000);
   await phone.restart();
   assert.equal(await phone.page.evaluate(`document.querySelector('#who').textContent`), 'LOGIN_INFO=mine');
   assert.equal((await opened()).length, 0);

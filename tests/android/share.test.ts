@@ -25,7 +25,7 @@ phoneTest('Copy and Share hand over the plain link', async (phone) => {
   await phone.page.tap('#share');
   // Android shows what is about to be shared, since version 10.
   if (Number(await shell('getprop ro.build.version.sdk')) >= 29) await until(async () => (await phone.screen()).includes(PLAIN), 'the link in the share window');
-  else await until(async () => /Chooser|Resolver/.test(await shell('dumpsys window | grep mCurrentFocus')), 'the share window');
+  else await until(async () => /START u0 \{act=android\.intent\.action\.CHOOSER/.test(await shell('logcat -d')), 'the share window');
 }, { site });
 
 phoneTest('a button for another site takes the plain link there', async (phone) => {

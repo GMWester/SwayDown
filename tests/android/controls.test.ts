@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { adb } from './phone.ts';
 import { PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
-import { site, playing, progress, watch } from './player.ts';
+import { playing, press, progress, site, watch } from './player.ts';
 
 const NEXT = 32;
 
@@ -26,10 +26,10 @@ phoneTest('the lock screen shows what plays, and pauses and plays it', async (ph
   // Android asks before an app may show messages, but not for these controls.
   assert.match(await shell('dumpsys notification --noredact'), new RegExp(`NotificationRecord\\(.*pkg=${PACKAGE}`));
 
-  await phone.key('MEDIA_PAUSE');
+  await press(phone, 'Pause');
   await until(() => paused(phone), 'the video to stop');
   await shows(PAUSED);
-  await phone.key('MEDIA_PLAY');
+  await press(phone, 'Play');
   await until(async () => !(await paused(phone)), 'the video to go on');
   await shows(PLAYING);
   assert.ok((await progress(phone)) >= 3);
@@ -41,9 +41,9 @@ phoneTest('next is there when YouTube has a next video, and only then', async (p
   await phone.key('SLEEP');
   await shows(PLAYING);
   assert.ok((await controls())!.actions & NEXT);
-  await phone.key('MEDIA_NEXT');
+  await press(phone, 'Next');
   await until(async () => (await playing(phone)).video === 'second', 'the second video');
-  await phone.key('MEDIA_NEXT');
+  await press(phone, 'Next');
   await until(async () => (await playing(phone)).video === 'last', 'the last video');
   await until(async () => !((await controls())!.actions & NEXT), 'the button to go');
   assert.match((await controls())!.shows, /^Video last/);
@@ -54,7 +54,7 @@ phoneTest('the phone stays awake for the sound and no longer', async (phone) => 
   await watch(phone, '/watch?v=first&loop');
   await phone.key('SLEEP');
   await until(awake, 'the phone to stay awake');
-  await phone.key('MEDIA_PAUSE');
+  await press(phone, 'Pause');
   await until(() => paused(phone), 'the video to stop');
   await pause(33_000);
   assert.equal(await awake(), false);

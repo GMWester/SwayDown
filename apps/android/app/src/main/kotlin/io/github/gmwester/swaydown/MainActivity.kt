@@ -95,7 +95,6 @@ class MainActivity : ComponentActivity(), YouTubePage.Window {
     override fun onStop() {
         super.onStop()
         page.window = null
-        page.keep()
         frame.removeCallbacks(nextTry)
     }
 

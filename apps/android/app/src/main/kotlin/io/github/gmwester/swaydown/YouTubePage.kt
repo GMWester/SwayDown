@@ -48,13 +48,15 @@ class YouTubePage(private val app: SwayDown) :
             app.diary.note(if (shown != null) "On the display" else if (dark) "Off the display, which is dark" else "Off the display")
             if (shown == null) {
                 if (!app.settings[Switch.BACKGROUND]) app.stopPlaying()
+                // Asks for the latest state, which is kept as soon as it comes.
+                if (session.isOpen) session.flushSessionState()
                 return
             }
             shown.drawn(painted)
             shown.unreachable(failed != null)
             shown.fullScreen(fullScreen)
             shown.keepDisplayOn(moving)
-            if (gone) comeBack()
+            if (gone) comeBack(address)
         }
 
     /**
@@ -112,17 +114,17 @@ class YouTubePage(private val app: SwayDown) :
         if (session.isOpen) return
         app.diary.note(if (again) "SwayDown started again, with the page from before" else "SwayDown started")
         if (again) state = read()
-        comeBack()
+        comeBack(null)
     }
 
-    private fun comeBack() {
+    /** Opens the page as it was. The engine tells its state only now and then, so the address may be newer. */
+    private fun comeBack(address: String?) {
         gone = false
         session.open(app.engine.runtime)
         app.engine.whenReady {
-            when (val before = state) {
-                null -> session.loadUri(START)
-                else -> session.restoreState(before)
-            }
+            val before = state
+            if (before != null) session.restoreState(before)
+            if (before == null || (address != null && before.getOrNull(before.currentIndex)?.uri != address)) session.loadUri(address ?: START)
         }
     }
 
@@ -149,15 +151,6 @@ class YouTubePage(private val app: SwayDown) :
         session.loadUri(address)
     }
 
-    /** Keeps the page for the case that Android ends the app while nobody looks. */
-    fun keep() {
-        try {
-            state?.let { saved.writeText(it.toString()) }
-        } catch (_: IOException) {
-            // Then it begins at the first page.
-        }
-    }
-
     private fun read(): GeckoSession.SessionState? = try {
         GeckoSession.SessionState.fromString(saved.readText())
     } catch (_: IOException) {
@@ -170,6 +163,13 @@ class YouTubePage(private val app: SwayDown) :
 
     override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) {
         this.state = GeckoSession.SessionState(state)
+        // Android may end the app while nobody looks. The page is there again afterwards.
+        if (window != null) return
+        try {
+            saved.writeText(state.toString())
+        } catch (_: IOException) {
+            // Then it begins at the first page.
+        }
     }
 
     override fun onLocationChange(session: GeckoSession, url: String?, perms: List<ContentPermission>, hasUserGesture: Boolean) {
@@ -238,9 +238,10 @@ class YouTubePage(private val app: SwayDown) :
     fun video(playing: Boolean, width: Int, height: Int, drawn: Int, dropped: Int) {
         if (width > 0 && height > 0) {
             wide = width > height
-            // Once for every video and every change of its quality.
-            if (picture != width to height || !playing) app.diary.note("Picture $width x $height, $drawn frames shown, $dropped left out")
-            picture = if (playing) width to height else null
+            // Once for every video and every change of its quality, and once when it stops.
+            val now = if (playing) width to height else null
+            if (picture != now) app.diary.note("Picture $width x $height, $drawn frames shown, $dropped left out")
+            picture = now
         }
         moves(playing && width > 0)
     }
@@ -281,7 +282,7 @@ class YouTubePage(private val app: SwayDown) :
         drawn(false)
         moves(false)
         if (fullScreen) onFullScreen(session, false)
-        if (window != null) comeBack()
+        if (window != null) comeBack(address)
     }
 
     private companion object {

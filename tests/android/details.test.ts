@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { html, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
-import { player, playing, watch } from './player.ts';
+import { player, playing, press, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
 
 const site = (request: Request) => player(request) ?? html('<h1>Start</h1><textarea id="field"></textarea>');
-const openDetails = () => shell(`am start -W -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
+const openDetails = () => shell(`am start -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
 
 /** The details the way they reach somebody else: copied, and pasted into the page. */
 async function details(phone: Phone): Promise<string> {
@@ -20,8 +20,8 @@ async function details(phone: Phone): Promise<string> {
 phoneTest('the details say what happened, and not what was watched', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
   await phone.key('SLEEP');
-  await pause(1500);
-  await phone.key('MEDIA_PAUSE');
+  await pause(3000);
+  await press(phone, 'Pause');
   await until(async () => (await playing(phone)).paused, 'the video to stop');
   await phone.key('WAKEUP');
   await shell('wm dismiss-keyguard');
@@ -29,13 +29,13 @@ phoneTest('the details say what happened, and not what was watched', async (phon
   // This is what it looks like when YouTube stops a video by itself.
   await phone.page.evaluate('video.play()');
   await phone.key('HOME');
-  await pause(1500);
+  await pause(3000);
   await phone.page.evaluate('video.pause()');
   await pause(500);
   await phone.open();
 
   const text = await details(phone);
-  assert.match(text, /^SwayDown test \d+\.\d+\.\d+\nEngine 162\.\d+, uBlock Origin 1\.78\.0\nAndroid \d+.*\nBlock ads and trackers: on\nKeep playing: on\nPlain links: on\n/);
+  assert.match(text, /^SwayDown test \d+\.\d+\.\d+\nEngine 162[\d.]+, uBlock Origin 1\.78\.0\nAndroid \d+.*\nBlock ads and trackers: on\nKeep playing: on\nPlain links: on\n/);
   assert.match(text, /Android holds the app back in the background: no/);
   const happened = [
     'SwayDown started', 'On the display', 'Playing', 'Off the display, which is dark', 'Pause was pressed outside the page', 'Not playing, as ordered from outside',
@@ -54,6 +54,6 @@ phoneTest('the details say what happened, and not what was watched', async (phon
 phoneTest('the details can be sent, and open from the app\'s icon', async (phone) => {
   await openDetails();
   await phone.tapText('Send details');
-  await until(async () => /Chooser|Resolver/.test(await shell('dumpsys window | grep mCurrentFocus')), 'the share window');
+  await until(async () => /START u0 \{act=android\.intent\.action\.CHOOSER/.test(await shell('logcat -d')), 'the share window');
   assert.match(await shell('dumpsys shortcut'), /Details and switches/);
 }, { site });

@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { html, type Answer, type Request } from '../stand-in/internet.ts';
-import { pause, until, type Phone } from './harness.ts';
+import { pause, shell, until, type Phone } from './harness.ts';
 
 const video = (name: string) => readFileSync(new URL(`../fixtures/media/${name}.webm`, import.meta.url));
 const videos: Record<string, Buffer> = { '/wide.webm': video('wide'), '/tall.webm': video('tall') };
@@ -130,4 +130,12 @@ export async function progress(phone: Phone): Promise<number> {
   const { played } = await playing(phone);
   await pause(5000);
   return (await playing(phone)).played - played;
+}
+
+/** A button for the sound, on the lock screen or on headphones. */
+export async function press(phone: Phone, button: 'Play' | 'Pause' | 'Next'): Promise<void> {
+  // Android 8 has rules of its own for headphones. There it is the button in the notification.
+  if (Number(await shell('getprop ro.build.version.sdk')) >= 28) return phone.key(`MEDIA_${button.toUpperCase()}`);
+  await shell('input keyevent KEYCODE_WAKEUP; cmd statusbar expand-notifications');
+  await phone.tapText(button === 'Next' ? 'Seek to next item' : button);
 }

@@ -96,7 +96,10 @@ class DetailsActivity : ComponentActivity() {
     private fun ends(): List<String> {
         if (Build.VERSION.SDK_INT < 30) return emptyList()
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
-        return getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 8).map { end ->
+        return getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 30).filter { end ->
+            // The engine's own processes come and go all the time. Only when that was not planned is it worth a line.
+            end.processName == packageName || end.reason !in PLANNED
+        }.take(8).map { end ->
             val why = when (end.reason) {
                 ApplicationExitInfo.REASON_LOW_MEMORY -> "for lack of memory"
                 ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> "after a crash"
@@ -108,6 +111,10 @@ class DetailsActivity : ComponentActivity() {
             }
             "Ended ${time.format(end.timestamp)}, ${end.processName.substringAfter(":", "app")}, $why, importance ${end.importance}, ${end.description ?: ""}".trimEnd(',', ' ')
         }
+    }
+
+    private companion object {
+        val PLANNED = setOf(ApplicationExitInfo.REASON_EXIT_SELF, ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_USER_STOPPED)
     }
 
     private fun copy() {

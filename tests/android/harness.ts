@@ -12,7 +12,12 @@ import { Steering } from './steering.ts';
 export { html, shell, PACKAGE };
 
 export interface Phone {
-  page: Pick<Steering, 'evaluate' | 'tap' | 'paste'> & { address(): Promise<string>; open(address: string): Promise<void> };
+  page: Pick<Steering, 'evaluate' | 'tap' | 'paste'> & {
+    address(): Promise<string>;
+    open(address: string): Promise<void>;
+    /** A finger on the display itself, for what only a real one brings about. */
+    touch(selector: string): Promise<void>;
+  };
   /** Everything the engine asked the internet for. */
   requests: Request[];
   internet: { stop(): void; start(): Promise<void> };
@@ -65,7 +70,7 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
     } catch (error) {
       const log = await adb('logcat', '-d').catch(() => '');
       const diary = await shell(`cat /data/data/${PACKAGE}/files/diary.txt`).catch(() => 'no diary');
-      const windows = await shell('dumpsys window | grep mCurrentFocus').catch(() => '');
+      const windows = await focus().catch(() => '');
       console.log(`--- ${name}\n${await crashLog()}\n${log.split('\n').filter((line) => /START u0|I Gecko {3}:|E Gecko {3}:|AndroidRuntime: [^V]/.test(line)).slice(-15).join('\n')}\n${diary}\n${windows.trim()}\n${await where()}`);
       throw error;
     } finally {
@@ -74,8 +79,11 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
   });
 }
 
+const focus = () => shell('dumpsys window | grep mCurrentFocus');
+
+/** What crashed of SwayDown. Other apps on the phone are none of its business. */
 const crashLog = async () =>
-  (await adb('logcat', '-b', 'crash', '-d').catch(() => '')).split('\n').filter((line) => /FATAL|Exception|Error|signal|>>>|Abort message|#0\d pc|\bat io\.github|Caused/.test(line)).slice(0, 30).join('\n');
+  (await adb('logcat', '-b', 'crash', '-d').catch(() => '')).split(/(?=.*(?:FATAL EXCEPTION|\*\*\* \*\*\*))/).filter((one) => one.includes(PACKAGE)).join('').split('\n').filter((line) => /FATAL|Exception|Error|signal|>>>|Abort message|#0\d pc|\bat io\.github|Caused/.test(line)).slice(0, 30).join('\n');
 
 /** Whatever has to be put away afterwards goes on the list, also when the start does not work out. */
 async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise<Phone> {
@@ -96,7 +104,24 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   const [address, gate] = options.radio ? ['10.0.2.2', RADIO] : ['127.0.0.1', 8443];
   const settings = options.real ? '' : `prefs:\n  network.dns.forceResolve: ${address}\n  network.socket.forcePort: "443=${gate}"\n  security.enterprise_roots.enabled: true\n`;
   writeFileSync(join(folder, 'config.yaml'), `args:\n  - --remote-debugging-port\n  - "9222"\n${settings}`);
-  await shell(`am force-stop ${PACKAGE}; pm clear ${PACKAGE}; am set-debug-app --persistent ${PACKAGE}; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put global always_finish_activities 0; settings put secure show_ime_with_hard_keyboard 1; cmd uimode night no; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; logcat -b all -c || true`);
+  await shell(
+    [
+      `am force-stop ${PACKAGE}`,
+      `pm clear ${PACKAGE}`,
+      `am set-debug-app --persistent ${PACKAGE}`,
+      'settings put system accelerometer_rotation 0',
+      'settings put system user_rotation 0',
+      'settings put global always_finish_activities 0',
+      'settings put secure show_ime_with_hard_keyboard 1',
+      // Android's own hint the first time an app fills the display. It darkens the picture.
+      'settings put secure immersive_mode_confirmations confirmed',
+      'cmd uimode night no',
+      'input keyevent KEYCODE_WAKEUP',
+      'wm dismiss-keyguard',
+      'am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS',
+      'logcat -b all -c',
+    ].join('; ') + ' || true',
+  );
   await adb('push', join(folder, 'config.yaml'), `/data/local/tmp/${PACKAGE}-geckoview-config.yaml`);
   // The engine refuses orders that seem to be for another port, so it is the same one here.
   await adb('forward', 'tcp:9222', 'tcp:9222');
@@ -105,17 +130,24 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
 
   let steering: Steering | undefined;
   closing.push(() => steering?.close());
-  const open = async () => void (await shell(`am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`));
+  const open = async () => {
+    await shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+    await until(async () => (await focus()).includes('MainActivity'), 'the app to be on the display');
+  };
   const connect = async () => {
     steering?.close();
     await open();
     steering = await until(() => Steering.connect(9222), 'the engine to start', 20_000);
-    if (internet || options.real) await until(async () => (await steering!.evaluate(`location.protocol === 'https:' && document.readyState === 'complete'`)), 'the first page');
+    if (!internet && !options.real) return;
+    await until(async () => (await steering!.evaluate(`location.protocol === 'https:' && document.readyState === 'complete'`)), 'the first page');
+    // uBlock Origin is late for it, and it is loaded once more. With blocking switched off it is not.
+    await until(() => steering!.evaluate(`Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse')?.get && document.readyState === 'complete'`), '', 3000).catch(() => {});
   };
   await connect();
 
   const tapText = async (wanted: string) => {
-    const place = await until(async () => (await words()).find(({ text }) => text === wanted), `"${wanted}" on the display`);
+    // Older versions of Android add to a switch's name whether it is on.
+    const place = await until(async () => (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted), `"${wanted}" on the display`);
     await shell(`input tap ${place.x} ${place.y}`);
   };
   return {
@@ -123,6 +155,12 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
       evaluate: (code) => steering!.evaluate(code),
       tap: (selector) => steering!.tap(selector),
       paste: () => steering!.paste(),
+      async touch(selector) {
+        const place = await steering!.evaluate<number[]>(
+          `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [mozInnerScreenX + box.x + box.width / 2, mozInnerScreenY + box.y + box.height / 2].map((one) => Math.round(one * devicePixelRatio)); })()`,
+        );
+        await shell(`input tap ${place.join(' ')}`);
+      },
       address: async () => (await steering!.page()).url,
       open: async (address) => {
         const { context } = await steering!.page();
@@ -137,7 +175,7 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     tapText,
     async flick(name) {
       await steering!.evaluate('window.before = 1');
-      await shell(`am start -W -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
+      await shell(`am start -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
       await tapText(name);
       await shell('input keyevent KEYCODE_BACK');
       // The page is loaded anew with the switch as it is now.

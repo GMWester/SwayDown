@@ -15,7 +15,8 @@ function site({ url }: Request) {
     `<script>
       var ytInitialPlayerResponse = { videoDetails: { videoId: 'x' }, adPlacements: [1], playerAds: [2], adSlots: [3] };
       window.first = JSON.stringify(ytInitialPlayerResponse);
-      window.next = () => fetch('/youtubei/v1/player', { method: 'POST', body: '{}' }).then((r) => r.json()).then(JSON.stringify);
+      // The site for phones reads the answers this way.
+      window.next = () => fetch('/youtubei/v1/player', { method: 'POST', body: '{}' }).then((r) => r.text()).then(JSON.parse).then(JSON.stringify);
     </script>`,
   );
 }

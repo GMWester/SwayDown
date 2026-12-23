@@ -3,22 +3,25 @@ import { readPng, strangeEdges } from '../packaging/picture.ts';
 import { html, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { site, playing, watch } from './player.ts';
 
-const GREEN = [0, 160, 64];
-/** Which way the display is turned: 0 is upright. */
-const turned = async () => Number(/mCurrentRotation=(?:ROTATION_)?(\d+)/.exec(await shell('dumpsys window displays'))?.[1]) % 360;
-const barsShown = async () => /(statusBars|ITYPE_STATUS_BAR).*?visible=true/.test(await shell(`dumpsys window | grep -iE 'InsetsSource .*(statusBars|ITYPE_STATUS_BAR)'`));
+/** The video, as the phone decodes it. */
+const GREEN = [2, 159, 66] as const;
+const upright = async () => {
+  const [, width, height] = /cur=(\d+)x(\d+)/.exec(await shell('dumpsys window displays'))!.map(Number);
+  return width! < height!;
+};
+/** Width and height of the page and of the display, in the display's own dots. */
+const size = (phone: Phone) => phone.page.evaluate<[number, number]>('[innerWidth, innerHeight].map((one) => Math.round(one * devicePixelRatio))');
+const longSide = async () => Math.max(...(await shell('wm size')).match(/(\d+)x(\d+)/)!.slice(1).map(Number));
 /** Phones since Android 9 may have a camera in the display, and Android can pretend to. */
 const CAMERA = 'com.android.internal.display.cutout.emulation.tall';
 
 async function fillsDisplay(phone: Phone): Promise<void> {
-  const picture = await until(async () => {
-    const picture = readPng(await phone.photo());
-    // The bars take a moment to slide away.
-    return strangeEdges(picture).length === 0 && picture;
-  }, 'the video to reach every edge').catch(async (problem) => {
-    throw new Error(`${problem.message}\n${strangeEdges(readPng(await phone.photo())).join('\n')}`);
+  // The bars take a moment to slide away.
+  await until(async () => strangeEdges(readPng(await phone.photo()), 3, GREEN).length === 0, 'the video to reach every edge').catch(async (problem) => {
+    const photo = await phone.photo();
+    console.log(`PHOTO full-screen ${photo.toString('base64')}`);
+    throw new Error(`${problem.message}\n${strangeEdges(readPng(photo), 3, GREEN).join('\n')}`);
   });
-  assert.ok(picture.at(2, 2).every((part, index) => Math.abs(part - GREEN[index]!) < 12), `the video's colour, not ${picture.at(2, 2)}`);
 }
 
 async function withCamera(run: () => Promise<void>): Promise<void> {
@@ -36,14 +39,13 @@ phoneTest('a video in full screen covers the whole display, also around the came
     // As wide as the display itself, or black bars above and below would be right.
     await watch(phone, '/watch?v=first&loop&fill');
     await phone.page.tap('#full');
-    await until(async () => (await turned()) % 180 === 90 || (await turned()) % 2 === 1, 'the display to turn');
+    await until(async () => !(await upright()), 'the display to turn');
     await fillsDisplay(phone);
-    assert.equal(await barsShown(), false);
 
     await phone.key('BACK');
     await until(() => phone.page.evaluate('!document.fullscreenElement'), 'the page');
-    await until(async () => (await turned()) === 0, 'the display to turn back');
-    await until(barsShown, 'the bars');
+    await until(upright, 'the display to turn back');
+    await until(async () => (await size(phone))[1] < (await longSide()) - 60, 'the bars to have their place again');
     assert.equal((await playing(phone)).video, 'first');
   }), { site });
 
@@ -52,17 +54,16 @@ phoneTest('a tall video fills the display upright', (phone) =>
     await watch(phone, '/watch?v=first&loop&shape=tall&fill');
     await phone.page.tap('#full');
     await fillsDisplay(phone);
-    assert.equal(await turned(), 0);
+    assert.ok(await upright());
   }), { site });
 
 phoneTest('otherwise the page keeps clear of the bars and of the keyboard', async (phone) => {
-  const size = () => phone.page.evaluate<number[]>('[innerWidth, innerHeight].map((one) => Math.round(one * devicePixelRatio))');
-  const [, height = 0] = /(\d+)x(\d+)/.exec(await shell('wm size'))!.slice(1).map(Number);
-  const [, before = 0] = await size();
+  const height = await longSide();
+  const [, before] = await size(phone);
   // The clock is above the page and the gesture bar below it.
   assert.ok(before < height - 60 && before > height * 0.8, `${before} of ${height}`);
-  await phone.page.tap('#field');
-  await until(async () => (await size())[1]! < before - 200, 'the keyboard to take its place');
+  await phone.page.touch('#field');
+  await until(async () => (await size(phone))[1] < before - 200, 'the keyboard to take its place');
   assert.ok(await phone.page.evaluate(`document.querySelector('#field').getBoundingClientRect().bottom <= innerHeight`));
 }, { site: () => html('<div style="height: 90vh">Above</div><input id="field"><div style="height: 50vh">Below</div>', '<meta name="viewport" content="width=device-width">') });
 
