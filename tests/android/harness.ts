@@ -136,7 +136,9 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   // A virtual phone finds the computer it runs on at this address.
   const [address, gate] = options.radio ? ['10.0.2.2', RADIO] : ['127.0.0.1', 8443];
   const settings = options.real ? '' : `prefs:\n  network.dns.forceResolve: ${address}\n  network.socket.forcePort: "443=${gate}"\n  security.enterprise_roots.enabled: true\n`;
-  writeFileSync(join(folder, 'config.yaml'), `args:\n  - --remote-debugging-port\n  - "9222"\n${settings}`);
+  // PHONE_LOG=MediaControl:5 lets the engine write what it does into Android's log.
+  const log = process.env['PHONE_LOG'] ? `env:\n  MOZ_LOG: "${process.env['PHONE_LOG']}"\n` : '';
+  writeFileSync(join(folder, 'config.yaml'), `args:\n  - --remote-debugging-port\n  - "9222"\n${settings}${log}`);
   const ready = [
     `am force-stop ${PACKAGE}`,
     `pm clear ${PACKAGE}`,
