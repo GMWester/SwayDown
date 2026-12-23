@@ -123,8 +123,10 @@ class YouTubePage(private val app: SwayDown) :
         session.open(app.engine.runtime)
         app.engine.whenReady {
             val before = state
-            if (before != null) session.restoreState(before)
-            if (before == null || (address != null && before.getOrNull(before.currentIndex)?.uri != address)) session.loadUri(address ?: START)
+            // A page that ended early has not told anything yet.
+            val shown = before?.let { runCatching { it[it.currentIndex].uri }.getOrNull() }
+            if (before != null && shown != null) session.restoreState(before)
+            if (shown == null || (address != null && address != shown)) session.loadUri(address ?: START)
         }
     }
 
