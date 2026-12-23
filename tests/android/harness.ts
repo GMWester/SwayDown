@@ -36,15 +36,21 @@ export interface PhoneOptions {
   site?: Site;
   /** Start without an internet. */
   offline?: boolean;
+  /** Bring the internet in through the virtual phone's radio, which Android can shut off, not through the cable. */
+  radio?: boolean;
+  /** For tests that need longer than most. */
+  minutes?: number;
 }
 
 const HOME = 'https://m.youtube.com/';
+/** Where the stand-in internet listens on this computer. */
+const RADIO = 8444;
 const folder = mkdtempSync(join(tmpdir(), 'sway-phone-'));
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 /** A test on the phone. It starts with a newly installed app and ends with a look for crashes. */
 export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, options: PhoneOptions = {}): void {
-  test(name, { timeout: 90_000 * patience }, async () => {
+  test(name, { timeout: (options.minutes ?? 1.5) * 60_000 * patience }, async () => {
     const closing: (() => unknown)[] = [];
     try {
       await run(await start(options, closing));
@@ -70,7 +76,7 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   const site = options.site ?? (() => html('<h1>YouTube stand-in</h1>'));
   let internet: { port: number; stop(): void } | undefined;
   const startNet = async () => {
-    internet = await startInternet(site, requests, proof());
+    internet = await startInternet(site, requests, proof(), RADIO);
     await adb('reverse', 'tcp:8443', `tcp:${internet.port}`);
   };
   const stopNet = () => {
@@ -79,9 +85,11 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   };
   closing.push(stopNet, () => shell(`am force-stop ${PACKAGE}`));
 
+  // A virtual phone finds the computer it runs on at this address.
+  const [address, gate] = options.radio ? ['10.0.2.2', RADIO] : ['127.0.0.1', 8443];
   writeFileSync(
     join(folder, 'config.yaml'),
-    'args:\n  - --remote-debugging-port\n  - "9222"\nprefs:\n  network.dns.forceResolve: 127.0.0.1\n  network.socket.forcePort: "443=8443;80=8443"\n  security.enterprise_roots.enabled: true\n',
+    `args:\n  - --remote-debugging-port\n  - "9222"\nprefs:\n  network.dns.forceResolve: ${address}\n  network.socket.forcePort: "443=${gate}"\n  security.enterprise_roots.enabled: true\n`,
   );
   await shell(`am force-stop ${PACKAGE}; pm clear ${PACKAGE}; am set-debug-app --persistent ${PACKAGE}; settings put system accelerometer_rotation 0; settings put system user_rotation 0; settings put global always_finish_activities 0; cmd uimode night no; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; logcat -b all -c`);
   await adb('push', join(folder, 'config.yaml'), `/data/local/tmp/${PACKAGE}-geckoview-config.yaml`);

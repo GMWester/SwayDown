@@ -25,8 +25,9 @@ export function media({ url, headers }: Request): Answer | undefined {
 
 /**
  * The page of one video. In its address: `shape` is wide or tall, `loop` plays it for ever,
- * `next` is the video after it, `asks` the seconds until it asks whether somebody is there, and
- * `fill` stretches the picture in full screen, so that its shape leaves no bars.
+ * `next` is the video after it, `times` how often it plays before that, `asks` the seconds until it
+ * asks whether somebody is there, and `fill` stretches the picture in full screen, so that its shape
+ * leaves no bars.
  */
 export function player(request: Request): Answer | undefined {
   const { url } = request;
@@ -46,7 +47,12 @@ export function player(request: Request): Answer | undefined {
       const stop = (why) => { seen.push(why); video.pause(); };
       // Seconds played in all, over the end of a video that starts again.
       let played = 0, before = 0;
+      // The longest time in which nothing went on, in seconds.
+      let gap = 0, heard = 0;
       video.addEventListener('timeupdate', () => {
+        const now = performance.now();
+        if (heard) gap = Math.max(gap, (now - heard) / 1000);
+        heard = now;
         const step = video.currentTime - before;
         if (step > 0 && step < 3) played += step;
         before = video.currentTime;
@@ -66,7 +72,8 @@ export function player(request: Request): Answer | undefined {
       // The next video, as YouTube's page does it: in the same page, and from a call for a new frame.
       const next = (id) => requestAnimationFrame(() => {
         set.set('v', id);
-        if (id !== 'last') set.set('next', 'last'); else set.delete('next');
+        // Numbers count down to 1, words go on to the last one.
+        if (Number(id) > 1) set.set('next', id - 1); else if (id !== 'last' && !Number(id)) set.set('next', 'last'); else set.delete('next');
         history.pushState(null, '', '/watch?' + set);
         begin();
       });
@@ -77,7 +84,12 @@ export function player(request: Request): Answer | undefined {
         video.src = '/' + (set.get('shape') ?? 'wide') + '.webm?' + set.get('v');
         video.play().catch((error) => seen.push(String(error)));
       }
-      video.addEventListener('ended', () => { if (set.has('next')) next(set.get('next')); });
+      let round = 0;
+      video.addEventListener('ended', () => {
+        if (++round < (set.get('times') ?? 1)) { video.play(); return; }
+        round = 0;
+        if (set.has('next')) next(set.get('next'));
+      });
 
       document.querySelector('#full').onclick = () => document.querySelector('#player').requestFullscreen();
       begin();

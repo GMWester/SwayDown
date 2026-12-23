@@ -1,0 +1,147 @@
+package io.github.gmwester.swaydown
+
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.util.TypedValue
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import org.mozilla.geckoview.BuildConfig as EngineBuild
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+/**
+ * The switches, and what helps to find out why something did not work. It is reached from the
+ * app's icon, so that it opens even when YouTube does not.
+ */
+class DetailsActivity : ComponentActivity() {
+    private val app get() = application as SwayDown
+
+    override fun onCreate(before: Bundle?) {
+        super.onCreate(before)
+        val style = if (resources.getBoolean(R.bool.light)) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(style, style)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(getString(R.string.app_name), 24f), MATCH_PARENT, WRAP_CONTENT)
+            addView(switch(Switch.BLOCKING, R.string.blocking, R.string.blocking_why))
+            addView(switch(Switch.BACKGROUND, R.string.background, R.string.background_why))
+            addView(switch(Switch.PLAIN_LINKS, R.string.plain_links, R.string.plain_links_why))
+            addView(text(getString(R.string.details), 20f).apply { setPadding(0, dp(32), 0, dp(4)) })
+            addView(text(getString(R.string.details_why), 14f).apply { alpha = 0.7f })
+            addView(LinearLayout(context).apply {
+                setPadding(0, dp(8), 0, dp(8))
+                addView(button(R.string.copy_details) { copy() })
+                addView(button(R.string.send_details) { send() })
+            })
+            addView(text(details(), 12f).apply { setTextIsSelectable(true) })
+        }
+        val page = ScrollView(this).apply {
+            clipToPadding = false
+            addView(column)
+        }
+        setContentView(page)
+        ViewCompat.setOnApplyWindowInsetsListener(page) { _, insets ->
+            val taken = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val space = dp(20)
+            page.updatePadding(taken.left + space, taken.top + space, taken.right + space, taken.bottom + space)
+            WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    /** What the app is and runs on, and what has happened. Nothing in here says what was watched. */
+    private fun details(): String {
+        fun on(switch: Switch) = if (app.settings[switch]) "on" else "off"
+        val heldBack = Build.VERSION.SDK_INT >= 28 && getSystemService(ActivityManager::class.java).isBackgroundRestricted
+        val saving = getSystemService(PowerManager::class.java).isPowerSaveMode
+        val name = packageManager.getPackageInfo(packageName, 0).versionName
+        return listOf(
+            "${getString(R.string.app_name)} $name",
+            "Engine ${EngineBuild.MOZILLA_VERSION}, uBlock Origin ${app.engineIfStarted?.blockerVersion ?: "not running"}",
+            "Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.VERSION.SECURITY_PATCH}",
+            "${getString(R.string.blocking)}: ${on(Switch.BLOCKING)}",
+            "${getString(R.string.background)}: ${on(Switch.BACKGROUND)}",
+            "${getString(R.string.plain_links)}: ${on(Switch.PLAIN_LINKS)}",
+            "Android holds the app back in the background: ${if (heldBack) "yes" else "no"}",
+            "Battery saver: ${if (saving) "on" else "off"}",
+            *ends().toTypedArray(),
+            "",
+            app.diary.text(),
+        ).joinToString("\n")
+    }
+
+    /** Why Android says it ended the app or one of its processes lately. */
+    private fun ends(): List<String> {
+        if (Build.VERSION.SDK_INT < 30) return emptyList()
+        val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+        return getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 8).map { end ->
+            val why = when (end.reason) {
+                ApplicationExitInfo.REASON_LOW_MEMORY -> "for lack of memory"
+                ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE -> "after a crash"
+                ApplicationExitInfo.REASON_ANR -> "because it did not answer"
+                ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_USER_STOPPED -> "as the person wished"
+                ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "because it used too much"
+                ApplicationExitInfo.REASON_EXIT_SELF -> "by itself"
+                else -> "for reason ${end.reason}"
+            }
+            "Ended ${time.format(end.timestamp)}, ${end.processName.substringAfter(":", "app")}, $why, importance ${end.importance}, ${end.description ?: ""}".trimEnd(',', ' ')
+        }
+    }
+
+    private fun copy() {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.details), details()))
+    }
+
+    private fun send() {
+        val message = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, details()).putExtra(Intent.EXTRA_SUBJECT, getString(R.string.app_name))
+        startActivity(Intent.createChooser(message, null))
+    }
+
+    private fun button(words: Int, press: () -> Unit) = Button(this).apply {
+        setText(words)
+        isAllCaps = false
+        setOnClickListener { press() }
+    }
+
+    private fun switch(which: Switch, name: Int, why: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(20), 0, 0)
+        addView(
+            android.widget.Switch(context).apply {
+                setText(name)
+                textSize = 17f
+                minHeight = dp(48)
+                isChecked = app.settings[which]
+                setOnCheckedChangeListener { _, on -> app.settings[which] = on }
+            },
+            MATCH_PARENT,
+            WRAP_CONTENT,
+        )
+        // Clear of the switch itself, so that both read as one.
+        addView(text(getString(why), 14f).apply { alpha = 0.7f; setPadding(0, 0, dp(64), 0) })
+    }
+
+    private fun text(words: String, size: Float) = TextView(this).apply {
+        text = words
+        textSize = size
+        setTextColor(getColor(R.color.text))
+    }
+
+    private fun dp(value: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
+}

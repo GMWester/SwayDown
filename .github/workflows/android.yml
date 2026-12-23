@@ -37,6 +37,7 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run check
+      - run: npm run build:android
       - uses: actions/cache@v6
         with:
           path: |

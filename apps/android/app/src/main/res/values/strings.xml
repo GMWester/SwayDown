@@ -3,5 +3,17 @@
     <string name="unreachable">YouTube can\'t be reached</string>
     <string name="unreachable_why">The phone may have no internet, or this Wi-Fi wants you to sign in first. SwayDown keeps trying.</string>
     <string name="try_again">Try again</string>
+    <string name="blocking">Block ads and trackers</string>
+    <string name="blocking_why">With uBlock Origin</string>
+    <string name="background">Keep playing</string>
+    <string name="background_why">When you leave SwayDown or lock the phone, and without YouTube asking whether you are still there</string>
+    <string name="plain_links">Plain links</string>
+    <string name="plain_links_why">What you share or copy carries no tracker</string>
+    <string name="details">Details</string>
+    <string name="details_why">What happened lately, for finding out why something did not work. Nothing in here says what you watched.</string>
+    <string name="copy_details">Copy details</string>
+    <string name="send_details">Send details</string>
+    <string name="details_and_switches">Details and switches</string>
+    <string name="playing">Playing</string>
     <string name="no_browser">This phone has no app that can open the link</string>
 </resources>

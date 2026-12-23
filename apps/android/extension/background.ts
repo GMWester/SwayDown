@@ -1,6 +1,8 @@
-// Puts SwayDown's page scripts beside YouTube, as the app's switches say. The app waits for the
-// answer before it opens a page, so that they are there before YouTube's own scripts.
+// Puts SwayDown's page scripts beside YouTube, as the app's switches say, and passes on what they
+// have to tell. The app waits for the answer before it opens a page, so that they are there before
+// YouTube's own scripts.
 
+import type { FromPage, Switches, ToApp } from './messages.ts';
 import { EXCLUDE_MATCHES, MATCHES } from './where.ts';
 
 interface Script {
@@ -9,23 +11,16 @@ interface Script {
   matches: string[];
   excludeMatches: string[];
   runAt: 'document_start';
-  world: 'MAIN';
+  world: 'MAIN' | 'ISOLATED';
   persistAcrossSessions: false;
 }
 
-interface Port {
-  postMessage(message: { kind: 'ready' }): void;
-  onMessage: { addListener(listener: (message: Switches) => void): void };
-}
-
-interface Switches {
-  kind: 'switches';
-  plainLinks: boolean;
-  background: boolean;
+interface Event<Message> {
+  addListener(listener: (message: Message) => void): void;
 }
 
 declare const browser: {
-  runtime: { connectNative(name: string): Port };
+  runtime: { connectNative(name: string): { postMessage(message: ToApp): void; onMessage: Event<Switches> }; onMessage: Event<FromPage> };
   scripting: { unregisterContentScripts(): Promise<void>; registerContentScripts(scripts: Script[]): Promise<void> };
 };
 
@@ -37,19 +32,20 @@ app.onMessage.addListener((switches) => {
   last = last.then(() => use(switches)).catch((error) => console.error('SwayDown could not set up its page scripts', error));
 });
 
+browser.runtime.onMessage.addListener((message) => app.postMessage(message));
+
 async function use({ plainLinks, background }: Switches): Promise<void> {
-  const names = [...(plainLinks ? ['clean-share'] : []), ...(background ? ['keep-playing'] : [])];
+  const inPage = [...(plainLinks ? ['clean-share'] : []), ...(background ? ['keep-playing', 'off-screen'] : [])];
+  const script = (id: string, world: Script['world']): Script => ({
+    id,
+    js: [`${id}.js`],
+    matches: MATCHES,
+    excludeMatches: EXCLUDE_MATCHES,
+    runAt: 'document_start',
+    world,
+    persistAcrossSessions: false,
+  });
   await browser.scripting.unregisterContentScripts();
-  await browser.scripting.registerContentScripts(
-    names.map((name) => ({
-      id: name,
-      js: [`${name}.js`],
-      matches: MATCHES,
-      excludeMatches: EXCLUDE_MATCHES,
-      runAt: 'document_start',
-      world: 'MAIN',
-      persistAcrossSessions: false,
-    })),
-  );
+  await browser.scripting.registerContentScripts([script('page', 'ISOLATED'), ...inPage.map((id) => script(id, 'MAIN'))]);
   app.postMessage({ kind: 'ready' });
 }

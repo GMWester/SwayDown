@@ -36,11 +36,21 @@ android {
     }
     // Half the size to download.
     packaging { jniLibs { useLegacyPackaging = true } }
+    // By itself it would leave out every folder whose name begins with "_". uBlock Origin has one.
+    androidResources { ignoreAssetsPattern = "!.git" }
 }
 
 dependencies {
     implementation("org.mozilla.geckoview:geckoview:162.0.20261218144139")
     implementation("androidx.activity:activity:1.13.1")
+    implementation("androidx.media3:media3-session:1.11.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation(localGroovy())
+}
+
+// Without these it would open YouTube with nothing added, and nobody would notice before using it.
+val parts = files("src/main/assets/extensions/swaydown/manifest.json", "src/main/assets/extensions/ublock/manifest.json")
+tasks.named("preBuild") {
+    val missing = provider { parts.filterNot { it.exists() }.map { it.path } }
+    doLast { check(missing.get().isEmpty()) { "Missing: ${missing.get()}. Run: npm run build:android" } }
 }

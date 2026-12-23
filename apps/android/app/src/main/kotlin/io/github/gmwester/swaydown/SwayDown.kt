@@ -1,6 +1,7 @@
 package io.github.gmwester.swaydown
 
 import android.app.Application
+import android.content.Intent
 import android.content.res.Configuration
 import java.io.File
 
@@ -12,13 +13,41 @@ import java.io.File
  */
 class SwayDown : Application() {
     val diary by lazy { Diary(File(filesDir, "diary.txt")) }
+    val settings by lazy { Settings(this).apply { changed = { engineIfStarted?.apply(it) } } }
     private val startedEngine = lazy { Engine(this) }
     val engine by startedEngine
+    val engineIfStarted get() = if (startedEngine.isInitialized()) engine else null
     val page by lazy { YouTubePage(this) }
+    val player by lazy { PagePlayer(this) }
+
+    /** The page plays something. From here on it goes on without a window, unless that is switched off. */
+    fun startedPlaying() {
+        page.stayAwake = settings[Switch.BACKGROUND]
+        try {
+            startService(Intent(this, PlaybackService::class.java))
+        } catch (_: IllegalStateException) {
+            // Android only allows it while the app is on screen.
+            diary.note("Android did not allow the controls")
+        }
+    }
+
+    fun stopPlaying() {
+        player.pausePage()
+        stopService(Intent(this, PlaybackService::class.java))
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, problem ->
+            diary.note("SwayDown crashed: ${problem.stackTraceToString().lines().take(12).joinToString(" | ") { it.trim() }}")
+            before?.uncaughtException(thread, problem)
+        }
+    }
 
     override fun onConfigurationChanged(changed: Configuration) {
         super.onConfigurationChanged(changed)
         // Dark mode, turning, language.
-        if (startedEngine.isInitialized()) engine.runtime.configurationChanged(changed)
+        engineIfStarted?.runtime?.configurationChanged(changed)
     }
 }

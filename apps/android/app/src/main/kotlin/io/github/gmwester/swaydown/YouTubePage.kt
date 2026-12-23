@@ -3,9 +3,11 @@ package io.github.gmwester.swaydown
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.PowerManager
 import android.widget.Toast
 import androidx.core.net.toUri
 import org.mozilla.geckoview.AllowOrDeny
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
@@ -14,6 +16,7 @@ import java.io.File
 import java.io.IOException
 
 /** The one page of the app. A window can come and go without it noticing. */
+@OptIn(ExperimentalGeckoViewApi::class)
 class YouTubePage(private val app: SwayDown) :
     GeckoSession.NavigationDelegate, GeckoSession.ProgressDelegate, GeckoSession.ContentDelegate, GeckoSession.PermissionDelegate {
 
@@ -23,6 +26,15 @@ class YouTubePage(private val app: SwayDown) :
 
         /** YouTube could not be loaded, or now it could. */
         fun unreachable(yes: Boolean)
+
+        /** Whether there is anything to see yet. */
+        fun drawn(yes: Boolean)
+
+        /** The video wants the whole display, or no longer. */
+        fun fullScreen(yes: Boolean)
+
+        /** A picture is moving, which nobody can watch on a dark display. */
+        fun keepDisplayOn(yes: Boolean)
     }
 
     val session = GeckoSession()
@@ -30,10 +42,36 @@ class YouTubePage(private val app: SwayDown) :
     var window: Window? = null
         set(shown) {
             field = shown
-            if (shown == null) return
+            val dark = !app.getSystemService(PowerManager::class.java).isInteractive
+            app.diary.note(if (shown != null) "On the display" else if (dark) "Off the display, which is dark" else "Off the display")
+            if (shown == null) {
+                if (!app.settings[Switch.BACKGROUND]) app.stopPlaying()
+                return
+            }
+            shown.drawn(painted)
             shown.unreachable(failed != null)
+            shown.fullScreen(fullScreen)
+            shown.keepDisplayOn(moving)
             if (gone) comeBack()
         }
+
+    /**
+     * Whether the page goes on when no window shows it. The engine then takes it for visible, and so
+     * does YouTube, which would stop the video otherwise.
+     */
+    var stayAwake = false
+        set(on) {
+            if (field == on) return
+            field = on
+            // The answer is whether a window went away meanwhile without the engine being told.
+            val overdue = session.sessionPictureInPicture.setKeepActive(on)
+            if (!on && overdue) session.setActive(false)
+        }
+
+    /** The window that showed the page is going. It takes the focus with it, and the page gets it back. */
+    fun left() {
+        if (stayAwake) session.setFocused(true)
+    }
 
     /** Where the page was and what was in it, for bringing it back. */
     private val saved = File(app.filesDir, "page.json")
@@ -44,6 +82,15 @@ class YouTubePage(private val app: SwayDown) :
     /** The address that could not be loaded. */
     private var failed: String? = null
 
+    private var painted = false
+    private var fullScreen = false
+    private var moving = false
+    private var picture: Pair<Int, Int>? = null
+
+    /** The shape of the latest video. */
+    var wide = true
+        private set
+
     /** The page's process has ended, and nobody has looked since. */
     private var gone = false
 
@@ -53,11 +100,13 @@ class YouTubePage(private val app: SwayDown) :
         session.contentDelegate = this
         session.permissionDelegate = this
         session.promptDelegate = Prompts { window?.activity }
+        session.mediaSessionDelegate = app.player
     }
 
     /** Opens YouTube, or the page from before when Android had ended the whole app meanwhile. */
     fun begin(again: Boolean) {
         if (session.isOpen) return
+        app.diary.note(if (again) "SwayDown started again, with the page from before" else "SwayDown started")
         if (again) state = read()
         comeBack()
     }
@@ -65,14 +114,25 @@ class YouTubePage(private val app: SwayDown) :
     private fun comeBack() {
         gone = false
         session.open(app.engine.runtime)
-        when (val before = state) {
-            null -> session.loadUri(START)
-            else -> session.restoreState(before)
+        app.engine.whenReady {
+            when (val before = state) {
+                null -> session.loadUri(START)
+                else -> session.restoreState(before)
+            }
         }
+    }
+
+    /** Shows what a switch has changed. */
+    fun reload() {
+        if (session.isOpen) session.reload()
     }
 
     /** False if there is nothing to go back to. */
     fun back(): Boolean {
+        if (fullScreen) {
+            session.exitFullScreen()
+            return true
+        }
         if (!canGoBack) return false
         failed = null
         session.goBack()
@@ -159,6 +219,39 @@ class YouTubePage(private val app: SwayDown) :
         return null
     }
 
+    /** How the video is doing, told by SwayDown's part beside the page. */
+    fun video(playing: Boolean, width: Int, height: Int, drawn: Int, dropped: Int) {
+        if (width > 0 && height > 0) {
+            wide = width > height
+            // Once for every video and every change of its quality.
+            if (picture != width to height || !playing) app.diary.note("Picture $width x $height, $drawn frames shown, $dropped left out")
+            picture = if (playing) width to height else null
+        }
+        moves(playing && width > 0)
+    }
+
+    fun trouble(what: String, code: Int, seconds: Int) =
+        app.diary.note(if (what == "waiting") "The video waited $seconds s for data" else "The video could not go on (error $code)")
+
+    private fun moves(yes: Boolean) {
+        moving = yes
+        window?.keepDisplayOn(yes)
+    }
+
+    override fun onPageStart(session: GeckoSession, url: String) = moves(false)
+
+    override fun onFirstContentfulPaint(session: GeckoSession) = drawn(true)
+
+    private fun drawn(yes: Boolean) {
+        painted = yes
+        window?.drawn(yes)
+    }
+
+    override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
+        this.fullScreen = fullScreen
+        window?.fullScreen(fullScreen)
+    }
+
     override fun onPageStop(session: GeckoSession, success: Boolean) {
         if (success && failed == null) window?.unreachable(false)
     }
@@ -170,6 +263,9 @@ class YouTubePage(private val app: SwayDown) :
     private fun ended(why: String) {
         app.diary.note(why)
         gone = true
+        drawn(false)
+        moves(false)
+        if (fullScreen) onFullScreen(session, false)
         if (window != null) comeBack()
     }
 

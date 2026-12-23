@@ -1,0 +1,31 @@
+// Half an hour in a pocket. Only runs when it is asked for by name.
+
+import assert from 'node:assert/strict';
+import { pause, phoneTest, shell } from './harness.ts';
+import { player, playing, watch } from './player.ts';
+
+const MINUTES = Number(process.env['LONG_MINUTES'] ?? 30);
+// Five videos of twelve seconds, each often enough to fill a fifth of the time.
+const times = Math.ceil((MINUTES * 60) / 5 / 12);
+
+phoneTest(`${MINUTES} minutes with the phone locked and Android asleep, five videos after one another`, async (phone) => {
+  await watch(phone, `/watch?v=5&next=4&times=${times}`);
+  await phone.key('SLEEP');
+  await shell('dumpsys battery unplug; dumpsys deviceidle force-idle');
+  try {
+    await phone.page.evaluate('(gap = 0, played = 0)');
+    const started = Date.now();
+    // Nobody asks the phone anything in between: that could wake it.
+    await pause(MINUTES * 60_000 - 30_000);
+    const seconds = (Date.now() - started) / 1000;
+    const { played, seen, video, paused } = await playing(phone);
+    const gap = await phone.page.evaluate<number>('gap');
+    console.log(`${played.toFixed(0)} of ${seconds.toFixed(0)} seconds played, longest gap ${gap.toFixed(1)} s, at video ${video}, Android ${(await shell('dumpsys deviceidle get deep')).trim()}`);
+    assert.ok(!paused && Number(video) <= 1 + Math.ceil(5 * (30 / (MINUTES * 60))), `still at ${video}`);
+    assert.ok(gap < 5, `nothing went on for ${gap} s`);
+    assert.ok(played > seconds * 0.95);
+    assert.deepEqual(seen, []);
+  } finally {
+    await shell('dumpsys deviceidle unforce; dumpsys battery reset');
+  }
+}, { site: player, radio: true, minutes: MINUTES + 5 });

@@ -1,15 +1,21 @@
 package io.github.gmwester.swaydown
 
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONObject
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
+import org.mozilla.geckoview.WebExtensionController.EnableSource
 import kotlin.system.exitProcess
 
-/** Firefox's engine, set up for one site. */
+/** Firefox's engine, set up for one site, with uBlock Origin and SwayDown's own part inside. */
 @OptIn(ExperimentalGeckoViewApi::class)
-class Engine(app: SwayDown) {
+class Engine(private val app: SwayDown) {
     val runtime: GeckoRuntime = GeckoRuntime.create(
         app,
         GeckoRuntimeSettings.Builder()
@@ -21,15 +27,158 @@ class Engine(app: SwayDown) {
                     .cookieBehavior(ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS)
                     .build(),
             )
+            .extensionsProcessEnabled(true)
             .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM)
             .build(),
     )
+
+    private val extensions = runtime.webExtensionController
+    private val waiting = mutableListOf<() -> Unit>()
+
+    /** What has to be in its place before YouTube opens. */
+    private val missing = mutableSetOf(BESIDE, BLOCKER)
+    private var ready = false
+
+    /** A switch was turned, and the page does not show it yet. */
+    private var turned = false
+
+    /** SwayDown's part beside the page. */
+    private var beside: WebExtension.Port? = null
+
+    private var blocker: WebExtension? = null
+    val blockerVersion get() = blocker?.metaData?.version
 
     init {
         // It only ends when it is told to or broken beyond repair, and cannot be started twice.
         runtime.delegate = GeckoRuntime.Delegate { exitProcess(0) }
         // Android gives passkeys only to browsers it knows. Without them Google offers its other
         // ways to sign in, instead of one that cannot work here.
-        GeckoPreferenceController.setGeckoPref("security.webauth.webauthn", false, GeckoPreferenceController.PREF_BRANCH_USER)
+        switchOff("security.webauth.webauthn")
+        // The engine would keep the display on for a video that nobody sees. The window does it instead.
+        switchOff("media.video-wakelock")
+        // Both extensions come with the app. Mozilla does not need to hear of them every day.
+        switchOff("extensions.update.enabled")
+        switchOff("extensions.getAddons.cache.enabled")
+
+        extensions.setAddonManagerDelegate(object : WebExtensionController.AddonManagerDelegate {
+            override fun onReady(extension: WebExtension) {
+                if (extension.id == BLOCKER) placed(BLOCKER)
+            }
+        })
+        extensions.setExtensionProcessDelegate(object : WebExtensionController.ExtensionProcessDelegate {
+            // The engine gives up on extensions after a few crashes. Without them there are ads.
+            override fun onDisabledProcessSpawning() {
+                app.diary.note("The extensions crashed several times and are started again")
+                extensions.enableExtensionProcessSpawning()
+            }
+        })
+        extensions.ensureBuiltIn("resource://android/assets/extensions/swaydown/", BESIDE).accept(
+            { extension -> extension?.setMessageDelegate(Beside(), "swaydown") },
+            { problem ->
+                app.diary.note("SwayDown's part beside the page is missing: $problem")
+                placed(BESIDE)
+            },
+        )
+        extensions.ensureBuiltIn("resource://android/assets/extensions/ublock/", BLOCKER).accept(
+            { extension ->
+                blocker = extension
+                val on = app.settings[Switch.BLOCKING]
+                when {
+                    // The switch can be turned while the engine is not running.
+                    extension != null && extension.metaData.enabled != on -> apply(Switch.BLOCKING)
+                    // It has this address once it runs. Until then onReady is still to come.
+                    !on || extension?.metaData?.optionsPageUrl != null -> placed(BLOCKER)
+                }
+            },
+            { problem ->
+                app.diary.note("uBlock Origin is missing: $problem")
+                placed(BLOCKER)
+            },
+        )
+        // YouTube without the additions is better than no YouTube.
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!ready) {
+                app.diary.note("Opened YouTube without waiting for $missing")
+                begin()
+            }
+        }, PATIENCE)
+    }
+
+    private fun switchOff(setting: String) =
+        GeckoPreferenceController.setGeckoPref(setting, false, GeckoPreferenceController.PREF_BRANCH_USER)
+
+    /**
+     * One of the parts is in its place, or will never be. That can happen again at any time: Android
+     * may end the extensions to save memory, and the engine starts them again. No reason to disturb
+     * the page then.
+     */
+    private fun placed(part: String) {
+        missing -= part
+        if (!ready) {
+            if (missing.isEmpty()) begin()
+        } else if (turned) {
+            turned = false
+            app.page.reload()
+        }
+    }
+
+    /** Does something once every addition is in its place. A page that opens before that would miss them. */
+    fun whenReady(then: () -> Unit) {
+        if (ready) then() else waiting += then
+    }
+
+    /** Takes over a switch that was turned. */
+    fun apply(switch: Switch) {
+        turned = ready
+        when (switch) {
+            Switch.BLOCKING -> blocker?.let { extension ->
+                if (app.settings[switch]) {
+                    extensions.enable(extension, EnableSource.APP).accept { blocker = it }
+                } else {
+                    extensions.disable(extension, EnableSource.APP).accept {
+                        blocker = it
+                        placed(BLOCKER)
+                    }
+                }
+            }
+            Switch.BACKGROUND, Switch.PLAIN_LINKS -> beside?.postMessage(switches())
+        }
+    }
+
+    private fun begin() {
+        ready = true
+        waiting.forEach { it() }
+        waiting.clear()
+    }
+
+    private fun switches() = JSONObject()
+        .put("kind", "switches")
+        .put("plainLinks", app.settings[Switch.PLAIN_LINKS])
+        .put("background", app.settings[Switch.BACKGROUND])
+
+    private inner class Beside : WebExtension.MessageDelegate, WebExtension.PortDelegate {
+        override fun onConnect(port: WebExtension.Port) {
+            beside = port
+            port.setDelegate(this)
+            port.postMessage(switches())
+        }
+
+        override fun onPortMessage(message: Any, port: WebExtension.Port) {
+            when ((message as? JSONObject)?.optString("kind")) {
+                "ready" -> placed(BESIDE)
+                "video" -> app.page.video(message.optBoolean("playing"), message.optInt("width"), message.optInt("height"), message.optInt("drawn"), message.optInt("dropped"))
+                "trouble" -> app.page.trouble(message.optString("what"), message.optInt("code"), message.optInt("seconds"))
+            }
+        }
+
+        override fun onDisconnect(port: WebExtension.Port) {
+            if (beside == port) beside = null
+        }
+    }
+
+    private companion object {
+        const val BESIDE = "page@swaydown"
+        const val BLOCKER = "uBlock0@raymondhill.net"
+        const val PATIENCE = 30_000L
     }
 }

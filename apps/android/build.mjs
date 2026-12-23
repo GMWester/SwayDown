@@ -13,8 +13,10 @@ const { outputFiles } = await build({
   absWorkingDir: root,
   entryPoints: {
     background: 'apps/android/extension/background.ts',
+    page: 'apps/android/extension/page.ts',
     'clean-share': 'packages/page/src/main-world/clean-share.ts',
     'keep-playing': 'packages/page/src/main-world/keep-playing.ts',
+    'off-screen': 'packages/page/src/main-world/off-screen.ts',
   },
   outdir: out,
   bundle: true,
