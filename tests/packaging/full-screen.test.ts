@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { photographScreen, showsTestPage, strangeEdges } from './picture.ts';
+import { clearView, photographScreen, showsTestPage, strangeEdges } from './picture.ts';
 
 const program = process.env['SWAYDOWN_APP'];
 const pictures = resolve('screens');
@@ -20,6 +20,9 @@ async function until(check: () => boolean, what: string, timeout = 40_000): Prom
     await new Promise((done) => setTimeout(done, 100));
   }
 }
+
+/** The log is the only place where anybody can look at it. */
+const show = (file: string) => console.log(`${file}.jpg ${readFileSync(`${file}.jpg`).toString('base64')}`);
 
 for (const scale of process.platform === 'win32' ? ['1', '1.5'] : ['']) {
   test(`full screen is really full${scale && `, with the screen at ${Number(scale) * 100} %`}`, { skip: !program, timeout: 110_000 }, async () => {
@@ -34,11 +37,15 @@ for (const scale of process.platform === 'win32' ? ['1', '1.5'] : ['']) {
       for (const what of ['video', 'page']) {
         await until(() => existsSync(join(work, `${what}.ready`)), `the ${what} to fill the screen`);
         const file = join(pictures, `${what}${scale}.png`);
-        const picture = photographScreen(file);
+        let picture = photographScreen(file);
+        for (let tries = 0; tries < 3 && !showsTestPage(picture) && process.env['CI'] && process.platform === 'win32'; tries += 1) {
+          show(file);
+          console.log('In the way:', clearView());
+          await new Promise((done) => setTimeout(done, 1500));
+          picture = photographScreen(file);
+        }
+        show(file);
         if (!showsTestPage(picture)) problems.push(`${what}: the test page is not on the screen, but ${picture.at(picture.width >> 1, picture.height >> 1).join(' ')}`);
-        // One colour takes next to no room, so the log can hold the picture itself.
-        const content = readFileSync(file);
-        if (content.length < 60_000) console.log(`${file} ${content.toString('base64')}`);
         console.log(what, scale, `${picture.width}x${picture.height}`, readFileSync(join(work, `${what}.ready`), 'utf8'), strangeEdges(picture));
         problems.push(...strangeEdges(picture).map((edge) => `${what}: ${edge}`));
         writeFileSync(join(work, `${what}.done`), '');

@@ -11,18 +11,44 @@ export interface Picture {
   at(x: number, y: number): [number, number, number];
 }
 
+const powershell = (script: string) => execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8' }).trim();
+
+/** Puts a small copy for people to look at beside the picture, with .jpg at the end of its name. */
 export function photographScreen(file: string): Picture {
   if (process.platform === 'darwin') {
     execFileSync('screencapture', ['-x', file]);
+    execFileSync('sips', ['--setProperty', 'format', 'jpeg', '--resampleWidth', '640', file, '--out', `${file}.jpg`]);
   } else {
-    const script = `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    powershell(`Add-Type -AssemblyName System.Windows.Forms, System.Drawing
       $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
       $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
       [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
-      $picture.Save('${file}', [System.Drawing.Imaging.ImageFormat]::Png)`;
-    execFileSync('powershell', ['-NoProfile', '-Command', script]);
+      $picture.Save('${file}', [System.Drawing.Imaging.ImageFormat]::Png)
+      $small = New-Object System.Drawing.Bitmap $picture, 640, ([int](640 * $screen.Height / $screen.Width))
+      $small.Save('${file}.jpg', [System.Drawing.Imaging.ImageFormat]::Jpeg)`);
   }
   return readPng(readFileSync(file));
+}
+
+/**
+ * Ends the program whose window covers the middle of the screen, and says which it was. A new Windows
+ * greets its first user with questions that fill the screen. Only for machines that are thrown away
+ * afterwards, where nobody is there to answer them.
+ */
+export function clearView(): string {
+  return powershell(`Add-Type -Namespace Sway -Name Windows -MemberDefinition '
+      [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long point);
+      [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint which);
+      [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);'
+    Add-Type -AssemblyName System.Windows.Forms
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $middle = [long][int]($screen.Height / 2) * 4294967296 + [long][int]($screen.Width / 2)
+    $window = [Sway.Windows]::GetAncestor([Sway.Windows]::WindowFromPoint($middle), 2)
+    $id = [uint32]0
+    [void][Sway.Windows]::GetWindowThreadProcessId($window, [ref]$id)
+    $process = Get-Process -Id $id
+    "$($process.ProcessName) ($id): $($process.MainWindowTitle)"
+    if ($process.ProcessName -notin 'SwayDown', 'explorer', 'csrss', 'dwm') { Stop-Process -Id $id -Force }`);
 }
 
 /** Just enough of PNG for a screenshot: eight bits for each colour, not interlaced. */

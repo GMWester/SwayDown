@@ -45,6 +45,13 @@ export function SettingsSection({ state }: { state: AppState }) {
       <Switch name="Plain links" about="When you copy or share, without YouTube's trackers." on={page.cleanLinks} change={(cleanLinks) => change({ page: { cleanLinks } })} />
       <Switch name="Never ask if I'm still watching" on={page.keepPlaying} change={(keepPlaying) => change({ page: { keepPlaying } })} />
 
+      <Switch
+        name="Nothing but the video in full screen"
+        about="Without the suggestions YouTube puts at the bottom edge. Scroll down to see them."
+        on={page.plainFullScreen}
+        change={(plainFullScreen) => change({ page: { plainFullScreen } })}
+      />
+
       <h2>When you close the window</h2>
       <Switch
         name="Keep playing"

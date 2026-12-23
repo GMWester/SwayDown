@@ -11,6 +11,8 @@ account and everything YouTube offers, custom feeds included. SwayDown adds what
   saved. It remembers where you were.
 - **It keeps playing** when you close the window. An icon by the clock pauses, skips or brings it
   back. Or pop the video out, so it floats on top of everything.
+- **Full screen is full.** Only the video, up to the last pixel. No bar, no scroll bar, and none of the
+  suggestions YouTube lets stick out at the bottom.
 - **Plain links.** Share and Copy give the address of the video or playlist, without YouTube's trackers.
 - **Your colours.** Dark gray, black for OLED screens, or four colours you pick yourself.
 

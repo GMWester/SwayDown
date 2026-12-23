@@ -344,7 +344,7 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
   ipcMain.on('youtube:download', (event, address: unknown) => {
     if (fromYouTube(event) && typeof address === 'string') actions.look(address);
   });
-  settings.onChange(({ page }) => youtube.webContents.send('youtube:buttons', page));
+  settings.onChange(({ page }) => youtube.webContents.send('youtube:wanted', page));
 
   // Things somebody hid by pointing at them end up among their own rules, where they can be read and changed.
   const changeRules = (event: IpcMainEvent, rule: unknown, change: (rules: string[], rule: string) => string[]) => {

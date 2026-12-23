@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BrowserWindow, ipcMain, WebContentsView, type Session, type WebContents } from 'electron';
-import type { WantedButtons } from '../../../../packages/page/src/isolated/buttons.ts';
+import type { Settings } from '../../../../packages/core/src/settings.ts';
 import type { PageColors } from '../../../../packages/page/src/isolated/colors.ts';
 import type { Appearance } from './appearance.ts';
 import type { Blocker } from './blocking/blocker.ts';
@@ -14,13 +14,19 @@ export interface PageStart {
   /** Runs in the page itself, before anything of its own. */
   scripts: string;
   css: string;
-  buttons: WantedButtons;
+  wanted: Settings['page'];
   colors: PageColors | null;
   /** The window fills the screen. */
   full: boolean;
 }
 
-const NOTHING: PageStart = { scripts: '', css: '', buttons: { downloadButtons: false, thumbnailButtons: false }, colors: null, full: false };
+const NOTHING: PageStart = {
+  scripts: '',
+  css: '',
+  wanted: { downloadButtons: false, thumbnailButtons: false, cleanLinks: false, keepPlaying: false, plainFullScreen: false },
+  colors: null,
+  full: false,
+};
 
 export function servePageScripts(folder: string, session: Session, blocker: Blocker, settings: SettingsStore, appearance: Appearance): void {
   const read = (name: string) => readFileSync(join(folder, `${name}.js`), 'utf8');
@@ -44,7 +50,7 @@ export function servePageScripts(folder: string, session: Session, blocker: Bloc
     return {
       scripts: [scripts, wanted.cleanLinks && own.cleanLinks, wanted.keepPlaying && own.keepPlaying].filter(Boolean).join('\n'),
       css,
-      buttons: { downloadButtons: wanted.downloadButtons, thumbnailButtons: wanted.thumbnailButtons },
+      wanted,
       colors: appearance.forPage(page),
       full: BrowserWindow.getAllWindows().some((window) => window.isFullScreen() && window.contentView.children.some((view) => view instanceof WebContentsView && view.webContents === contents)),
     };

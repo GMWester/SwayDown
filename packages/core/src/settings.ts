@@ -19,7 +19,7 @@ export interface Settings {
   version: 1;
   window: { width: number; height: number; x: number | null; y: number | null; maximized: boolean };
   look: Look;
-  page: { downloadButtons: boolean; thumbnailButtons: boolean; cleanLinks: boolean; keepPlaying: boolean };
+  page: { downloadButtons: boolean; thumbnailButtons: boolean; cleanLinks: boolean; keepPlaying: boolean; plainFullScreen: boolean };
   /** `explained`: whether SwayDown has said where it goes when its window closes. */
   background: { keepPlayingWhenClosed: boolean; explained: boolean };
   downloads: {
@@ -45,7 +45,7 @@ export function defaultSettings(): Settings {
     version: 1,
     window: { width: 1280, height: 800, x: null, y: null, maximized: false },
     look: { theme: 'youtube', colors: { ...FIRST_OWN_COLORS } },
-    page: { downloadButtons: true, thumbnailButtons: true, cleanLinks: true, keepPlaying: true },
+    page: { downloadButtons: true, thumbnailButtons: true, cleanLinks: true, keepPlaying: true, plainFullScreen: true },
     background: { keepPlayingWhenClosed: true, explained: false },
     downloads: {
       folder: null,
@@ -101,6 +101,7 @@ export function repairSettings(raw: unknown): Settings {
       thumbnailButtons: flag(p['thumbnailButtons'], fallback.page.thumbnailButtons),
       cleanLinks: flag(p['cleanLinks'], fallback.page.cleanLinks),
       keepPlaying: flag(p['keepPlaying'], fallback.page.keepPlaying),
+      plainFullScreen: flag(p['plainFullScreen'], fallback.page.plainFullScreen),
     },
     background: {
       keepPlayingWhenClosed: flag(

@@ -129,6 +129,9 @@ In full screen there is nothing but the video, up to the last pixel on every
 side, also at 125 or 150 % scaling. The same goes for F11: no bar and no scroll
 bar. The bar comes when the mouse touches the top edge, with a button to leave.
 Black strips remain only where a video has another shape than the screen.
+YouTube shows some people a row of suggestions at the bottom edge in full
+screen. SwayDown leaves it out until somebody scrolls down to it, and a switch
+brings it back.
 
 Links that leave YouTube open in the person's normal browser.
 
