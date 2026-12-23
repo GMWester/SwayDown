@@ -2,6 +2,7 @@
 // YouTube can't be reached.
 
 import { render } from 'preact';
+import { useEffect } from 'preact/hooks';
 import type { AppState, Section } from '../shared/contract.ts';
 import './theme.css';
 import './bar.css';
@@ -9,6 +10,7 @@ import { Glyph, Mark } from './glyphs.tsx';
 import { Library } from './library.tsx';
 import { Player } from './player.tsx';
 import { sway, useAppState } from './sway.ts';
+import { followTopEdge } from '../../../../packages/page/src/isolated/top-edge.ts';
 
 const ACTIVE = ['waiting', 'preparing', 'downloading', 'saving'];
 
@@ -33,14 +35,21 @@ function Downloads({ downloads, open }: { downloads: AppState['downloads']; open
 
 function Bar() {
   const state = useAppState();
+  // Somebody ended full screen for the window, so a video that filled it has to end it as well.
+  const full = state?.fullScreen ?? false;
+  useEffect(() => {
+    if (!full && document.fullscreenElement) void document.exitFullscreen();
+  }, [full]);
+  // Moving about on the bar is not leaving it.
+  useEffect(() => followTopEdge((atTop) => void sway.setAtTop(atTop), 60), []);
   if (!state) return null;
-  const { navigation, notice, trouble, connecting, panel, blocking, downloads, onScreen, playing } = state;
+  const { navigation, notice, trouble, connecting, panel, blocking, downloads, onScreen, playing, fullScreen, bare } = state;
   const watched = downloads.find(({ id }) => id === playing);
   const download = onScreen === 'playlist' ? 'Download this playlist' : 'Download this video';
   const toggle = (section: Section) => (panel === section ? sway.closePanel() : sway.openPanel(section));
   return (
     <>
-      <header>
+      <header hidden={bare}>
         <button class="round" aria-label="Back" title="Back" disabled={!navigation.back} onClick={() => sway.back()}>
           <Glyph name="back" />
         </button>
@@ -78,6 +87,11 @@ function Bar() {
           <Glyph name="shield" />
           {blocking.enabled ? blocking.blocked || '' : 'Off'}
         </button>
+        {fullScreen && (
+          <button class="round" aria-label="Leave full screen" title="Leave full screen" onClick={() => sway.leaveFullScreen()}>
+            <Glyph name="leave" />
+          </button>
+        )}
         <button class="round" aria-label="Settings" title="Settings" aria-pressed={panel === 'settings'} onClick={() => toggle('settings')}>
           <Glyph name="sliders" />
         </button>

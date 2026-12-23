@@ -30,6 +30,8 @@ What was asked for:
 12. Themes: a dark mode in neutral gray, a black one for OLED screens, and one
     where people choose the colours themselves. (Added 2026-12-22, after
     approval.)
+13. Full screen is really full, with nothing around the edges. (Added
+    2026-12-23, after approval.)
 
 ## Goals
 
@@ -121,7 +123,12 @@ right side when needed.
 ```
 
 The panel holds four things: this video's download choices, the list of
-downloads, blocking, and settings. In full screen only the video shows.
+downloads, blocking, and settings.
+
+In full screen there is nothing but the video, up to the last pixel on every
+side, also at 125 or 150 % scaling. The same goes for F11: no bar and no scroll
+bar. The bar comes when the mouse touches the top edge, with a button to leave.
+Black strips remain only where a video has another shape than the screen.
 
 Links that leave YouTube open in the person's normal browser.
 

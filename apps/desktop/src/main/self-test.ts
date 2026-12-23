@@ -3,8 +3,9 @@
 //
 //   SWAYDOWN_SELF_TEST=result.json SwayDown
 
-import { writeFileSync } from 'node:fs';
-import { app } from 'electron';
+import { existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { app, screen } from 'electron';
 import type { Blocker } from './blocking/blocker.ts';
 import type { BuildEngine } from './blocking/build-engine.ts';
 import { runTool, type ToolPaths } from './downloads/processes.ts';
@@ -57,7 +58,38 @@ export async function selfTest(
     blocking: await checkBlocking(blocker, build).catch(String),
   };
   writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
+  const folder = process.env['SWAYDOWN_FULL_SCREEN_TEST'];
+  if (folder) await fillScreen(folder, window);
   app.quit();
+}
+
+/** Fills the screen with one colour, by a video's own full screen and by the window's, and waits each time until it was photographed. */
+async function fillScreen(folder: string, { window, youtube }: MainWindow): Promise<void> {
+  const page = youtube.webContents;
+  const wait = (time: number) => new Promise((done) => setTimeout(done, time));
+  const until = async (check: () => boolean) => {
+    for (let i = 0; i < 300 && !check(); i += 1) await wait(100);
+  };
+  const html = '<body style="margin: 0; background: #2a9d4f"><div style="width: 300px; height: 200px; background: #2a9d4f"></div>';
+  await page.loadURL(`data:text/html,${encodeURIComponent(html)}`);
+  window.maximize();
+  window.focus();
+  await wait(1000);
+  for (const [what, fill] of [
+    ['video', () => page.executeJavaScript('document.querySelector("div").requestFullscreen()', true)],
+    ['page', () => window.setFullScreen(true)],
+  ] as const) {
+    await fill();
+    await until(() => window.isFullScreen());
+    // A Mac takes its time to slide into full screen.
+    await wait(3000);
+    const { bounds, scaleFactor } = screen.getPrimaryDisplay();
+    writeFileSync(join(folder, `${what}.ready`), JSON.stringify({ screen: bounds, scaleFactor, window: window.getBounds(), page: youtube.getBounds() }));
+    await until(() => existsSync(join(folder, `${what}.done`)));
+    window.setFullScreen(false);
+    await until(() => !window.isFullScreen());
+    await wait(1500);
+  }
 }
 
 async function checkBlocking(blocker: Blocker, build: BuildEngine): Promise<string> {

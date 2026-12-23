@@ -435,11 +435,14 @@ export class DownloadQueue {
     }
   }
 
-  async #checkRoom(bytes: number | null, ...folders: string[]): Promise<void> {
+  /** The parts and the finished file exist side by side for a moment. */
+  async #checkRoom(bytes: number | null, folder: string, work: string): Promise<void> {
     if (bytes === null) return;
     const free = this.#options.free ?? roomLeft;
-    for (const folder of folders) {
-      if ((await free(folder)) < bytes) throw new DownloadProblem(problem('disk-full', `${bytes} bytes needed in ${folder}`));
+    const [one, other] = await Promise.all([folder, work].map((place) => stat(place)));
+    const needed = one!.dev === other!.dev ? bytes * 2 : bytes;
+    for (const place of [folder, work]) {
+      if ((await free(place)) < needed) throw new DownloadProblem(problem('disk-full', `${needed} bytes needed in ${place}`));
     }
   }
 

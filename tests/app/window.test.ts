@@ -84,11 +84,60 @@ appTest('full screen covers the bar and leaving it brings the bar back', () =>
       const now = await viewBounds(it);
       return now.view.y === 0 && now;
     }, 'the video to cover the window');
-    assert.deepEqual(full.view, { x: 0, y: 0, width: full.width, height: full.height });
+    assert.ok(full.view.x === 0 && full.view.width >= full.width! && full.view.height >= full.height!, JSON.stringify(full));
     // The window changes a moment before the page considers itself full screen.
     await it.youtube.waitForFunction(() => document.fullscreenElement);
     await it.youtube.evaluate(() => document.exitFullscreen());
     await until(async () => (await viewBounds(it)).view.y === BAR, 'the bar to come back');
+  }));
+
+appTest('F11 leaves nothing but the page: no bar, no scroll bar', () =>
+  running(async (it) => {
+    const layout = () =>
+      it.app.evaluate(({ BrowserWindow }) => {
+        const window = BrowserWindow.getAllWindows()[0]!;
+        const [width, height] = window.getContentSize();
+        const { x, y, width: w, height: h } = window.contentView.children[0]!.getBounds();
+        return { full: window.isFullScreen(), covers: x === 0 && y === 0 && w >= width! && h >= height!, top: y };
+      });
+    const scrollBar = () => it.youtube.evaluate(() => {
+      document.body.style.height = '5000px';
+      return innerWidth - document.documentElement.clientWidth;
+    });
+    const f11 = () => it.app.evaluate(({ Menu, BrowserWindow }) => {
+      const all = (menu: Electron.Menu | null): Electron.MenuItem[] => (menu?.items ?? []).flatMap((one) => [one, ...all(one.submenu ?? null)]);
+      const item = all(Menu.getApplicationMenu()).find(({ role }) => role?.toLowerCase() === 'togglefullscreen')!;
+      const window = BrowserWindow.getAllWindows()[0]!;
+      item.click(undefined, window, window.webContents);
+    });
+    assert.ok((await scrollBar()) > 0, 'normally there is a scroll bar');
+    await f11();
+    await until(async () => (await layout()).covers, 'the page to cover everything');
+    await until(async () => (await scrollBar()) === 0, 'the scroll bar to go');
+    await until(async () => !(await it.bar.locator('header').isVisible()), 'the bar to go');
+
+    await it.youtube.mouse.move(400, 300);
+    await it.youtube.mouse.move(400, 0);
+    await until(async () => (await layout()).top === 44, 'the bar to come when the mouse touches the top');
+    await it.bar.getByRole('button', { name: 'Leave full screen' }).waitFor();
+    await it.youtube.mouse.move(400, 200);
+    await until(async () => (await layout()).covers, 'it to go again');
+
+    await it.youtube.mouse.move(400, 0);
+    await it.bar.getByRole('button', { name: 'Leave full screen' }).click();
+    await until(async () => { const now = await layout(); return !now.full && now.top === 44; }, 'the window to be back');
+    assert.ok((await scrollBar()) > 0);
+    await until(async () => (await it.bar.getByRole('button', { name: 'Leave full screen' }).count()) === 0, 'the button to go');
+  }));
+
+appTest('F11 while a video fills the screen ends that too, not half of it', () =>
+  running(async (it) => {
+    await it.youtube.click('#full');
+    await it.youtube.waitForFunction(() => document.fullscreenElement);
+    await until(() => it.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFullScreen()), 'the window to fill the screen');
+    await it.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setFullScreen(false));
+    await until(() => it.youtube.evaluate(() => document.fullscreenElement === null), 'the video to be small again');
+    await until(async () => (await viewBounds(it)).view.y === BAR, 'the bar to be back');
   }));
 
 appTest('says when there is no connection, and gets going again', () =>

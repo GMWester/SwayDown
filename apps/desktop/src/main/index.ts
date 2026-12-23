@@ -15,6 +15,7 @@ import { FILTER_LISTS, ListStore } from './blocking/lists.ts';
 import { findDataFolder, useDataFolder, type DataPlace } from './data-folder.ts';
 import { toolPaths } from './downloads/processes.ts';
 import { Downloads } from './downloads/service.ts';
+import { noteErrors } from './errors.ts';
 import { MainWindow } from './main-window.ts';
 import { followRightClicks, setApplicationMenu } from './menus.ts';
 import { isSwayPage } from './navigation.ts';
@@ -34,6 +35,7 @@ if (place.problem) {
   explainAndLeave(place.problem, place.folder);
 } else {
   useDataFolder(app, place.folder);
+  noteErrors(place.folder);
   // A second SwayDown hands over to the first and leaves.
   if (app.requestSingleInstanceLock()) void app.whenReady().then(async () => ((await isFineWithoutProtection(place.folder)) ? start(place) : app.quit()));
   else app.quit();
@@ -143,6 +145,8 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     back: () => (window.playing ? window.stopPlaying() : youtube.webContents.navigationHistory.goBack()),
     forward: () => youtube.webContents.navigationHistory.goForward(),
     reload: () => youtube.webContents.reload(),
+    leaveFullScreen: () => window.leaveFullScreen(),
+    setAtTop: (atTop) => window.setAtTop(atTop),
     zoom(step) {
       const { webContents } = youtube;
       webContents.setZoomLevel(step ? webContents.getZoomLevel() + step / 2 : 0);
@@ -218,6 +222,7 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
       if (!canceled && filePaths[0]) downloads.chooseFolder(filePaths[0]);
     },
     openDataFolder: () => void shell.openPath(dataFolder),
+    openNotice: () => void shell.openPath(app.isPackaged ? join(process.resourcesPath, 'NOTICE.txt') : join(app.getAppPath(), 'NOTICE.md')),
     async updateLists() {
       const { updated, failed } = await blocker.refresh(true);
       tell();
@@ -256,6 +261,8 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
   };
   const ui = serveUi({ folder: join(__dirname, 'ui'), state, actions, media: (what, request) => downloads.serve(what, request) });
   const push = atMostEvery(100, () => {
+    // News still arrives while SwayDown is closing, and a window that is gone cannot be asked anything.
+    if (window.window.isDestroyed()) return;
     ui.push();
     background.update();
   });
@@ -296,7 +303,8 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
   for (const view of [youtube, window.panel]) followRightClicks(view.webContents, window.window, menuActions);
 
   // What the code beside YouTube's page has to say. Nothing else is listened to.
-  const fromYouTube = (event: IpcMainEvent) => event.sender === youtube.webContents && isSwayPage(event.senderFrame?.url ?? '');
+  const fromYouTube = (event: IpcMainEvent) =>
+    !window.window.isDestroyed() && event.sender === youtube.webContents && isSwayPage(event.senderFrame?.url ?? '');
 
   // Every page of YouTube's wears the theme: the one in the window, pop-ups, and the live chat inside them.
   const paint = () => {
@@ -329,6 +337,9 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     if (!fromYouTube(event)) return;
     heard.youtube = playing === true;
     tell();
+  });
+  ipcMain.on('youtube:top', (event, atTop: unknown) => {
+    if (fromYouTube(event)) window.setAtTop(atTop === true);
   });
   ipcMain.on('youtube:download', (event, address: unknown) => {
     if (fromYouTube(event) && typeof address === 'string') actions.look(address);

@@ -34,6 +34,9 @@ export interface AppState {
   panel: Section | null;
   /** The saved video being watched, by its id. */
   playing: string | null;
+  fullScreen: boolean;
+  /** Nothing may show but the page or the video, not even the bar. */
+  bare: boolean;
   subject: Subject;
   /** Newest first. */
   downloads: DownloadItem[];
@@ -58,6 +61,9 @@ export interface AppActions {
   back(): void;
   forward(): void;
   reload(): void;
+  leaveFullScreen(): void;
+  /** In full screen: the mouse touches the top edge, or has left it. */
+  setAtTop(atTop: boolean): void;
   /** Makes YouTube's page bigger (1), smaller (-1), or as it was (0). */
   zoom(step: -1 | 0 | 1): void;
   /** Lets the video float on top of everything, or takes it back into the window. */
@@ -98,6 +104,8 @@ export interface AppActions {
   changeSettings(change: SettingsChange): void;
   chooseDownloadFolder(): Promise<void>;
   openDataFolder(): void;
+  /** Opens the list of everything SwayDown is made of, with the licences. */
+  openNotice(): void;
   /** Fetches newer lists. False when none could be reached. */
   updateLists(): Promise<boolean>;
   updateDownloader(): Promise<'updated' | 'current' | 'failed'>;

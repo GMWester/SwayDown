@@ -339,5 +339,5 @@ class DownloaderUpdates { current(): { path; version }; check(): Promise<'update
 
 - [ ] **Step 1:** README: what it is, how to install on each system including the warnings unsigned apps cause, what it cannot do, how to build. NOTICE: every bundled part with its licence and source.
 - [ ] **Step 2:** Full run: `npm run check`, `npm run test:app`, `npm run test:integration`, all six self-tests green in the workflow.
-- [ ] **Step 3:** Go through the spec's "What was asked for" list item by item (all twelve) with evidence, and list what only a home connection can confirm.
+- [ ] **Step 3:** Go through the spec's "What was asked for" list item by item (all thirteen) with evidence, and list what only a home connection can confirm.
 - [ ] **Step 4:** Review the whole branch, fix what it finds, push, hand over the installers.

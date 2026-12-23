@@ -2,6 +2,7 @@
 
 import { build } from 'esbuild';
 import { cp, rm } from 'node:fs/promises';
+import { writeLicenses } from './tools/licenses.mjs';
 
 const desktop = 'apps/desktop/src';
 const release = process.argv.includes('--release');
@@ -11,12 +12,14 @@ const common = {
   logLevel: 'warning',
   sourcemap: release ? false : 'linked',
   minify: release,
+  // Their licences go into dist/licenses.txt instead.
   legalComments: 'none',
+  metafile: true,
   define: { 'process.env.NODE_ENV': release ? '"production"' : '"development"' },
 };
 
 await rm('dist', { recursive: true, force: true });
-await Promise.all([
+const built = await Promise.all([
   build({
     ...common,
     entryPoints: { main: `${desktop}/main/index.ts`, 'blocking-worker': `${desktop}/main/blocking/worker.ts` },
@@ -66,3 +69,4 @@ await Promise.all([
   ...['bar', 'panel'].map((page) => cp(`${desktop}/ui/${page}.html`, `dist/ui/${page}.html`)),
   cp('apps/desktop/assets/blocking/page-fixes.json', 'dist/page-fixes.json'),
 ]);
+writeLicenses(built.flatMap((one) => one?.metafile ?? []), 'dist/licenses.txt');

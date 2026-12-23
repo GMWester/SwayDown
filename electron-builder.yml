@@ -8,6 +8,7 @@ directories:
 # esbuild has already put everything the app needs into dist/
 files:
   - dist/**
+  - '!dist/licenses.txt'
   - apps/desktop/assets/*.png
   - package.json
   - '!node_modules'
@@ -24,6 +25,10 @@ extraResources:
     to: lists
   - from: LICENSE
     to: LICENSE.txt
+  - from: NOTICE.md
+    to: NOTICE.txt
+  - from: dist/licenses.txt
+    to: licenses.txt
 
 artifactName: SwayDown-${version}-${os}-${arch}.${ext}
 

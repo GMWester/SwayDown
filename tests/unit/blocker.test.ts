@@ -147,6 +147,8 @@ test('a list that would stop YouTube itself from working loses that rule, and on
     undefined,
     [
       '||googlevideo.com/videoplayback$xhr',
+      // YouTube began to serve video from here as well in December 2026.
+      '||c.youtube.com/videoplayback$xhr',
       '||googlevideo.com/videoplayback*ctier=L&$xhr',
       '||youtube.com/youtubei/v1/player',
       '||youtube.com/api/stats/watchtime',
@@ -155,6 +157,7 @@ test('a list that would stop YouTube itself from working loses that rule, and on
   );
   await blocker.start(options());
   assert.equal(ask(blocker, VIDEO), 'allow');
+  assert.equal(ask(blocker, VIDEO.replace('rr3---sn-p5qlsn7l.googlevideo.com', 'rr4---sn-2op5q5-52.c.youtube.com')), 'allow');
   assert.equal(ask(blocker, 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false'), 'allow');
   assert.equal(ask(blocker, 'https://www.youtube.com/api/stats/watchtime?ns=yt'), 'allow');
   assert.equal(ask(blocker, `${VIDEO}&ctier=L&x`), 'stopped', 'a stream that is an ad still is one');

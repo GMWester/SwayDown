@@ -1,6 +1,6 @@
 // Settings on disk.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   changeSettings,
@@ -50,8 +50,16 @@ export class SettingsStore {
 }
 
 /** Writes beside the file and swaps it in, so a crash halfway never leaves half a file. */
-export function saveJson(file: string, value: unknown): void {
+export function saveJson(file: string, value: unknown, swap = renameSync): void {
+  const text = `${JSON.stringify(value, null, 2)}\n`;
   const next = `${file}.next`;
-  writeFileSync(next, `${JSON.stringify(value, null, 2)}\n`);
-  renameSync(next, file);
+  try {
+    writeFileSync(next, text);
+    swap(next, file);
+  } catch {
+    // Windows does not let a file be replaced while a virus scanner looks at it, but it can still
+    // be written to.
+    writeFileSync(file, text);
+    rmSync(next, { force: true });
+  }
 }

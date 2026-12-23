@@ -84,10 +84,17 @@ export class DownloaderUpdates {
     } finally {
       await Promise.all([packed, fresh].map((path) => rm(path, { recursive: true, force: true, maxRetries: 3 })));
     }
-    // One that is still busy cannot be removed on Windows. It goes next time.
-    const old = this.#versions().filter((one) => one !== version);
-    await Promise.all(old.map((one) => rm(join(folder, one), { recursive: true, force: true }).catch(() => {})));
     return 'updated';
+  }
+
+  /**
+   * Removes versions nobody needs any more. Only when SwayDown starts: a download that is running
+   * still reads files of the one it began with.
+   */
+  async tidy(): Promise<void> {
+    const { version } = this.current();
+    const old = this.#versions().filter((one) => one !== version);
+    await Promise.all(old.map((one) => rm(join(this.#options.folder, one), { recursive: true, force: true }).catch(() => {})));
   }
 
   async #get(url: string): Promise<Response> {

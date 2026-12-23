@@ -58,7 +58,7 @@ export function followRightClicks(contents: WebContents, window: BrowserWindow, 
       const leaves = decideNavigation(contents.getURL(), linkURL) === 'browser';
       groups.push([
         ...downloads(linkURL, actions),
-        ...(leaves ? [{ label: 'Open in your browser', click: () => actions.openOutside(linkURL) }] : []),
+        ...(leaves ? [{ label: 'Open in your browser', click: () => actions.openOutside(externalTarget(linkURL)) }] : []),
         { label: 'Copy link', click: () => clipboard.writeText(externalTarget(linkURL)) },
       ]);
     }

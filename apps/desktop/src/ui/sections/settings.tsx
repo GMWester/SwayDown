@@ -70,6 +70,9 @@ export function SettingsSection({ state }: { state: AppState }) {
         Version {versions.app}, free software under the GPL 3. Built with Chromium {versions.engine.split('.')[0]}, yt-dlp, FFmpeg, and the
         filter lists of uBlock Origin and EasyList. It has nothing to do with YouTube or Google.
       </p>
+      <button class="word" onClick={() => sway.openNotice()}>
+        Everything it is made of
+      </button>
       <Downloader version={versions.downloader} />
     </div>
   );

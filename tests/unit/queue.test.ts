@@ -476,3 +476,16 @@ test('everything stopped by closing goes on together, in the order it had', asyn
   assert.deepEqual(asked.map((url) => url.slice(-1)), ['a', 'b', 'd']);
   assert.equal(queue.list().find(({ id }) => id === byHand)!.state, 'cancelled');
 });
+
+test('needs room for the parts and the finished file when both are on the same disk', async () => {
+  // This video takes about 139 MB. The parts and the finished file exist side by side for a moment.
+  const { add, item, queue } = make({ free: 200_000_000 });
+  const id = add('film');
+  await until(() => item(id).state === 'failed', 'it to fail');
+  assert.equal(item(id).problem?.kind, 'disk-full');
+  await queue.stopAll();
+  const roomy = make({ free: 400_000_000 });
+  roomy.add('film');
+  await until(() => roomy.running[0], 'it to start');
+  await roomy.queue.stopAll();
+});

@@ -114,6 +114,11 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Running> {
     env: { ...cleanEnvironment(), HOME: home, SWAYDOWN_DATA: data, FAKE_LOG: log, ...options.env },
   });
   running.add(app);
+  // Whatever the app itself did not expect, the tests must not overlook.
+  let unexpected = '';
+  app.process().stderr?.on('data', (data: Buffer) => {
+    if (String(data).includes('SwayDown did not expect this')) unexpected += String(data);
+  });
   await app.evaluate(({ shell }) => {
     const opened: string[] = [];
     Object.assign(globalThis, { opened });
@@ -150,9 +155,14 @@ export async function launchApp(options: LaunchOptions = {}): Promise<Running> {
     async close() {
       if (closed) return;
       closed = true;
+      const started = Date.now();
       await app.close().catch(() => {});
       running.delete(app);
+      const took = Date.now() - started;
       internet.stop();
+      if (unexpected) throw new Error(unexpected);
+      // It has a few seconds to put downloads on the disk, but nothing here takes that long.
+      if (took > 4000) throw new Error(`Quitting took ${took} ms`);
     },
   };
 }

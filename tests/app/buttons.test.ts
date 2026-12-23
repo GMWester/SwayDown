@@ -15,7 +15,7 @@ const SHELF = `
     <a id="thumb" href="/watch?v=dubbedVideo&pp=tracker"><img alt="" width="320" height="180" style="background: #456"></a>
     <a id="list-thumb" href="/playlist?list=PL3"><img alt="" width="320" height="180" style="background: #465"></a>
     <a id="words" href="/watch?v=dubbedVideo">a link in words</a>
-    <a id="outside" href="https://example.com/x">another site</a>
+    <a id="outside" href="https://www.youtube.com/redirect?event=video_description&q=https%3A%2F%2Fexample.com%2Fx">another site</a>
   </div>
   <p id="text">some words</p><textarea id="comment">typed</textarea>`;
 const MENU = '<ytd-menu-service-item-download-renderer><div id="menu-item" onclick="window.upsell = true">Download</div></ytd-menu-service-item-download-renderer>';
@@ -117,7 +117,7 @@ appTest('right-clicking offers what fits the thing under the mouse', () =>
     const outside = await menu('#outside');
     assert.ok(outside.includes('Open in your browser') && !outside.some((label) => /Download/.test(label)), outside.join());
     await choose('Open in your browser');
-    assert.deepEqual(await it.opened(), ['https://example.com/x']);
+    assert.deepEqual(await it.opened(), ['https://example.com/x'], 'the site itself, not the way there past YouTube');
     const typing = await menu('#comment');
     assert.ok(['Cut', 'Copy', 'Paste'].every((label) => typing.includes(label)), typing.join());
   }));

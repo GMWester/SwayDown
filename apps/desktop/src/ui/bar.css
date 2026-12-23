@@ -29,6 +29,7 @@ header {
   padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 8px);
   -webkit-app-region: drag;
 }
+header[hidden] { display: none; }
 header button { -webkit-app-region: no-drag; }
 header button:hover:enabled { background: var(--page-hover); }
 header button:disabled { opacity: 0.32; }

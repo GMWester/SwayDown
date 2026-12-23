@@ -1,0 +1,25 @@
+# What SwayDown is made of
+
+SwayDown is free software under the GNU General Public License, version 3 or later (`LICENSE`). It
+has nothing to do with YouTube or Google, and neither has approved it.
+
+It brings these along, each under its own licence:
+
+| Part | What it does | Licence | Where from |
+|---|---|---|---|
+| Electron, with Chromium and Node.js | Shows YouTube and SwayDown's own window | MIT; Chromium's many parts are listed in `LICENSES.chromium.html` | https://www.electronjs.org |
+| yt-dlp | Finds and fetches what is downloaded | Unlicense; its parts are listed in `downloader/LICENSE.yt-dlp-parts.txt` | https://github.com/yt-dlp/yt-dlp |
+| FFmpeg 8.0.1 | Puts picture, sounds and subtitles into one `.mkv` | LGPL 2.1 or later, in `media/LICENSE.ffmpeg.txt` | https://ffmpeg.org |
+| uBlock Origin's filter lists and the code its rules call | Blocks ads, trackers and annoyances | GPL 3 | https://github.com/uBlockOrigin/uAssets, https://github.com/gorhill/uBlock |
+| EasyList and EasyPrivacy | Block ads and trackers | GPL 3 or CC BY-SA 3.0 | https://easylist.to |
+| Peter Lowe's list | Blocks ad and tracking servers | See its page | https://pgl.yoyo.org/adservers/ |
+
+The licences of the libraries and the typeface packed into SwayDown itself, such as Ghostery's
+filter engine (MPL 2.0), Preact (MIT) and Bricolage Grotesque (OFL 1.1), are in `licenses.txt`.
+
+FFmpeg is unchanged. `tools/media/build.sh` in SwayDown's source fetches exactly the source it is
+built from, checks it, and shows how it is built; put your own build in its place in the `media`
+folder if you like. The Linux build contains the musl C library (MIT), the Windows build the
+MinGW-w64 runtime (public domain and permissive licences).
+
+The lists and yt-dlp keep themselves up to date from the addresses above.

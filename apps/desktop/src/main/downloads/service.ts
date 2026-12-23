@@ -85,6 +85,7 @@ export class Downloads {
       },
     });
     this.queue.onChange(options.onChange);
+    void this.updates.tidy();
   }
 
   get subject(): Subject {

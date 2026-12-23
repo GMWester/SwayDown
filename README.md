@@ -1,1 +1,97 @@
 # SwayDown
+
+YouTube as an app of its own, for Windows, macOS and Linux. It is YouTube itself, with your own
+account and everything YouTube offers, custom feeds included. SwayDown adds what is usually missing:
+
+- **No ads, no trackers.** It uses the same lists as uBlock Origin and keeps them up to date. Write
+  your own rules, or point at anything on the page to hide it for good.
+- **Downloads without an account.** Pick the picture quality, the languages and the subtitles, and get
+  them all in one `.mkv`. Whole playlists work too, numbered and in a folder of their own.
+- **Watch what you saved in the app**, also without internet, with every language and subtitle you
+  saved. It remembers where you were.
+- **It keeps playing** when you close the window. An icon by the clock pauses, skips or brings it
+  back. Or pop the video out, so it floats on top of everything.
+- **Plain links.** Share and Copy give the address of the video or playlist, without YouTube's trackers.
+- **Your colours.** Dark gray, black for OLED screens, or four colours you pick yourself.
+
+Everything can be switched off in Settings.
+
+## Get it
+
+There is no release yet. The newest version is on the [Build page](https://github.com/GMWester/SwayDown/actions/workflows/build.yml):
+open the topmost run with a green tick, scroll down to Artifacts, and pick yours. GitHub asks you to
+sign in for that.
+
+| Your computer | Artifact | Inside |
+|---|---|---|
+| Windows | `SwayDown-win-x64` | an installer, and a portable version as `.zip` |
+| Windows on ARM (Snapdragon) | `SwayDown-win-arm64` | the same |
+| Mac with an M chip | `SwayDown-mac-arm64` | a `.dmg`, and a portable version |
+| Mac with an Intel chip | `SwayDown-mac-x64` | the same |
+| Linux | `SwayDown-linux-x64` | `.deb`, `.AppImage`, and a portable version |
+| Linux on ARM | `SwayDown-linux-arm64` | the same |
+
+The **portable** version keeps everything in its own folder: your sign-in, your settings and your
+downloads. Take it along on a USB stick. Treat that folder like a key, because it holds your sign-in.
+
+### The first start
+
+SwayDown is not signed with a paid certificate, so each system warns you once.
+
+- **Windows** says it protected your PC. Click *More info*, then *Run anyway*.
+- **macOS** says it could not check SwayDown for malware. Click *Done*, open *System Settings*, then
+  *Privacy & Security*, scroll down, and click *Open Anyway*. For the portable version, open Terminal
+  instead, type `xattr -cr` and a space, drag the SwayDown folder into the window, and press Return.
+- **Ubuntu 24.04 and newer** only lets installed programs protect themselves fully. The `.deb` does that
+  by itself. In the portable folder, run `sudo ./allow-protection.sh` once. SwayDown tells you if this
+  protection is missing.
+
+## Good to know
+
+- **Where your things are.** Settings shows the folder. On Windows it is inside the folder you
+  installed SwayDown in, and updates leave it alone.
+- **Signing in** happens on Google's own page. SwayDown runs none of its code there. Google sometimes
+  refuses to sign people in inside apps; waiting a while often helps, and everything else works without.
+- **Your account and downloads.** SwayDown never uses your account for a download unless you say so for
+  that one, as a private video needs.
+- **"YouTube wants to be sure you are not a robot"** can come up after many downloads. Wait a while.
+  SwayDown slows down by itself with large playlists.
+- **Not possible:** saving films you bought or rented and other copy-protected videos.
+- **Dolby sound** can be saved but not played by SwayDown's own player. It offers yours instead.
+
+### Keys
+
+| | |
+|---|---|
+| `Ctrl` `D` | Download this video |
+| `Ctrl` `J` | Show downloads |
+| `Ctrl` `Shift` `P` | Pop the video out |
+| `F11` | Full screen. Touch the top edge with the mouse to get the bar back |
+| `Alt` `←` and `Alt` `→` | Back and forward |
+| `Ctrl` `+`, `Ctrl` `-`, `Ctrl` `0` | Bigger, smaller, normal size |
+
+On a Mac it is `Cmd` instead of `Ctrl`, `Cmd` `[` and `Cmd` `]` for back and forward, and `Ctrl` `Cmd` `F`
+for full screen. YouTube's own keys work as always, and in SwayDown's player too.
+
+## Build it yourself
+
+You need [Node.js](https://nodejs.org) 22.18 or newer, and Python for the media tool's compiler.
+
+```
+npm ci
+pip install ziglang==0.17.1
+ZIG=$(python3 -c "import ziglang, os; print(os.path.dirname(ziglang.__file__))") tools/media/build.sh linux-x64
+node tools/fetch-downloader.mjs linux-x64
+node tools/fetch-lists.mjs
+npm start
+```
+
+Use the name of your own system: `win`, `mac` or `linux`, with `x64` or `arm64`. `npm run check` and
+`npm run test:app` run the tests, and `npx electron-builder` makes the installers.
+
+## Licence
+
+GNU General Public License, version 3 or later. What SwayDown is made of is listed in
+[NOTICE.md](NOTICE.md). It has nothing to do with YouTube or Google, and neither has approved it.
+YouTube's terms do not allow downloading or blocking ads, so using SwayDown is your own decision.
+Only download what you are allowed to.

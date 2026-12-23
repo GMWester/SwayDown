@@ -59,6 +59,8 @@ export class MainWindow {
   #failedAddress = HOME;
   #triesLeft = 0;
   #videoFillsWindow = false;
+  /** In full screen the bar stays away until the mouse touches the top edge. */
+  #barWanted = false;
   /** The saved video being watched in YouTube's place, by its id. */
   #playing: string | null = null;
 
@@ -129,11 +131,13 @@ export class MainWindow {
   }
 
   go(address: string): void {
+    if (this.window.isDestroyed()) return;
     // A failed load is reported through did-fail-load.
     void this.youtube.webContents.loadURL(address).catch(() => {});
   }
 
   show(): void {
+    if (this.window.isDestroyed()) return;
     if (this.window.isMinimized()) this.window.restore();
     this.window.show();
     this.window.focus();
@@ -147,6 +151,22 @@ export class MainWindow {
 
   get playing(): string | null {
     return this.#playing;
+  }
+
+  /** The mouse is at the top edge of the screen, or has left it. */
+  setAtTop(atTop: boolean): void {
+    if (this.#barWanted === atTop) return;
+    this.#barWanted = atTop;
+    if (this.window.isFullScreen()) this.#layOut();
+  }
+
+  leaveFullScreen(): void {
+    this.window.setFullScreen(false);
+  }
+
+  /** Whether there is nothing on the screen but the page or the video. */
+  get #bare(): boolean {
+    return this.#videoFillsWindow || (this.window.isFullScreen() && !this.#barWanted && !this.#section);
   }
 
   /** Shows a saved video in YouTube's place. */
@@ -183,13 +203,13 @@ export class MainWindow {
     this.#section = section;
     this.panel.setVisible(!this.#videoFillsWindow);
     this.panel.webContents.focus();
-    this.#options.onChange();
+    this.#layOut();
   }
 
   closePanel(): void {
     if (!this.#section) return;
     this.#section = null;
-    this.#options.onChange();
+    this.#layOut();
     this.#panelLeaving = setTimeout(() => {
       if (this.window.isDestroyed()) return;
       this.panel.setVisible(false);
@@ -220,7 +240,7 @@ export class MainWindow {
     this.#options.onChange();
   }
 
-  state(): Pick<AppState, 'dark' | 'navigation' | 'trouble' | 'connecting' | 'notice' | 'panel' | 'playing'> {
+  state(): Pick<AppState, 'dark' | 'navigation' | 'trouble' | 'connecting' | 'notice' | 'panel' | 'playing' | 'fullScreen' | 'bare'> {
     const { webContents } = this.youtube;
     return {
       dark: this.#colors().dark,
@@ -234,27 +254,33 @@ export class MainWindow {
       notice: this.#notice,
       panel: this.#section,
       playing: this.#playing,
+      fullScreen: this.window.isFullScreen(),
+      bare: this.#bare,
     };
   }
 
   #followYouTube(): void {
     const { webContents } = this.youtube;
-    const changed = () => this.#options.onChange();
+    /** YouTube's page can still have news when the window is already gone. */
+    const whileOpen = <News extends unknown[]>(hear: (...news: News) => void) => (...news: News) => {
+      if (!this.window.isDestroyed()) hear(...news);
+    };
+    const changed = whileOpen(() => this.#options.onChange());
     webContents.on('did-start-loading', changed);
     webContents.on('did-stop-loading', changed);
-    webContents.on('did-navigate-in-page', (_event, address, isMainFrame) => {
+    webContents.on('did-navigate-in-page', whileOpen((_event: unknown, address: string, isMainFrame: boolean) => {
       if (isMainFrame) this.#options.onPage(address);
       changed();
-    });
-    webContents.on('page-title-updated', (_event, title) => {
+    }));
+    webContents.on('page-title-updated', whileOpen((_event: unknown, title: string) => {
       if (!this.#playing) this.window.setTitle(title || 'SwayDown');
-    });
-    webContents.on('did-navigate', (_event, address) => {
+    }));
+    webContents.on('did-navigate', whileOpen((_event: unknown, address: string) => {
       this.#options.onPage(address);
       this.#triesLeft = 0;
       this.#setTrouble(net.isOnline() ? null : 'offline');
-    });
-    webContents.on('did-fail-load', (_event, code, _description, address, isMainFrame) => {
+    }));
+    webContents.on('did-fail-load', whileOpen((_event: unknown, code: number, _description: string, address: string, isMainFrame: boolean) => {
       if (!isMainFrame || code === CANCELLED) return;
       this.#failedAddress = address || HOME;
       if (this.#triesLeft > 0 && OFFLINE_ERRORS.has(code)) {
@@ -264,7 +290,7 @@ export class MainWindow {
         this.#triesLeft = 0;
       }
       this.#setTrouble(OFFLINE_ERRORS.has(code) || !net.isOnline() ? 'offline' : 'unreachable');
-    });
+    }));
     // The engine makes the window full screen by itself; the bar and the panel have to get out of the way.
     for (const contents of [webContents, this.window.webContents]) {
       contents.on('enter-html-full-screen', () => this.#fill(true));
@@ -283,8 +309,21 @@ export class MainWindow {
   #followWindow(): void {
     const { window } = this;
     window.on('resize', () => this.#layOut());
-    window.on('enter-full-screen', () => this.#layOut());
-    window.on('leave-full-screen', () => this.#layOut());
+    // The pages do not end with the window by themselves. They would go on, sound and all, until
+    // SwayDown has put its downloads away.
+    window.on('closed', () => {
+      for (const { webContents } of [this.youtube, this.panel]) {
+        if (webContents && !webContents.isDestroyed()) webContents.close();
+      }
+    });
+    for (const event of ['enter-full-screen', 'leave-full-screen'] as const) {
+      window.on(event as 'enter-full-screen', () => {
+        this.#barWanted = false;
+        // Scroll bars are an edge too.
+        this.youtube.webContents.send('youtube:full', window.isFullScreen());
+        this.#layOut();
+      });
+    }
 
     let waiting: NodeJS.Timeout | undefined;
     const save = () => {
@@ -312,11 +351,16 @@ export class MainWindow {
   }
 
   #layOut(): void {
+    if (this.window.isDestroyed()) return;
     const [width = 0, height = 0] = this.window.getContentSize();
-    const top = this.#videoFillsWindow ? 0 : BAR_HEIGHT;
-    this.youtube.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+    const top = this.#bare ? 0 : BAR_HEIGHT;
+    // At 125 or 150 % the sizes do not come out even, and rounding down would leave a line of
+    // background at the right and at the bottom. A little too big is simply cut off.
+    const spare = this.window.isFullScreen() ? 1 : 0;
+    this.youtube.setBounds({ x: 0, y: top, width: width + spare, height: Math.max(0, height - top) + spare });
     const panel = Math.min(PANEL_WIDTH, width);
-    this.panel.setBounds({ x: width - panel, y: BAR_HEIGHT, width: panel, height: Math.max(0, height - BAR_HEIGHT) });
+    this.panel.setBounds({ x: width - panel, y: BAR_HEIGHT, width: panel + spare, height: Math.max(0, height - BAR_HEIGHT) + spare });
+    this.#options.onChange();
   }
 
   #colors(): WindowColors {

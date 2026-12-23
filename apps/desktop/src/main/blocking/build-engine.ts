@@ -41,14 +41,16 @@ export function readLists(lists: string[], debug = false): FiltersEngine {
 
 // Links to videos carry the time they stop working. uBlock is wary of times that make no sense.
 const soon = () => Math.round(Date.now() / 1000) + 6 * 3600;
-const video = () =>
-  `https://rr3---sn-p5qlsn7l.googlevideo.com/videoplayback?expire=${soon()}&ei=x&ip=203.0.113.7&id=o-AbC&itag=399&source=youtube&requiressl=yes&mime=video%2Fmp4&c=WEB&n=x`;
+const video = (server = 'rr3---sn-p5qlsn7l.googlevideo.com') =>
+  `https://${server}/videoplayback?expire=${soon()}&ei=x&ip=203.0.113.7&id=o-AbC&itag=399&source=youtube&requiressl=yes&mime=video%2Fmp4&c=WEB&n=x`;
 
 /** Ordinary requests without which there is no YouTube: the video, the page and its data, and watch history. */
 const needed = (): [type: 'xhr' | 'media' | 'script' | 'stylesheet' | 'image' | 'subFrame', url: string][] => [
   ['xhr', video()],
   ['xhr', `${video()}&sabr=1&rqh=1&rn=1`],
   ['media', video()],
+  ['xhr', video('rr4---sn-2op5q5-52.c.youtube.com')],
+  ['media', video('rr4---sn-2op5q5-52.c.youtube.com')],
   ['xhr', 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false'],
   ['xhr', 'https://www.youtube.com/youtubei/v1/next?prettyPrint=false'],
   ['xhr', 'https://www.youtube.com/youtubei/v1/browse?prettyPrint=false'],

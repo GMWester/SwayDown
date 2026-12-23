@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { SettingsStore } from '../../apps/desktop/src/main/settings-store.ts';
+import { saveJson, SettingsStore } from '../../apps/desktop/src/main/settings-store.ts';
 import { defaultSettings, repairSettings } from '../../packages/core/src/settings.ts';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'sway-settings-'));
@@ -49,4 +49,16 @@ test('a damaged file is set aside, not lost, and the app still starts', () => {
   const kept = readdirSync(folder).find((name) => name.startsWith('settings.damaged'));
   assert.ok(kept);
   assert.equal(readFileSync(join(folder, kept), 'utf8'), '{"page": {"cleanLi');
+});
+
+test('saving still works when the system will not let a file be replaced for a moment', () => {
+  const folder = temp();
+  const file = join(folder, 'settings.json');
+  saveJson(file, { one: 1 });
+  // What Windows says while a virus scanner looks at the old file.
+  saveJson(file, { two: 2 }, () => {
+    throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+  });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { two: 2 });
+  assert.deepEqual(readdirSync(folder), ['settings.json'], 'and leaves nothing lying around');
 });

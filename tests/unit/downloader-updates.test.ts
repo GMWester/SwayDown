@@ -90,6 +90,23 @@ test('takes a newer one once it has proved to work, and keeps it', { skip }, asy
   assert.equal(make(null, folder).updates.current().version, '2027.01.05', 'also after a restart');
 });
 
+test('the old one stays until the next start, because a download may still be using it', { skip }, async () => {
+  const first = make({ version: '2027.01.05', archive: pack(script('2027.01.05')) });
+  await first.updates.check();
+  const inUse = first.updates.current().path;
+  const second = make({ version: '2027.01.20', archive: pack(script('2027.01.20')) }, first.folder);
+  second.clock.now += 48 * HOUR;
+  await second.updates.check();
+  assert.equal(second.updates.current().version, '2027.01.20');
+  assert.equal(runs(inUse), '2027.01.05', 'still there');
+  const later = make(null, first.folder);
+  await later.updates.tidy();
+  assert.deepEqual(readdirSync(first.folder).filter((name) => /^\d/.test(name)), ['2027.01.20']);
+  const newerApp = make(null, first.folder, '2027.02.01');
+  await newerApp.updates.tidy();
+  assert.deepEqual(readdirSync(first.folder).filter((name) => /^\d/.test(name)), [], 'none is needed when the app brings a newer one');
+});
+
 test('leaves things alone when there is nothing newer', { skip }, async () => {
   const same = make({ version: '2026.12.12', archive: pack(script('x')) });
   assert.equal(await same.updates.check(), 'current');
@@ -139,13 +156,4 @@ test('two that ask at the same time share one update', { skip }, async () => {
   const { updates, asked } = make({ version: '2027.01.05', archive: pack(script('2027.01.05')) });
   assert.deepEqual(await Promise.all([updates.check(true), updates.check(true)]), ['updated', 'updated']);
   assert.equal(asked.length, 2);
-});
-
-test('clears away the one before', { skip }, async () => {
-  const { folder, updates } = make({ version: '2027.01.05', archive: pack(script('2027.01.05')) });
-  await updates.check();
-  const next = make({ version: '2027.02.05', archive: pack(script('2027.02.05')) }, folder);
-  next.clock.now += 48 * HOUR;
-  await next.updates.check();
-  assert.deepEqual(readdirSync(folder).sort(), ['2027.02.05', 'checked.json']);
 });
