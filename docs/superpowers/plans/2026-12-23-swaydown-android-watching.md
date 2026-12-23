@@ -25,7 +25,8 @@
 Its published phone page, run with data and a video of ours, showed:
 
 - A double tap jumps 10 seconds, holding plays at double speed, a swipe up fills the screen and a swipe down leaves it. All of that is YouTube's own and works by touch. **Left to the page.**
-- Missing: swiping down outside full screen, sideways to seek, pinching, two fingers for chapters. **These are SwayDown's.**
+- Missing: swiping down outside full screen, pulling down on the description, sideways to seek, pinching, two fingers for chapters. **These are SwayDown's.**
+- In upright full screen the page shows controls made for it, but leaves the picture at the top. The picture has to be given the whole height.
 - Every move inside the page is announced as the event `navigate` on `window`, with `detail.href`. Whoever listens first can stop it. The same event with only an `href` opens a video in place.
 - The bar above the video is `ytm-mobile-topbar-renderer`; the video is `#player-container-id`, fixed at 48 px, and stays in place when the page scrolls. With the bar hidden both can start at 0.
 
@@ -127,10 +128,10 @@ type ToPage =
 **Files:** `Turning.kt`, `MainActivity.kt`, `WatchLayer.kt`, `layers.ts`; tests `TurningTest.kt`, `tests/android/full-screen.test.ts`
 
 **Interfaces:**
-- Produces: `class Turning { fun window(sideways: Boolean): Wish; fun phone(sideways: Boolean): Wish; fun full(on: Boolean): Wish }`, `data class Wish(val full: Boolean?, val orientation: Int?)`
+- Produces: `class Turning { fun window(sideways: Boolean): Wish; fun phone(sideways: Boolean): Wish; fun full(on: Boolean, upright: Boolean): Wish }`, `data class Wish(val full: Boolean?, val orientation: Int?)`; `WatchLayer.pulled: Float` (0 as it is, 1 in the middle of the display)
 
-- [ ] **Step 1: Failing tests.** Unit, for `Turning`: sideways with a wide video large → fill; upright again → leave; filled by the button while upright → turn the window and wait for the phone; left by the button while sideways → stay upright until the phone is; nothing for a tall video, a small player or no video. Phone: turning fills the display to every edge and turning back leaves it, the video plays on; a swipe up does it without turning; a pinch outwards leaves no bars, inwards brings them back, and the next video remembers it; the small player keeps its place when the phone is turned
-- [ ] **Step 2:** run (FAIL). **Step 3: Implement.** Full screen is asked for on `#player-container-id`, as YouTube's button does, with the engine's `full-screen-api.allow-trusted-requests-only` off. Filling is `object-fit: cover` on the video in full screen
+- [ ] **Step 1: Failing tests.** Unit, for `Turning`: sideways with a wide video large → fill; upright again → leave; filled by the button while upright → turn the window and wait for the phone; left by the button while sideways → stay upright until the phone is; nothing for a tall video, a small player or no video. Pulled down on the description → full, the window stays as it is held. Phone: pulling down on the description, when it is scrolled to its top, takes the video to the middle of the display with everything else gone, and it plays on; scrolled further down the same movement only scrolls; a short pull does nothing; a swipe down on the video leaves it again; turning fills the display to every edge and turning back leaves it, the video plays on; a swipe up does it without turning; a pinch outwards leaves no bars, inwards brings them back, and the next video remembers it; the small player keeps its place when the phone is turned
+- [ ] **Step 2:** run (FAIL). **Step 3: Implement.** Full screen is asked for on `#player-container-id`, as YouTube's button does, with the engine's `full-screen-api.allow-trusted-requests-only` off. In full screen the picture gets the whole display with `object-fit: contain`, and `cover` when it is to fill it. Whether something below the finger can still scroll back is asked of the engine with `onTouchEventForDetailResult`
 - [ ] **Step 4:** run (PASS). **Step 5:** commit
 
 ### Task 4: Seeking and chapters
@@ -153,11 +154,13 @@ type ToPage =
 - [ ] **Step 2:** run (FAIL). **Step 3: Implement** with `setAutoEnterEnabled` from Android 12 and `onUserLeaveHint` before. The engine's page keeps the size it had; `WatchLayer` draws the video over the whole floating window
 - [ ] **Step 4:** run (PASS). **Step 5:** commit
 
-### Task 6: Links, coming back, switches
+### Task 6: Links, no "Open App", coming back, switches
 
-**Files:** `AndroidManifest.xml`, `MainActivity.kt`, `Pages.kt`, `DetailsActivity.kt`, `strings.xml`; tests `tests/android/{links,start,details}.test.ts`
+**Files:** `AndroidManifest.xml`, `MainActivity.kt`, `Pages.kt`, `Addresses.kt`, `DetailsActivity.kt`, `strings.xml`, `packages/page/src/no-open-app.css`; tests `tests/android/{links,start,details}.test.ts`
 
-- [ ] **Step 1: Failing tests.** A video's link from another app opens large, also when SwayDown was not running; another YouTube link opens below; after Android ended the app while a video was open, both are there again, the video where it was; the switches for the small player and the floating window work, and one row leads to Android's setting for opening YouTube links
+**Interfaces:** Produces: `fun webAddress(link: String): String?` (`vnd.youtube:ID`, `vnd.youtube://ID?t=9`, `vnd.youtube:///watch?v=ID`, `youtube://…` as an address of `m.youtube.com`); `Switch.APP_BUTTONS("appButtons")`
+
+- [ ] **Step 1: Failing tests.** A video's link from another app opens large, also when SwayDown was not running; one that is meant for YouTube's app (`vnd.youtube:`) does, too; another YouTube link opens below; the "Open App" buttons are not to be seen, and with the switch off they are; two rows lead to Android's settings for opening links, SwayDown's and, where it is installed, those of YouTube's app; after Android ended the app while a video was open, both are there again, the video where it was; the switches for the small player and the floating window work
 - [ ] **Step 2:** run (FAIL). **Step 3: Implement.** **Step 4:** run (PASS). **Step 5:** commit
 
 ### Task 7: Look at it, and hand it over

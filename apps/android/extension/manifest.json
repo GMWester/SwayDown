@@ -4,5 +4,5 @@
   "description": "SwayDown's part beside YouTube's page.",
   "browser_specific_settings": { "gecko": { "id": "page@swaydown" } },
   "background": { "scripts": ["background.js"] },
-  "permissions": ["nativeMessaging", "geckoViewAddons", "scripting", "https://*.youtube.com/*"]
+  "permissions": ["nativeMessaging", "nativeMessagingFromContent", "geckoViewAddons", "scripting", "https://*.youtube.com/*"]
 }

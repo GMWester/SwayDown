@@ -80,7 +80,7 @@ jobs:
           # the emulator's do not agree.
           - { version: 17, image: system-images;android-37.2;aosp_atd;x86_64 }
           - { part: sound, files: background controls }
-          - { part: page, files: bar blocking details full-screen links share start }
+          - { part: page, files: bar blocking details full-screen layers links share start }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -93,6 +93,8 @@ jobs:
 
   pocket:
     name: Half an hour in a pocket
+    # It takes that long, so only when a commit asks for it: with "Try half an hour" in its message.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'Try half an hour')
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 70

@@ -8,17 +8,27 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { html, startInternet, type Request, type Site } from '../stand-in/internet.ts';
 import { adb, PACKAGE, patience, photo, proof, shell } from './phone.ts';
-import { Steering } from './steering.ts';
+import { Steering, type Which } from './steering.ts';
 
 export { html, shell, PACKAGE };
 
+export interface PagePart {
+  /** The value of some code in the page. */
+  evaluate<Value>(code: string): Promise<Value>;
+  tap(selector: string): Promise<void>;
+  paste(): Promise<void>;
+  address(): Promise<string>;
+  /** Loads an address, past everything YouTube's page and SwayDown would do. */
+  open(address: string): Promise<void>;
+  /** A finger on the display itself, for what only a real one brings about. */
+  touch(selector: string): Promise<void>;
+}
+
 export interface Phone {
-  page: Pick<Steering, 'evaluate' | 'tap' | 'paste'> & {
-    address(): Promise<string>;
-    open(address: string): Promise<void>;
-    /** A finger on the display itself, for what only a real one brings about. */
-    touch(selector: string): Promise<void>;
-  };
+  /** YouTube. */
+  page: PagePart;
+  /** The page above it, with a video. */
+  video: PagePart;
   /** Everything the engine asked the internet for. */
   requests: Request[];
   internet: { stop(): void; start(): Promise<void> };
@@ -75,7 +85,8 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
     let where = async () => 'no page';
     try {
       const phone = await start(options, closing);
-      where = async () => phone.page.evaluate<string>('`${location.href}, ${document.readyState}, ${document.body?.innerText.slice(0, 200)}`').catch(String);
+      const tell = '`${location.href}, ${document.readyState}, ${document.hidden ? "hidden" : "visible"}, ${document.body?.innerText.slice(0, 200)}`';
+      where = async () => `${await phone.page.evaluate<string>(tell).catch(String)}\n${await phone.video.evaluate<string>(tell).catch(String)}`;
       await run(phone);
       // The app's own mistakes, which a test might not notice.
       const crashes = await crashLog();
@@ -185,30 +196,33 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     const place = await until(async () => (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted), `"${wanted}" on the display`, timeout);
     await shell(`input tap ${place.x} ${place.y}`);
   };
-  return {
-    page: {
-      evaluate: (code) => steering!.evaluate(code),
-      tap: (selector) => steering!.tap(selector),
-      paste: () => steering!.paste(),
-      async touch(selector) {
-        const place = await steering!.evaluate<number[]>(
-          `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [mozInnerScreenX + box.x + box.width / 2, mozInnerScreenY + box.y + box.height / 2].map((one) => Math.round(one * devicePixelRatio)); })()`,
-        );
-        await shell(`input tap ${place.join(' ')}`);
-      },
-      address: async () => (await steering!.page()).url,
-      open: async (address) => {
-        const { context } = await steering!.page();
-        const url = new URL(address, HOME).href;
-        await steering!.evaluate('window.before = 1');
-        // SwayDown loads a page once more when uBlock Origin was late for it, which ends the first try.
-        await steering!.ask('browsingContext.navigate', { context, url, wait: 'none' }).catch((problem: Error) => {
-          if (!problem.message.includes('NS_BINDING_ABORTED')) throw problem;
-        });
-        await until(() => steering!.evaluate(`!window.before && document.readyState === 'complete' && location.href === ${JSON.stringify(url)}`), `the page ${address}`);
-        await settled();
-      },
+  const part = (which: Which): PagePart => ({
+    evaluate: (code) => steering!.evaluate(code, which),
+    tap: (selector) => steering!.tap(selector, which),
+    paste: () => steering!.paste(which),
+    async touch(selector) {
+      const place = await steering!.evaluate<number[]>(
+        `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [mozInnerScreenX + box.x + box.width / 2, mozInnerScreenY + box.y + box.height / 2].map((one) => Math.round(one * devicePixelRatio)); })()`,
+        which,
+      );
+      await shell(`input tap ${place.join(' ')}`);
     },
+    address: async () => (await steering!.page(which)).url,
+    open: async (address) => {
+      const { context } = await steering!.page(which);
+      const url = new URL(address, HOME).href;
+      await steering!.evaluate('window.before = 1', which);
+      // SwayDown loads a page once more when uBlock Origin was late for it, which ends the first try.
+      await steering!.ask('browsingContext.navigate', { context, url, wait: 'none' }).catch((problem: Error) => {
+        if (!problem.message.includes('NS_BINDING_ABORTED')) throw problem;
+      });
+      await until(() => steering!.evaluate(`!window.before && document.readyState === 'complete' && location.href === ${JSON.stringify(url)}`, which), `the page ${address}`);
+      await settled();
+    },
+  });
+  return {
+    page: part('page'),
+    video: part('video'),
     requests,
     internet: { stop: stopNet, start: startNet },
     photo,

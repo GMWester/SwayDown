@@ -5,24 +5,35 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.widget.Toast
 import androidx.core.net.toUri
+import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
+import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequestError
 import java.io.File
 import java.io.IOException
 
-/** The one page of the app. A window can come and go without it noticing. */
-@OptIn(ExperimentalGeckoViewApi::class)
-class YouTubePage(private val app: SwayDown) :
-    GeckoSession.NavigationDelegate, GeckoSession.ProgressDelegate, GeckoSession.ContentDelegate, GeckoSession.PermissionDelegate {
+/** Which of the app's two pages it is. */
+enum class Role {
+    /** YouTube itself. */
+    BROWSE,
 
-    /** What the page asks of the window that shows it. */
+    /** The one above it, which only ever shows a video. */
+    WATCH,
+}
+
+/** A page of YouTube. A window can come and go without it noticing. */
+@OptIn(ExperimentalGeckoViewApi::class)
+class Page(private val app: SwayDown, val role: Role) :
+    GeckoSession.NavigationDelegate, GeckoSession.ProgressDelegate, GeckoSession.ContentDelegate, GeckoSession.PermissionDelegate,
+    WebExtension.MessageDelegate, WebExtension.PortDelegate {
+
+    /** What the page asks of whoever shows it. */
     interface Window {
         val activity: Activity
 
@@ -44,10 +55,7 @@ class YouTubePage(private val app: SwayDown) :
     var window: Window? = null
         set(shown) {
             field = shown
-            val dark = !app.getSystemService(PowerManager::class.java).isInteractive
-            app.diary.note(if (shown != null) "On the display" else if (dark) "Off the display, which is dark" else "Off the display")
             if (shown == null) {
-                if (!app.settings[Switch.BACKGROUND]) app.stopPlaying()
                 // Asks for the latest state, which is kept as soon as it comes.
                 if (session.isOpen) session.flushSessionState()
                 return
@@ -78,10 +86,13 @@ class YouTubePage(private val app: SwayDown) :
     }
 
     /** Where the page was and what was in it, for bringing it back. */
-    private val saved = File(app.filesDir, "page.json")
+    private val saved = File(app.filesDir, if (role == Role.BROWSE) "page.json" else "video.json")
     private var state: GeckoSession.SessionState? = null
     private var canGoBack = false
     private var address = "about:blank"
+
+    /** SwayDown's part beside the page that is there now. */
+    private var line: WebExtension.Port? = null
 
     /** The address that could not be loaded. */
     private var failed: String? = null
@@ -89,9 +100,11 @@ class YouTubePage(private val app: SwayDown) :
     /** How often in a row uBlock Origin was late. */
     private var late = 0
     private var painted = false
-    private var fullScreen = false
     private var moving = false
     private var picture: Pair<Int, Int>? = null
+
+    var fullScreen = false
+        private set
 
     /** The shape of the latest video. */
     var wide = true
@@ -100,19 +113,21 @@ class YouTubePage(private val app: SwayDown) :
     /** The page's process has ended, and nobody has looked since. */
     private var gone = false
 
+    /** Somebody signed in or out on the other page. This one learns of it when it loads the next time. */
+    var outdated = false
+
     init {
         session.navigationDelegate = this
         session.progressDelegate = this
         session.contentDelegate = this
         session.permissionDelegate = this
         session.promptDelegate = Prompts { window?.activity }
-        session.mediaSessionDelegate = app.player
+        session.mediaSessionDelegate = app.player.sounds.getValue(role)
     }
 
-    /** Opens YouTube, or the page from before when Android had ended the whole app meanwhile. */
+    /** Opens the page from before, when Android had ended the whole app meanwhile, or YouTube's first one. */
     fun begin(again: Boolean) {
         if (session.isOpen) return
-        app.diary.note(if (again) "SwayDown started again, with the page from before" else "SwayDown started")
         if (again) state = read()
         comeBack(null)
     }
@@ -130,6 +145,28 @@ class YouTubePage(private val app: SwayDown) :
         }
     }
 
+    /**
+     * Shows another address, given in full or without YouTube's name. YouTube's own way of moving is
+     * the faster one: it leaves the page in its place.
+     */
+    fun go(to: String) {
+        val full = if (to.startsWith("/")) HOME + to else to
+        val line = line
+        when {
+            !session.isOpen || gone -> {
+                state = null
+                comeBack(full)
+            }
+            line != null && to.startsWith("/") && failed == null && !outdated && app.settings[Switch.LAYER] ->
+                line.postMessage(JSONObject().put("kind", "go").put("address", to))
+            else -> {
+                failed = null
+                outdated = false
+                session.loadUri(full)
+            }
+        }
+    }
+
     /** The page in a state, if there is one. The engine begins with an empty page and tells the state of that, too. */
     private fun GeckoSession.SessionState.shown(): String? = runCatching { this[currentIndex].uri }.getOrNull()?.takeIf(::isPage)
 
@@ -142,10 +179,6 @@ class YouTubePage(private val app: SwayDown) :
 
     /** False if there is nothing to go back to. */
     fun back(): Boolean {
-        if (fullScreen) {
-            session.exitFullScreen()
-            return true
-        }
         if (!canGoBack) return false
         failed = null
         session.goBack()
@@ -163,6 +196,8 @@ class YouTubePage(private val app: SwayDown) :
     } catch (_: IOException) {
         null
     }
+
+    // What the engine tells
 
     override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
         this.canGoBack = canGoBack
@@ -182,16 +217,23 @@ class YouTubePage(private val app: SwayDown) :
 
     override fun onLocationChange(session: GeckoSession, url: String?, perms: List<ContentPermission>, hasUserGesture: Boolean) {
         address = url ?: "about:blank"
+        if (isSigningIn(address)) app.pages.signedIn(this)
+        // The page's own scripts hand over what belongs to the other one. Should YouTube find a way past them:
+        if (app.pages.belongsElsewhere(this, address)) {
+            app.pages.open(address)
+            if (canGoBack) session.goBack()
+        }
     }
 
     override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
         // The app itself asked for it.
         if (request.isDirectNavigation) return null
         when (decideNavigation(address, request.uri)) {
-            Decision.STAY -> {
-                if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT) return null
-                // There is one page, so a new window opens in it.
-                session.loadUri(request.uri)
+            Decision.STAY -> when {
+                app.pages.belongsElsewhere(this, request.uri) -> app.pages.open(request.uri)
+                request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_CURRENT -> return null
+                // A new window opens in the same place.
+                else -> session.loadUri(request.uri)
             }
             Decision.BROWSER -> openOutside(externalTarget(request.uri))
             Decision.REFUSE -> {}
@@ -231,8 +273,29 @@ class YouTubePage(private val app: SwayDown) :
         return null
     }
 
-    /** Whether uBlock Origin's fixes were in the page before anything else, told by SwayDown's part beside it. */
-    fun fixes(there: Boolean) {
+    // What SwayDown's part beside the page tells
+
+    override fun onConnect(port: WebExtension.Port) {
+        line = port
+        port.setDelegate(this)
+    }
+
+    override fun onDisconnect(port: WebExtension.Port) {
+        if (line === port) line = null
+    }
+
+    override fun onPortMessage(message: Any, port: WebExtension.Port) {
+        val told = message as? JSONObject ?: return
+        when (told.optString("kind")) {
+            "video" -> video(told.optBoolean("playing"), told.optInt("width"), told.optInt("height"), told.optInt("drawn"), told.optInt("dropped"))
+            "fixes" -> fixes(told.optBoolean("there"))
+            "trouble" -> app.diary.note(if (told.optString("what") == "waiting") "The video waited ${told.optInt("seconds")} s for data" else "The video could not go on (error ${told.optInt("code")})")
+            "open" -> app.pages.open(told.optString("address"), told.optString("picture").takeIf { it.startsWith("https:") })
+        }
+    }
+
+    /** Whether uBlock Origin's fixes were in the page before anything else. */
+    private fun fixes(there: Boolean) {
         if (there) {
             late = 0
         } else if (app.settings[Switch.BLOCKING]) {
@@ -242,8 +305,7 @@ class YouTubePage(private val app: SwayDown) :
         }
     }
 
-    /** How the video is doing, told by SwayDown's part beside the page. */
-    fun video(playing: Boolean, width: Int, height: Int, drawn: Int, dropped: Int) {
+    private fun video(playing: Boolean, width: Int, height: Int, drawn: Int, dropped: Int) {
         if (width > 0 && height > 0) {
             wide = width > height
             // Once for every video and every change of its quality, and once when it stops.
@@ -253,9 +315,6 @@ class YouTubePage(private val app: SwayDown) :
         }
         moves(playing && width > 0)
     }
-
-    fun trouble(what: String, code: Int, seconds: Int) =
-        app.diary.note(if (what == "waiting") "The video waited $seconds s for data" else "The video could not go on (error $code)")
 
     private fun moves(yes: Boolean) {
         moving = yes
@@ -280,13 +339,14 @@ class YouTubePage(private val app: SwayDown) :
         if (success && failed == null) window?.unreachable(false)
     }
 
-    override fun onKill(session: GeckoSession) = ended("Android ended the page to save memory")
+    override fun onKill(session: GeckoSession) = ended("Android ended a page to save memory")
 
-    override fun onCrash(session: GeckoSession) = ended("The page crashed")
+    override fun onCrash(session: GeckoSession) = ended("A page crashed")
 
     private fun ended(why: String) {
         app.diary.note(why)
         gone = true
+        line = null
         drawn(false)
         moves(false)
         if (fullScreen) onFullScreen(session, false)
@@ -294,7 +354,8 @@ class YouTubePage(private val app: SwayDown) :
     }
 
     private companion object {
-        const val START = "https://m.youtube.com/"
+        const val HOME = "https://m.youtube.com"
+        const val START = "$HOME/"
         val ALLOWED = setOf(
             GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
             GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE,

@@ -1,5 +1,7 @@
 package io.github.gmwester.swaydown
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONObject
@@ -8,9 +10,12 @@ import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 import org.mozilla.geckoview.WebExtensionController.EnableSource
+import org.mozilla.geckoview.WebRequest
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 /** Firefox's engine, set up for one site, with uBlock Origin and SwayDown's own part inside. */
@@ -43,7 +48,7 @@ class Engine(private val app: SwayDown) {
     /** A switch was turned, and the page does not show it yet. */
     private var turned = false
 
-    /** SwayDown's part beside the page. */
+    /** SwayDown's part in the background, which puts its scripts beside the pages. */
     private var beside: WebExtension.Port? = null
 
     private var blocker: WebExtension? = null
@@ -74,7 +79,12 @@ class Engine(private val app: SwayDown) {
             }
         })
         extensions.ensureBuiltIn("resource://android/assets/extensions/swaydown/", BESIDE).accept(
-            { extension -> extension?.setMessageDelegate(Beside(), "swaydown") },
+            { extension ->
+                if (extension != null) {
+                    extension.setMessageDelegate(Beside(), "swaydown")
+                    for (page in app.pages.all) page.session.webExtensionController.setMessageDelegate(extension, page, "page")
+                }
+            },
             { problem ->
                 app.diary.note("SwayDown's part beside the page is missing: $problem")
                 placed(BESIDE)
@@ -105,6 +115,15 @@ class Engine(private val app: SwayDown) {
         }, PATIENCE)
     }
 
+    /** A picture from YouTube, by the engine's own ways, so that it goes where YouTube's pictures go. */
+    fun picture(address: String, then: (Bitmap) -> Unit) = GeckoWebExecutor(runtime).fetch(WebRequest(address)).accept({ answer ->
+        val body = answer?.body ?: return@accept
+        thread {
+            val picture = runCatching { body.use(BitmapFactory::decodeStream) }.getOrNull()
+            if (picture != null) main.post { then(picture) }
+        }
+    }, {})
+
     private fun switchOff(setting: String) =
         GeckoPreferenceController.setGeckoPref(setting, false, GeckoPreferenceController.PREF_BRANCH_USER)
 
@@ -119,7 +138,7 @@ class Engine(private val app: SwayDown) {
             if (missing.isEmpty()) begin()
         } else if (turned) {
             turned = false
-            app.page.reload()
+            app.pages.reload()
         }
     }
 
@@ -143,7 +162,7 @@ class Engine(private val app: SwayDown) {
                     }
                 }
             }
-            Switch.BACKGROUND, Switch.PLAIN_LINKS, Switch.SHORTS, Switch.SUBSCRIPTIONS -> beside?.postMessage(switches())
+            Switch.BACKGROUND, Switch.PLAIN_LINKS, Switch.LAYER, Switch.SHORTS, Switch.SUBSCRIPTIONS -> beside?.postMessage(switches())
         }
     }
 
@@ -157,6 +176,7 @@ class Engine(private val app: SwayDown) {
         .put("kind", "switches")
         .put("plainLinks", app.settings[Switch.PLAIN_LINKS])
         .put("background", app.settings[Switch.BACKGROUND])
+        .put("layer", app.settings[Switch.LAYER])
         .put("shorts", app.settings[Switch.SHORTS])
         .put("subscriptions", app.settings[Switch.SUBSCRIPTIONS])
 
@@ -168,12 +188,7 @@ class Engine(private val app: SwayDown) {
         }
 
         override fun onPortMessage(message: Any, port: WebExtension.Port) {
-            when ((message as? JSONObject)?.optString("kind")) {
-                "ready" -> placed(BESIDE)
-                "video" -> app.page.video(message.optBoolean("playing"), message.optInt("width"), message.optInt("height"), message.optInt("drawn"), message.optInt("dropped"))
-                "fixes" -> app.page.fixes(message.optBoolean("there"))
-                "trouble" -> app.page.trouble(message.optString("what"), message.optInt("code"), message.optInt("seconds"))
-            }
+            if ((message as? JSONObject)?.optString("kind") == "ready") placed(BESIDE)
         }
 
         override fun onDisconnect(port: WebExtension.Port) {

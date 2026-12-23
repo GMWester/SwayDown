@@ -1,7 +1,7 @@
 # SwayDown for Android: design
 
 Status: approved 2026-12-23. Builds on `2026-12-22-swaydown-design.md`, which says
-what SwayDown is and lists the fourteen things that were asked for. This document
+what SwayDown is and lists the sixteen things that were asked for. This document
 covers what is different on a phone.
 
 ## Intent
@@ -15,8 +15,8 @@ the official app, and the sound goes on when the phone is locked.
 
 - Signing in, watching, blocking and background play work on a real phone before
   anything else is built. These four cannot be tested from the build machine.
-- The gestures of the official app: swipe up for full screen, down to leave it or to
-  shrink the video, sideways to seek, double-tap to jump 10 seconds, double-tap with
+- The gestures of the official app: swipe up on the video for full screen, down to leave
+  it or to shrink the video, down on the description for upright full screen, sideways to seek, double-tap to jump 10 seconds, double-tap with
   two fingers for the next or previous chapter, hold for double speed, pinch to fill
   the screen.
 - Full screen covers the whole display, the area around the camera included.
@@ -148,7 +148,9 @@ Switched off, Shorts is gone from the bar only, not from the rest of YouTube.
 
 ### Full screen
 
-Turning the phone sideways, swiping up or YouTube's button fill the whole display. The
+Turning the phone sideways, swiping up or YouTube's button fill the whole display. Pulling
+down on what is below the video, when there is nothing left to scroll back, fills it upright:
+the video follows the finger to the middle of the display, and the phone need not be turned. The
 system's bars hide, the area around the camera is used, and nothing of SwayDown's
 shows. Black strips remain only where a video has another shape than the screen;
 pinching fills them.
@@ -190,8 +192,13 @@ have custom feeds yet do not see the button once SwayDown knows that.
 
 ### Share, links and themes
 
-Sharing hands the plain link to Android's share window. YouTube links from other apps can
-open in SwayDown. Themes cover both layers, the small player, SwayDown's window and
+Sharing hands the plain link to Android's share window. The site's "Open App" buttons are gone.
+
+YouTube links from other apps can open in SwayDown: web addresses of YouTube and youtu.be, and
+the addresses only YouTube's app has (`vnd.youtube:`). Android lets the person decide that, and
+gives YouTube's own app the first say while it is there. SwayDown leads to both settings: its
+own, and the one that stops YouTube's app from taking the links. A link that names YouTube's app
+as the only one to open it is out of anybody's reach as long as that app is on the phone. Themes cover both layers, the small player, SwayDown's window and
 Android's own bars.
 
 ### What stays the same underneath

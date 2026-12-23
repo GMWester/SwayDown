@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { API, html, NO_TURNING, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 
-const site = ({ url }: { url: URL }) => html(`<h1>${url.pathname}</h1><a id="on" href="/watch?v=abc">A video</a>`);
+const site = ({ url }: { url: URL }) => html(`<h1>${url.pathname}</h1><a id="on" href="/playlist?list=abc">A playlist</a>`);
 
 phoneTest('it opens YouTube as Firefox does', async (phone) => {
   assert.equal(await phone.page.address(), 'https://m.youtube.com/');
@@ -35,7 +35,7 @@ phoneTest('the page stays as it is when the phone turns, turns dark, or the wind
 }, { site });
 
 phoneTest('the same page comes back when Android ended it to save memory', async (phone) => {
-  await phone.page.open('/watch?v=abc');
+  await phone.page.open('/playlist?list=abc');
   await phone.page.evaluate('window.mine = 1');
   await phone.key('HOME');
   await pause(1000);
@@ -43,13 +43,13 @@ phoneTest('the same page comes back when Android ended it to save memory', async
   assert.ok(pages.length > 0, 'a process for pages');
   await shell(`kill -9 ${pages.join(' ')}`);
   await phone.open();
-  await until(() => phone.page.evaluate(`location.pathname + location.search === '/watch?v=abc' && document.querySelector('h1').textContent === '/watch' && !window.mine`), 'the page', 20_000);
+  await until(() => phone.page.evaluate(`location.pathname + location.search === '/playlist?list=abc' && document.querySelector('h1').textContent === '/playlist' && !window.mine`), 'the page', 20_000);
 }, { site });
 
 phoneTest('Back goes back, and from the first page out of the app without ending it', async (phone) => {
   await phone.page.evaluate('window.mine = 1');
   await phone.page.tap('#on');
-  await until(async () => (await phone.page.address()).endsWith('/watch?v=abc'), 'the video');
+  await until(async () => (await phone.page.address()).endsWith('/playlist?list=abc'), 'the playlist');
   await phone.key('BACK');
   await until(async () => (await phone.page.address()) === 'https://m.youtube.com/', 'the first page');
   await phone.page.evaluate('window.mine = 1');

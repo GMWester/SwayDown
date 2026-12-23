@@ -10,7 +10,7 @@ const upright = async () => {
   return width! < height!;
 };
 /** Width and height of the page and of the display, in the display's own dots. */
-const size = (phone: Phone) => phone.page.evaluate<[number, number]>('[innerWidth, innerHeight].map((one) => Math.round(one * devicePixelRatio))');
+const size = (phone: Phone, part: 'page' | 'video' = 'page') => phone[part].evaluate<[number, number]>('[innerWidth, innerHeight].map((one) => Math.round(one * devicePixelRatio))');
 const longSide = async () => Math.max(...(await shell('wm size')).match(/(\d+)x(\d+)/)!.slice(1).map(Number));
 /** Phones since Android 9 may have a camera in the display, and Android can pretend to. */
 const CAMERA = 'com.android.internal.display.cutout.emulation.tall';
@@ -38,21 +38,21 @@ phoneTest('a video in full screen covers the whole display, also around the came
   withCamera(async () => {
     // As wide as the display itself, or black bars above and below would be right.
     await watch(phone, '/watch?v=first&loop&fill');
-    await phone.page.tap('#full');
+    await phone.video.tap('#full');
     await until(async () => !(await upright()), 'the display to turn');
     await fillsDisplay(phone);
 
     await phone.key('BACK');
-    await until(() => phone.page.evaluate('!document.fullscreenElement'), 'the page');
+    await until(() => phone.video.evaluate('!document.fullscreenElement'), 'the page');
     await until(upright, 'the display to turn back');
-    await until(async () => (await size(phone))[1] < (await longSide()) - 60, 'the bars to have their place again');
+    await until(async () => (await size(phone, 'video'))[1] < (await longSide()) - 60, 'the bars to have their place again');
     assert.equal((await playing(phone)).video, 'first');
   }), { site, unless: NO_TURNING });
 
 phoneTest('a tall video fills the display upright', (phone) =>
   withCamera(async () => {
     await watch(phone, '/watch?v=first&loop&shape=tall&fill');
-    await phone.page.tap('#full');
+    await phone.video.tap('#full');
     await fillsDisplay(phone);
     assert.ok(await upright());
   }), { site, unless: NO_TURNING });

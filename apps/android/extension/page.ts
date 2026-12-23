@@ -1,12 +1,32 @@
-// Tells the app how the page and its video are doing. The app keeps the display on while a picture
-// moves, and notes in its details what may help to find a problem. Nothing here says what is being
-// watched.
+// Tells the app how the page and its video are doing, and passes on what is meant for the app's other
+// page. The app keeps the display on while a picture moves, and notes in its details what may help to
+// find a problem. Nothing of that says what is being watched.
 
-import type { FromPage } from './messages.ts';
+import { hear, tell } from '../../../packages/page/src/across.ts';
+import type { FromPage, ToPage } from './messages.ts';
 
-declare const browser: { runtime: { sendMessage(message: FromPage): Promise<void> } };
+interface Line {
+  postMessage(message: FromPage): void;
+  onMessage: { addListener(listener: (message: ToPage) => void): void };
+}
 
-const send = (message: FromPage) => void browser.runtime.sendMessage(message).catch(() => {});
+declare const browser: { runtime: { connectNative(name: string): Line } };
+
+function connect(): Line {
+  const line = browser.runtime.connectNative('page');
+  line.onMessage.addListener((message) => tell(message.kind, message.address));
+  return line;
+}
+
+let app = connect();
+// The engine keeps pages for going back to, but not their line to the app.
+addEventListener('pageshow', ({ persisted }) => {
+  if (persisted) app = connect();
+});
+
+const send = (message: FromPage) => app.postMessage(message);
+
+hear<{ address: string; picture: string | null }>('open', (what) => send({ kind: 'open', ...what }));
 
 // uBlock Origin takes the ads out of YouTube's data with fixes that have to be in the page before
 // anything else. When it meets a site for the first time after it started or renewed its lists, they

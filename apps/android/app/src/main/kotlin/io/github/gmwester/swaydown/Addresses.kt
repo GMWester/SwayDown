@@ -22,6 +22,36 @@ fun decideNavigation(current: String, target: String): Decision {
     return Decision.BROWSER
 }
 
+/**
+ * The page on YouTube that plays the video of an address, with everything else the address says, or
+ * null when it is not the address of a video. Shorts and YouTube Music have players of their own. The
+ * page's scripts have the same rule in packages/core/src/youtube-url.ts.
+ */
+fun videoIn(link: String): String? {
+    if (link.startsWith("/")) return videoIn("https://m.youtube.com$link")
+    val address = Address.of(link) ?: return null
+    if (!address.isYouTube || address.host == "music.youtube.com" || address.scheme !in setOf("https", "http")) return null
+    val parts = address.path.split("/").filter { it.isNotEmpty() }
+    val id = when {
+        address.host == "youtu.be" -> parts.firstOrNull()
+        parts.firstOrNull() == "watch" -> address.asked("v")
+        parts.firstOrNull() in setOf("live", "embed") -> parts.getOrNull(1)
+        else -> null
+    }
+    if (id == null || !Regex("[\\w-]+").matches(id)) return null
+    if (address.path == "/watch") return "/watch?${address.query}"
+    return "/watch?v=$id" + if (address.query.isEmpty()) "" else "&${address.query}"
+}
+
+/** A page of YouTube's site for phones, and no step of signing in. */
+fun isPlainPage(link: String): Boolean {
+    val address = Address.of(link) ?: return false
+    return address.scheme == "https" && address.host in setOf("m.youtube.com", "www.youtube.com", "youtube.com") && address.path != "/signin" && !address.leavesYouTube
+}
+
+/** The last step of signing in or out. */
+fun isSigningIn(link: String): Boolean = Address.of(link)?.let { it.isYouTube && it.path == "/signin" && it.asked("action_handle_signin") == "true" } ?: false
+
 /** The address to open outside: past YouTube's click counter. */
 fun externalTarget(link: String): String {
     val address = Address.of(link) ?: return link
@@ -31,7 +61,7 @@ fun externalTarget(link: String): String {
 }
 
 /** The parts of an address. Java's own parser refuses characters that are common in real ones. */
-private class Address(val scheme: String, private val host: String, private val path: String, private val query: String) {
+private class Address(val scheme: String, val host: String, val path: String, val query: String) {
     val isYouTube = host == "youtu.be" || Regex("(^|.*\\.)youtube(-nocookie)?\\.com").matches(host)
 
     val leavesYouTube get() = path == "/redirect" && Regex("(^|&)q=").containsMatchIn(query)

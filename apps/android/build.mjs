@@ -16,6 +16,7 @@ const { outputFiles } = await build({
     page: 'apps/android/extension/page.ts',
     'clean-share': 'packages/page/src/main-world/clean-share.ts',
     'keep-playing': 'packages/page/src/main-world/keep-playing.ts',
+    layers: 'packages/page/src/main-world/layers.ts',
     'off-screen': 'packages/page/src/main-world/off-screen.ts',
     'subscriptions-in-bar': 'packages/page/src/main-world/subscriptions-in-bar.ts',
     'no-subscriptions-in-bar': 'packages/page/src/main-world/no-subscriptions-in-bar.ts',

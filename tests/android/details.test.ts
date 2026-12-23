@@ -27,13 +27,15 @@ phoneTest('the details say what happened, and not what was watched', async (phon
   await shell('wm dismiss-keyguard');
   await phone.open();
   // This is what it looks like when YouTube stops a video by itself.
-  await phone.page.evaluate('video.play()');
+  await phone.video.evaluate('video.play()');
   await phone.key('HOME');
   await pause(3000);
-  await phone.page.evaluate('video.pause()');
+  await phone.video.evaluate('video.pause()');
   await pause(500);
   await phone.open();
 
+  // Puts the video away, to get to the page below it.
+  await phone.key('BACK');
   const text = await details(phone);
   assert.match(text, /^SwayDown test \d+\.\d+\.\d+\nEngine 162[\d.]+, uBlock Origin 1\.78\.0\nAndroid \d+.*\nBlock ads and trackers: on\nKeep playing: on\nPlain links: on\n/);
   assert.match(text, /Android holds the app back in the background: no/);

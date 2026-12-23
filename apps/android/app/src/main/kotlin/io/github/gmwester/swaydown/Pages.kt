@@ -1,0 +1,98 @@
+package io.github.gmwester.swaydown
+
+import android.os.PowerManager
+
+/** What there is to see of the page with the video. */
+enum class Shown { NONE, SMALL, LARGE }
+
+/** YouTube, and above it the page with the video. They outlive the window that shows them. */
+class Pages(private val app: SwayDown) {
+    /** What both together ask of the window. */
+    interface Window {
+        /** The video comes, goes or changes its size. A new one brings the picture that was tapped. */
+        fun show(now: Shown, picture: String? = null)
+    }
+
+    val browse = Page(app, Role.BROWSE)
+    val watch = Page(app, Role.WATCH)
+    val all = listOf(browse, watch)
+
+    var shown = Shown.NONE
+        private set
+
+    var window: Window? = null
+        set(new) {
+            field = new
+            val dark = !app.getSystemService(PowerManager::class.java).isInteractive
+            app.diary.note(if (new != null) "On the display" else if (dark) "Off the display, which is dark" else "Off the display")
+            if (new == null && !app.settings[Switch.BACKGROUND]) app.stopPlaying()
+            if (new != null) show(shown)
+        }
+
+    /** Opens YouTube, or everything as it was when Android had ended the whole app meanwhile. */
+    fun begin(again: Boolean) {
+        if (browse.session.isOpen) return
+        app.diary.note(if (again) "SwayDown started again, with the page from before" else "SwayDown started")
+        browse.begin(again)
+    }
+
+    /** Opens an address of YouTube on the page it belongs to. */
+    fun open(address: String, picture: String? = null) {
+        val video = videoOf(address)
+        if (video == null) {
+            browse.go(address)
+            if (shown == Shown.LARGE) show(Shown.SMALL)
+        } else {
+            app.diary.note("A video was opened")
+            watch.go(video)
+            show(Shown.LARGE, picture)
+        }
+    }
+
+    /** Ends the video. Its page stays for the next one, asleep. */
+    fun close() {
+        app.player.quiet(Role.WATCH)
+        show(Shown.NONE)
+    }
+
+    private fun show(now: Shown, picture: String? = null) {
+        shown = now
+        window?.show(now, picture)
+        // What nobody can see need not move, and YouTube stops its previews by itself then.
+        if (window != null) {
+            if (browse.session.isOpen) browse.session.setActive(now != Shown.LARGE)
+            if (watch.session.isOpen) watch.session.setActive(now != Shown.NONE)
+        }
+    }
+
+    /** Whether something a page is about to show is for the other one. */
+    fun belongsElsewhere(page: Page, address: String): Boolean = app.settings[Switch.LAYER] && when (page.role) {
+        Role.BROWSE -> videoIn(address) != null
+        // Signing in below a video happens where the video is and leads back to it.
+        Role.WATCH -> videoIn(address) == null && isPlainPage(address)
+    }
+
+    /** The page's address if it is a video with a page of its own. */
+    private fun videoOf(address: String) = if (app.settings[Switch.LAYER]) videoIn(address) else null
+
+    /** Somebody signed in or out on a page. The other one should know, too. */
+    fun signedIn(on: Page) {
+        val other = if (on === browse) watch else browse
+        if (other === browse) other.reload() else other.outdated = true
+    }
+
+    /** What the back button does. False if there is nothing left to go back to. */
+    fun back(): Boolean = when {
+        watch.fullScreen -> { watch.session.exitFullScreen(); true }
+        shown == Shown.LARGE -> { show(Shown.SMALL); true }
+        browse.fullScreen -> { browse.session.exitFullScreen(); true }
+        else -> browse.back()
+    }
+
+    /** A switch was turned. */
+    fun reload() {
+        if (!app.settings[Switch.LAYER] && shown != Shown.NONE) close()
+        browse.reload()
+        watch.outdated = true
+    }
+}

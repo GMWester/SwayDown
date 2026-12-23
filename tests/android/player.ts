@@ -41,6 +41,9 @@ export function player(request: Request): Answer | undefined {
     <h1>${set.get('v')}</h1>
     <button id="play">Play</button> <button id="full">Full screen</button>
     <p id="asked"></p>
+    <p><a id="channel" href="/@channel">A channel</a></p>
+    <p><a id="related" href="/watch?v=related&loop">A related video</a></p>
+    <div id="more" style="height: 150vh"></div>
     <script>
       const video = document.querySelector('#v');
       const set = new URLSearchParams(location.search);
@@ -98,6 +101,21 @@ export function player(request: Request): Answer | undefined {
       });
 
       document.querySelector('#full').onclick = () => document.querySelector('#player').requestFullscreen();
+
+      // YouTube's page announces every move, and follows it in place if nobody objects.
+      addEventListener('click', (event) => {
+        const link = event.target.closest('a[href]');
+        if (!link) return;
+        event.preventDefault();
+        dispatchEvent(new CustomEvent('navigate', { detail: { href: link.getAttribute('href') } }));
+      });
+      addEventListener('navigate', ({ detail }) => {
+        const url = new URL(detail.href, location);
+        for (const name of [...set.keys()]) set.delete(name);
+        for (const [name, value] of url.searchParams) set.append(name, value);
+        history.pushState(null, '', url.pathname + url.search);
+        begin();
+      });
       begin();
     </script>`,
     `<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -123,11 +141,11 @@ export const PLAYING = `({ at: video.currentTime, played, paused: video.paused, 
 /** The player, and an empty page for everything else. */
 export const site = (request: Request): Answer => player(request) ?? html('<h1>Start</h1>');
 
-export const playing = (phone: Phone): Promise<Playing> => phone.page.evaluate<Playing>(PLAYING);
+export const playing = (phone: Phone): Promise<Playing> => phone.video.evaluate<Playing>(PLAYING);
 
-/** Opens a video and waits until it plays. */
+/** Opens a video the way YouTube's page does when one is tapped, and waits until it plays. */
 export async function watch(phone: Phone, address: string): Promise<void> {
-  await phone.page.open(address);
+  await phone.page.evaluate(`void dispatchEvent(new CustomEvent('navigate', { detail: { href: ${JSON.stringify(address)} } }))`);
   await until(async () => (await playing(phone)).played > 0.5, 'the video to play', 20_000);
 }
 

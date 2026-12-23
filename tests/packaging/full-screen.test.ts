@@ -55,6 +55,11 @@ for (const scale of process.platform === 'win32' ? ['1', '1.5'] : ['']) {
           click();
           picture = photographScreen(file);
         }
+        // A slow Mac may still be sliding into full screen.
+        for (let tries = 0; process.platform === 'darwin' && strangeEdges(picture).length && tries < 4; tries += 1) {
+          await new Promise((done) => setTimeout(done, 2000));
+          picture = photographScreen(file);
+        }
         show(file);
         if (!showsTestPage(picture)) problems.push(`${what}: the test page is not on the screen, but ${picture.at(picture.width >> 1, picture.height >> 1).join(' ')}`);
         console.log(what, scale, `${picture.width}x${picture.height}`, readFileSync(join(work, `${what}.ready`), 'utf8'), strangeEdges(picture));

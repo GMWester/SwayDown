@@ -26,6 +26,6 @@ phoneTest('what the app shows', async (phone) => {
     await phone.key('BACK');
   }
   await phone.open();
-  await phone.page.tap('#full');
+  await phone.video.tap('#full');
   await show(phone, 'full-screen');
 }, { site, minutes: 3 });

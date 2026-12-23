@@ -49,6 +49,7 @@ class DetailsActivity : ComponentActivity() {
             addView(switch(Switch.BLOCKING, R.string.blocking, R.string.blocking_why))
             addView(switch(Switch.BACKGROUND, R.string.background, R.string.background_why))
             addView(switch(Switch.PLAIN_LINKS, R.string.plain_links, R.string.plain_links_why))
+            addView(switch(Switch.LAYER, R.string.layer, R.string.layer_why))
             addView(heading(R.string.bar))
             addView(switch(Switch.SHORTS, R.string.shorts))
             addView(switch(Switch.SUBSCRIPTIONS, R.string.subscriptions))
@@ -88,6 +89,7 @@ class DetailsActivity : ComponentActivity() {
             "${getString(R.string.blocking)}: ${on(Switch.BLOCKING)}",
             "${getString(R.string.background)}: ${on(Switch.BACKGROUND)}",
             "${getString(R.string.plain_links)}: ${on(Switch.PLAIN_LINKS)}",
+            "${getString(R.string.layer)}: ${on(Switch.LAYER)}",
             "${getString(R.string.bar)}: ${getString(R.string.shorts)} ${on(Switch.SHORTS)}, ${getString(R.string.subscriptions)} ${on(Switch.SUBSCRIPTIONS)}",
             "Android holds the app back in the background: ${if (heldBack) "yes" else "no"}",
             "Battery saver: ${if (saving) "on" else "off"}",

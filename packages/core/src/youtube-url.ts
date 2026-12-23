@@ -21,6 +21,18 @@ export function parseYouTubeUrl(input: string): YouTubeTarget | null {
   return { kind: 'other' };
 }
 
+/**
+ * The page on YouTube that plays the video of an address, with everything else the address says, or
+ * null when it is not the address of a video. Shorts and YouTube Music have players of their own.
+ */
+export function watchPath(input: string): string | null {
+  const url = URL.parse(input);
+  const target = parseYouTubeUrl(input);
+  if (!url || target?.kind !== 'video' || url.pathname.startsWith('/shorts/') || url.hostname === 'music.youtube.com') return null;
+  if (url.pathname === '/watch') return url.pathname + url.search;
+  return `/watch?v=${target.videoId}${url.search.replace('?', '&')}`;
+}
+
 /** A mix goes on for as long as somebody listens, so there is no whole to save. YouTube Music's own albums and lists do end. */
 export function isEndless(playlistId: string): boolean {
   return /^(RD(?!CLAK)|UL)/.test(playlistId);

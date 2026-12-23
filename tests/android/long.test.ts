@@ -16,13 +16,13 @@ phoneTest(`${MINUTES} minutes with the phone locked and Android asleep, five vid
   const sleep = async () => (await shell('dumpsys deviceidle get deep')).trim();
   assert.equal(await sleep(), 'IDLE');
   try {
-    await phone.page.evaluate('(gap = 0, played = 0)');
+    await phone.video.evaluate('(gap = 0, played = 0)');
     const started = Date.now();
     // Nobody asks the phone anything in between: that could wake it.
     await pause(MINUTES * 60_000 - 30_000);
     const seconds = (Date.now() - started) / 1000;
     const { played, seen, video, paused } = await playing(phone);
-    const gap = await phone.page.evaluate<number>('gap');
+    const gap = await phone.video.evaluate<number>('gap');
     console.log(`${played.toFixed(0)} of ${seconds.toFixed(0)} seconds played, longest gap ${gap.toFixed(1)} s, at video ${video}, Android ${await sleep()}`);
     assert.equal(await sleep(), 'IDLE', 'asleep until the end');
     assert.ok(!paused && Number(video) <= 1 + Math.ceil(5 * (30 / (MINUTES * 60))), `still at ${video}`);
@@ -43,5 +43,5 @@ phoneTest('ten minutes after a pause it lets the phone rest', async (phone) => {
   assert.ok(await service(), 'until then the video can go on from the lock screen');
   await pause(2 * 60_000);
   assert.equal(await service(), false);
-  assert.equal(await phone.page.evaluate('document.hidden'), true);
+  assert.equal(await phone.video.evaluate('document.hidden'), true);
 }, { site, minutes: 13 });

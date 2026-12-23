@@ -9,6 +9,9 @@ enum class Switch(val key: String) {
     BACKGROUND("background"),
     PLAIN_LINKS("plainLinks"),
 
+    /** A video on a page of its own above YouTube. */
+    LAYER("layer"),
+
     // In YouTube's bar at the bottom.
     SHORTS("shorts"),
     SUBSCRIPTIONS("subscriptions"),

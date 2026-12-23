@@ -6,7 +6,7 @@ import android.content.res.Configuration
 import java.io.File
 
 /**
- * The app. It owns the page, so that the page outlives the window that shows it.
+ * The app. It owns the pages, so that they outlive the window that shows them.
  *
  * The engine starts further processes of this app for its own work. Nothing here may do anything
  * in those by itself, which is why all of it is made on first use.
@@ -17,12 +17,12 @@ class SwayDown : Application() {
     private val startedEngine = lazy { Engine(this) }
     val engine by startedEngine
     val engineIfStarted get() = if (startedEngine.isInitialized()) engine else null
-    val page by lazy { YouTubePage(this) }
+    val pages by lazy { Pages(this) }
     val player by lazy { PagePlayer(this) }
 
-    /** The page plays something. From here on it goes on without a window, unless that is switched off. */
-    fun startedPlaying() {
-        page.stayAwake = settings[Switch.BACKGROUND]
+    /** A page plays something. From here on it goes on without a window, unless that is switched off. */
+    fun startedPlaying(role: Role) {
+        for (page in pages.all) page.stayAwake = page.role == role && settings[Switch.BACKGROUND]
         try {
             startService(Intent(this, PlaybackService::class.java))
         } catch (_: IllegalStateException) {

@@ -1,8 +1,7 @@
-// Puts SwayDown's page scripts beside YouTube, as the app's switches say, and passes on what they
-// have to tell. The app waits for the answer before it opens a page, so that they are there before
-// YouTube's own scripts.
+// Puts SwayDown's page scripts beside YouTube, as the app's switches say. The app waits for the answer
+// before it opens a page, so that they are there before YouTube's own scripts.
 
-import type { FromPage, Switches, ToApp } from './messages.ts';
+import type { Ready, Switches } from './messages.ts';
 import { EXCLUDE_MATCHES, MATCHES } from './where.ts';
 
 interface Script {
@@ -21,7 +20,7 @@ interface Event<Message> {
 }
 
 declare const browser: {
-  runtime: { connectNative(name: string): { postMessage(message: ToApp): void; onMessage: Event<Switches> }; onMessage: Event<FromPage> };
+  runtime: { connectNative(name: string): { postMessage(message: Ready): void; onMessage: Event<Switches> } };
   scripting: { unregisterContentScripts(): Promise<void>; registerContentScripts(scripts: Script[]): Promise<void> };
 };
 
@@ -33,10 +32,10 @@ app.onMessage.addListener((switches) => {
   last = last.then(() => use(switches)).catch((error) => console.error('SwayDown could not set up its page scripts', error));
 });
 
-browser.runtime.onMessage.addListener((message) => app.postMessage(message));
-
-async function use({ plainLinks, background, shorts, subscriptions }: Switches): Promise<void> {
+async function use({ plainLinks, background, layer, shorts, subscriptions }: Switches): Promise<void> {
   const inPage = [
+    // Before everything else, so that it hears first where the page wants to go.
+    ...(layer ? ['layers'] : []),
     ...(plainLinks ? ['clean-share'] : []),
     ...(background ? ['keep-playing', 'off-screen'] : []),
     subscriptions ? 'subscriptions-in-bar' : 'no-subscriptions-in-bar',

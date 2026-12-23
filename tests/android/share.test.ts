@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { API, html, phoneTest, shell, until, type Phone } from './harness.ts';
-import { player, playing } from './player.ts';
+import { player, playing, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
 
 const PLAIN = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
@@ -49,9 +49,9 @@ phoneTest('nothing of SwayDown is on the pages where people sign in', async (pho
 }, { site });
 
 phoneTest('while a video plays, YouTube hears that somebody is there and does not ask', async (phone) => {
-  await phone.page.open('/watch?v=first&loop&asks=5');
+  await watch(phone, '/watch?v=first&loop&asks=5');
   await until(async () => (await playing(phone)).played > 6, 'the video to play on', 30_000);
   assert.deepEqual((await playing(phone)).seen, []);
   // Once a minute is enough.
-  assert.equal(await phone.page.evaluate('signs'), 1);
+  assert.equal(await phone.video.evaluate('signs'), 1);
 }, { site });

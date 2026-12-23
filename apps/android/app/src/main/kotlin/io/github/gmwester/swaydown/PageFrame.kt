@@ -1,0 +1,137 @@
+package io.github.gmwester.swaydown
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.graphics.Color
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.view.isVisible
+import org.mozilla.geckoview.GeckoView
+
+/** Shows one page, with a cover until there is something to see, and a message while YouTube can't be reached. */
+@SuppressLint("ViewConstructor")
+class PageFrame(override val activity: Activity, private val page: Page, private val fills: (Boolean) -> Unit) : FrameLayout(activity), Page.Window {
+    private val view = object : GeckoView(activity) {
+        override fun onWindowVisibilityChanged(visibility: Int) {
+            super.onWindowVisibilityChanged(visibility)
+            if (visibility != View.VISIBLE) page.left()
+        }
+    }
+    private val trouble = makeTrouble()
+
+    /** The app's arrow, or the picture of the video that was tapped. */
+    private val picture = ImageView(activity)
+    private val cover = FrameLayout(activity).apply { addView(picture) }
+    private val uncover = Runnable { cover.isVisible = false }
+    private val nextTry = Runnable {
+        page.tryAgain()
+        keepTrying()
+    }
+
+    init {
+        addView(view, MATCH_PARENT, MATCH_PARENT)
+        addView(cover, MATCH_PARENT, MATCH_PARENT)
+        addView(trouble, MATCH_PARENT, MATCH_PARENT)
+        if (page.role == Role.BROWSE) {
+            picture.setImageResource(R.drawable.icon_arrow)
+            picture.scaleType = ImageView.ScaleType.CENTER
+        } else {
+            picture.scaleType = ImageView.ScaleType.CENTER_CROP
+            picture.setBackgroundColor(Color.BLACK)
+        }
+        look()
+    }
+
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        // A video is at the top, in the shape most of them have.
+        if (page.role == Role.WATCH) picture.layoutParams = LayoutParams(MATCH_PARENT, (width - paddingLeft - paddingRight) * 9 / 16)
+    }
+
+    /** Puts the page into the frame, once there is one. */
+    fun attach() {
+        if (page.session.isOpen && view.session == null) view.setSession(page.session)
+        page.window = this
+    }
+
+    /** The window goes off the display. The page may go on. */
+    fun leave() {
+        page.window = null
+        removeCallbacks(nextTry)
+    }
+
+    fun release() {
+        view.releaseSession()
+        page.left()
+    }
+
+    /** Hides what was there before until the new video plays. */
+    fun coverWith(address: String?) {
+        removeCallbacks(uncover)
+        picture.setImageDrawable(null)
+        cover.isVisible = true
+        // Whatever happens, YouTube says it better than a cover.
+        postDelayed(uncover, LONG_ENOUGH)
+        if (address != null) (activity.application as SwayDown).engine.picture(address) { if (cover.isVisible) picture.setImageBitmap(it) }
+    }
+
+    override fun drawn(yes: Boolean) {
+        if (page.role == Role.BROWSE) cover.isVisible = !yes
+    }
+
+    override fun keepDisplayOn(yes: Boolean) {
+        view.keepScreenOn = yes
+        if (yes && page.role == Role.WATCH) uncover.run()
+    }
+
+    override fun fullScreen(yes: Boolean) = fills(yes)
+
+    override fun unreachable(yes: Boolean) {
+        trouble.isVisible = yes
+        if (yes) keepTrying() else removeCallbacks(nextTry)
+    }
+
+    private fun keepTrying() {
+        removeCallbacks(nextTry)
+        postDelayed(nextTry, 5_000)
+    }
+
+    /** Light or dark, as the phone is and YouTube with it. */
+    fun look() {
+        val background = context.getColor(R.color.background)
+        for (part in listOf(this, cover, trouble)) part.setBackgroundColor(background)
+        for (text in listOf(R.id.title, R.id.why)) trouble.findViewById<TextView>(text).setTextColor(context.getColor(R.color.text))
+    }
+
+    private fun makeTrouble(): View {
+        val space = (24 * resources.displayMetrics.density).toInt()
+        fun text(name: Int, words: Int, size: Float) = TextView(context).apply {
+            id = name
+            setText(words)
+            textSize = size
+            gravity = Gravity.CENTER
+        }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(space, space, space, space)
+            // Nothing below it can be touched.
+            isClickable = true
+            isVisible = false
+            addView(text(R.id.title, R.string.unreachable, 20f))
+            addView(text(R.id.why, R.string.unreachable_why, 15f).apply { setPadding(0, space / 2, 0, space) })
+            addView(Button(context).apply { setText(R.string.try_again); isAllCaps = false; setOnClickListener { page.tryAgain() } }, WRAP_CONTENT, WRAP_CONTENT)
+        }
+    }
+
+    private companion object {
+        const val LONG_ENOUGH = 5_000L
+    }
+}

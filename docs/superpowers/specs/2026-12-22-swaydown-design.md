@@ -18,7 +18,9 @@ What was asked for:
 5. A Download button that needs no account, with a choice of video quality,
    audio tracks and subtitles, saved as one `.mkv`.
 6. Background play.
-7. On phones, the official app's gestures on a playing video.
+7. On phones, the official app's gestures on a playing video. Among them:
+   swiping up on the video for full screen, and pulling down on the description
+   for upright full screen. (The examples added 2026-12-23.)
 8. Share gives the plain video or playlist link, without trackers.
 9. The app's data stays in the app's own folder: all of it for a portable
    version, and as much as the system allows for an installed one. (Added
@@ -34,6 +36,9 @@ What was asked for:
     2026-12-23, after approval.)
 14. On phones, the bar at the bottom has the subscriptions, and Shorts can be
     taken out of it. (Added 2026-12-23, after approval.)
+15. None of the site's "Open App" buttons. (Added 2026-12-23, after approval.)
+16. On phones, links that would open YouTube's app can open SwayDown instead.
+    (Added 2026-12-23, after approval.)
 
 ## Goals
 

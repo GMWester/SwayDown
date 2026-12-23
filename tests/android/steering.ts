@@ -15,6 +15,8 @@ interface Waiting {
   failed(reason: Error): void;
 }
 
+export type Which = 'page' | 'video';
+
 export class Steering {
   readonly #socket: WebSocket;
   readonly #waiting = new Map<number, Waiting>();
@@ -65,17 +67,21 @@ export class Steering {
     });
   }
 
-  /** The one page the app shows. */
-  async page(): Promise<{ context: string; url: string }> {
+  /** One of the app's pages: YouTube, or the one above it with a video. */
+  async page(which: Which = 'page'): Promise<{ context: string; url: string }> {
     const { contexts } = await this.ask<{ contexts: { context: string; url: string }[] }>('browsingContext.getTree', { maxDepth: 0 });
-    const [page] = contexts;
-    if (!page || contexts.length > 1) throw new Error(`Expected one page, not ${contexts.length}`);
+    if (contexts.length > 2) throw new Error(`Expected two pages at most, not ${contexts.length}`);
+    // The app opens YouTube first. The one with the video is recognised by it, should the engine have
+    // opened YouTube a second time.
+    const video = contexts.length < 2 ? undefined : (contexts.find(({ url }) => /^https:\/\/m\.youtube\.com\/watch\?/.test(url)) ?? contexts[1]);
+    const page = which === 'video' ? video : contexts.find((one) => one !== video);
+    if (!page) throw new Error(which === 'video' ? 'There is no page with a video' : 'There is no page');
     return page;
   }
 
   /** The value of some code in the page, as far as it can be written as JSON. */
-  async evaluate<Value>(code: string): Promise<Value> {
-    const { context } = await this.page();
+  async evaluate<Value>(code: string, which?: Which): Promise<Value> {
+    const { context } = await this.page(which);
     const answer = await this.ask<{ type: string; result: { value: string }; exceptionDetails?: { text: string } }>('script.evaluate', {
       expression: `(async () => JSON.stringify(await (${code})) ?? 'null')()`,
       target: { context },
@@ -86,11 +92,12 @@ export class Steering {
   }
 
   /** A finger on the middle of something in the page. */
-  async tap(selector: string): Promise<void> {
+  async tap(selector: string, which?: Which): Promise<void> {
     const [x, y] = await this.evaluate<[number, number]>(
       `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2].map(Math.round); })()`,
+      which,
     );
-    const { context } = await this.page();
+    const { context } = await this.page(which);
     await this.ask('input.performActions', {
       context,
       actions: [
@@ -105,8 +112,8 @@ export class Steering {
   }
 
   /** What was copied goes into the field with the cursor. */
-  async paste(): Promise<void> {
-    const { context } = await this.page();
+  async paste(which?: Which): Promise<void> {
+    const { context } = await this.page(which);
     const control = '\uE009';
     await this.ask('input.performActions', {
       context,

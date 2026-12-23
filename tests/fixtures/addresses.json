@@ -1,42 +1,255 @@
 {
   "navigation": [
-    {"current": "https://www.youtube.com/", "target": "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "decision": "stay"},
-    {"current": "https://www.youtube.com/", "target": "https://studio.youtube.com/", "decision": "stay"},
-    {"current": "https://www.youtube.com/", "target": "https://music.youtube.com/", "decision": "stay"},
-    {"current": "https://www.youtube.com/", "target": "https://consent.youtube.com/m?continue=x", "decision": "stay"},
-    {"current": "https://www.youtube.com/", "target": "https://youtu.be/aqz-KE-bpKQ", "decision": "stay"},
-    {"current": "https://www.youtube.com/", "target": "https://accounts.google.com/v3/signin/identifier?service=youtube", "decision": "stay"},
-    {"current": "https://www.youtube.com/", "target": "https://accounts.google.co.uk/accounts/SetSID", "decision": "stay"},
-    {"current": "https://www.youtube.com/", "target": "https://myaccount.google.com/", "decision": "stay"},
-    {"current": "https://www.youtube.com/", "target": "https://www.google.com/sorry/index?continue=https://www.youtube.com/", "decision": "stay"},
-    {"current": "https://www.youtube.com/", "target": "https://www.google.com/search?q=x", "decision": "browser"},
-    {"current": "https://www.youtube.com/", "target": "https://example.com/", "decision": "browser"},
-    {"current": "https://www.youtube.com/", "target": "https://youtube.com.example.com/", "decision": "browser"},
-    {"current": "https://www.youtube.com/", "target": "https://accounts.google.com.example.com/", "decision": "browser"},
-    {"current": "https://www.youtube.com/", "target": "https://www.youtube.com/redirect?event=video_description&q=https%3A%2F%2Fexample.com%2F", "decision": "browser"},
-    {"current": "https://www.youtube.com/", "target": "mailto:?body=x", "decision": "browser"},
-    {"current": "https://accounts.google.com/v3/signin/identifier?service=youtube", "target": "https://login.example-school.edu/saml", "decision": "stay"},
-    {"current": "https://login.example-school.edu/saml", "target": "https://accounts.google.com/samlrp/acs", "decision": "stay"},
-    {"current": "https://accounts.google.com/v3/signin/identifier?service=youtube", "target": "http://login.example-school.edu/", "decision": "refuse"},
-    {"current": "https://www.youtube.com/", "target": "javascript:alert(1)", "decision": "refuse"},
-    {"current": "https://www.youtube.com/", "target": "file:///etc/passwd", "decision": "refuse"},
-    {"current": "https://www.youtube.com/", "target": "vnd.youtube:aqz-KE-bpKQ", "decision": "refuse"},
-    {"current": "https://www.youtube.com/", "target": "nonsense", "decision": "refuse"},
-    {"current": "https://www.youtube.com/", "target": "https://www.youtube.com/results?search_query=a|b", "decision": "stay"},
-    {"current": "https://www.youtube.com/", "target": "https://example.com/?next=https://www.youtube.com/", "decision": "browser"},
-    {"current": "https://www.youtube.com/", "target": "https://example.com/#https://www.youtube.com/", "decision": "browser"},
-    {"current": "https://www.youtube.com/", "target": "https://www.youtube.com@example.com/", "decision": "browser"},
-    {"current": "https://www.youtube.com/", "target": "https://example.com\\@www.youtube.com/", "decision": "browser"},
-    {"current": "https://www.youtube.com/", "target": "https://www.youtube.com:8443/watch?v=aqz-KE-bpKQ", "decision": "stay"},
-    {"current": "https://m.youtube.com/", "target": "intent://m.youtube.com/#Intent;package=com.google.android.youtube;end", "decision": "refuse"},
-    {"current": "https://m.youtube.com/", "target": "market://details?id=com.google.android.youtube", "decision": "refuse"},
-    {"current": "about:blank", "target": "https://m.youtube.com/", "decision": "stay"}
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+      "decision": "stay"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://studio.youtube.com/",
+      "decision": "stay"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://music.youtube.com/",
+      "decision": "stay"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://consent.youtube.com/m?continue=x",
+      "decision": "stay"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://youtu.be/aqz-KE-bpKQ",
+      "decision": "stay"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://accounts.google.com/v3/signin/identifier?service=youtube",
+      "decision": "stay"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://accounts.google.co.uk/accounts/SetSID",
+      "decision": "stay"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://myaccount.google.com/",
+      "decision": "stay"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://www.google.com/sorry/index?continue=https://www.youtube.com/",
+      "decision": "stay"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://www.google.com/search?q=x",
+      "decision": "browser"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://example.com/",
+      "decision": "browser"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://youtube.com.example.com/",
+      "decision": "browser"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://accounts.google.com.example.com/",
+      "decision": "browser"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://www.youtube.com/redirect?event=video_description&q=https%3A%2F%2Fexample.com%2F",
+      "decision": "browser"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "mailto:?body=x",
+      "decision": "browser"
+    },
+    {
+      "current": "https://accounts.google.com/v3/signin/identifier?service=youtube",
+      "target": "https://login.example-school.edu/saml",
+      "decision": "stay"
+    },
+    {
+      "current": "https://login.example-school.edu/saml",
+      "target": "https://accounts.google.com/samlrp/acs",
+      "decision": "stay"
+    },
+    {
+      "current": "https://accounts.google.com/v3/signin/identifier?service=youtube",
+      "target": "http://login.example-school.edu/",
+      "decision": "refuse"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "javascript:alert(1)",
+      "decision": "refuse"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "file:///etc/passwd",
+      "decision": "refuse"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "vnd.youtube:aqz-KE-bpKQ",
+      "decision": "refuse"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "nonsense",
+      "decision": "refuse"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://www.youtube.com/results?search_query=a|b",
+      "decision": "stay"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://example.com/?next=https://www.youtube.com/",
+      "decision": "browser"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://example.com/#https://www.youtube.com/",
+      "decision": "browser"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://www.youtube.com@example.com/",
+      "decision": "browser"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://example.com\\@www.youtube.com/",
+      "decision": "browser"
+    },
+    {
+      "current": "https://www.youtube.com/",
+      "target": "https://www.youtube.com:8443/watch?v=aqz-KE-bpKQ",
+      "decision": "stay"
+    },
+    {
+      "current": "https://m.youtube.com/",
+      "target": "intent://m.youtube.com/#Intent;package=com.google.android.youtube;end",
+      "decision": "refuse"
+    },
+    {
+      "current": "https://m.youtube.com/",
+      "target": "market://details?id=com.google.android.youtube",
+      "decision": "refuse"
+    },
+    {
+      "current": "about:blank",
+      "target": "https://m.youtube.com/",
+      "decision": "stay"
+    }
   ],
   "external": [
-    {"link": "https://www.youtube.com/redirect?event=video_description&redir_token=abc&q=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1&v=x", "target": "https://example.com/a?b=1"},
-    {"link": "https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.com%2Fa+b%2520c&v=x", "target": "https://example.com/a%20b%20c"},
-    {"link": "https://example.com/a", "target": "https://example.com/a"},
-    {"link": "https://www.youtube.com/redirect?q=javascript%3Aalert(1)", "target": "https://www.youtube.com/redirect?q=javascript%3Aalert(1)"},
-    {"link": "https://www.youtube.com/redirect?q=%zz", "target": "https://www.youtube.com/redirect?q=%zz"}
+    {
+      "link": "https://www.youtube.com/redirect?event=video_description&redir_token=abc&q=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1&v=x",
+      "target": "https://example.com/a?b=1"
+    },
+    {
+      "link": "https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.com%2Fa+b%2520c&v=x",
+      "target": "https://example.com/a%20b%20c"
+    },
+    {
+      "link": "https://example.com/a",
+      "target": "https://example.com/a"
+    },
+    {
+      "link": "https://www.youtube.com/redirect?q=javascript%3Aalert(1)",
+      "target": "https://www.youtube.com/redirect?q=javascript%3Aalert(1)"
+    },
+    {
+      "link": "https://www.youtube.com/redirect?q=%zz",
+      "target": "https://www.youtube.com/redirect?q=%zz"
+    }
+  ],
+  "videos": [
+    {
+      "address": "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+      "page": "/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "address": "https://www.youtube.com/watch?v=aqz-KE-bpKQ&list=PLabc&index=3&t=9s",
+      "page": "/watch?v=aqz-KE-bpKQ&list=PLabc&index=3&t=9s"
+    },
+    {
+      "address": "https://m.youtube.com/watch?list=PLabc&v=aqz-KE-bpKQ#menu",
+      "page": "/watch?list=PLabc&v=aqz-KE-bpKQ"
+    },
+    {
+      "address": "https://youtu.be/aqz-KE-bpKQ",
+      "page": "/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "address": "https://youtu.be/aqz-KE-bpKQ?t=9&list=PLabc",
+      "page": "/watch?v=aqz-KE-bpKQ&t=9&list=PLabc"
+    },
+    {
+      "address": "https://www.youtube.com/live/aqz-KE-bpKQ?feature=share",
+      "page": "/watch?v=aqz-KE-bpKQ&feature=share"
+    },
+    {
+      "address": "https://www.youtube.com/embed/aqz-KE-bpKQ",
+      "page": "/watch?v=aqz-KE-bpKQ"
+    },
+    {
+      "address": "https://m.youtube.com/shorts/aqz-KE-bpKQ",
+      "page": null
+    },
+    {
+      "address": "https://m.youtube.com/",
+      "page": null
+    },
+    {
+      "address": "https://m.youtube.com/watch",
+      "page": null
+    },
+    {
+      "address": "https://m.youtube.com/watch?v=",
+      "page": null
+    },
+    {
+      "address": "https://m.youtube.com/playlist?list=PLabc",
+      "page": null
+    },
+    {
+      "address": "https://m.youtube.com/@name",
+      "page": null
+    },
+    {
+      "address": "https://m.youtube.com/results?search_query=watch%3Fv%3Dx",
+      "page": null
+    },
+    {
+      "address": "https://youtu.be/",
+      "page": null
+    },
+    {
+      "address": "https://music.youtube.com/watch?v=aqz-KE-bpKQ",
+      "page": null
+    },
+    {
+      "address": "https://example.com/watch?v=aqz-KE-bpKQ",
+      "page": null
+    },
+    {
+      "address": "mailto:a@example.com",
+      "page": null
+    }
   ]
 }

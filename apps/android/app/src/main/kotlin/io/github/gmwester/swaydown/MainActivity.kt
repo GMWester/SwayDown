@@ -5,15 +5,8 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
-import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
@@ -27,53 +20,36 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
-import org.mozilla.geckoview.GeckoView
 
-/** Shows the page. */
-class MainActivity : ComponentActivity(), YouTubePage.Window {
-    override val activity get() = this
-    private val page get() = (application as SwayDown).page
-    private lateinit var frame: FrameLayout
-    private lateinit var view: GeckoView
-    private lateinit var trouble: View
-
-    /** The app's arrow, until the first page is there. */
-    private lateinit var cover: ImageView
+/** Shows YouTube, and above it the page with the video. */
+class MainActivity : ComponentActivity(), Pages.Window {
+    private val pages get() = (application as SwayDown).pages
+    private lateinit var root: FrameLayout
+    private lateinit var below: PageFrame
+    private lateinit var above: PageFrame
     private var fullScreen = false
-    private val nextTry = Runnable {
-        page.tryAgain()
-        keepTrying()
-    }
 
     override fun onCreate(before: Bundle?) {
         super.onCreate(before)
-        view = object : GeckoView(this) {
-            override fun onWindowVisibilityChanged(visibility: Int) {
-                super.onWindowVisibilityChanged(visibility)
-                if (visibility != View.VISIBLE) page.left()
-            }
+        below = PageFrame(this, pages.browse) { fill(it, pages.browse) }
+        above = PageFrame(this, pages.watch) { fill(it, pages.watch) }
+        root = FrameLayout(this).apply {
+            addView(below, MATCH_PARENT, MATCH_PARENT)
+            addView(above, MATCH_PARENT, MATCH_PARENT)
         }
-        trouble = makeTrouble()
-        cover = ImageView(this).apply {
-            setImageResource(R.drawable.icon_arrow)
-            scaleType = ImageView.ScaleType.CENTER
-        }
-        frame = FrameLayout(this).apply {
-            addView(view, MATCH_PARENT, MATCH_PARENT)
-            addView(cover, MATCH_PARENT, MATCH_PARENT)
-            addView(trouble, MATCH_PARENT, MATCH_PARENT)
-        }
-        setContentView(frame)
+        setContentView(root)
         look()
 
-        // The page keeps clear of the phone's bars, its camera and the keyboard. In full screen
-        // the video gets all of it.
-        ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
+        // The pages keep clear of the phone's bars, its camera and the keyboard. In full screen the
+        // video gets all of it.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val taken = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
-            if (fullScreen) frame.updatePadding(0, 0, 0, 0) else frame.updatePadding(taken.left, taken.top, taken.right, taken.bottom)
+            for (frame in listOf(below, above)) {
+                if (fullScreen) frame.updatePadding(0, 0, 0, 0) else frame.updatePadding(taken.left, taken.top, taken.right, taken.bottom)
+            }
             WindowInsetsCompat.CONSUMED
         }
-        onBackPressedDispatcher.addCallback(this) { if (!page.back()) moveTaskToBack(true) }
+        onBackPressedDispatcher.addCallback(this) { if (!pages.back()) moveTaskToBack(true) }
 
         // A long press on the app's icon offers this.
         val details = ShortcutInfoCompat.Builder(this, "details")
@@ -83,24 +59,26 @@ class MainActivity : ComponentActivity(), YouTubePage.Window {
             .build()
         ShortcutManagerCompat.setDynamicShortcuts(this, listOf(details))
 
-        page.begin(again = before != null)
-        view.setSession(page.session)
+        pages.begin(again = before != null)
     }
 
     override fun onStart() {
         super.onStart()
-        page.window = this
+        below.attach()
+        above.attach()
+        pages.window = this
     }
 
     override fun onStop() {
         super.onStop()
-        page.window = null
-        frame.removeCallbacks(nextTry)
+        pages.window = null
+        below.leave()
+        above.leave()
     }
 
     override fun onDestroy() {
-        view.releaseSession()
-        page.left()
+        below.release()
+        above.release()
         super.onDestroy()
     }
 
@@ -109,19 +87,19 @@ class MainActivity : ComponentActivity(), YouTubePage.Window {
         look()
     }
 
-    override fun drawn(yes: Boolean) {
-        cover.isVisible = !yes
+    override fun show(now: Shown, picture: String?) {
+        if (now == Shown.LARGE) {
+            above.attach()
+            if (picture != null) above.coverWith(picture)
+        }
+        above.isVisible = now == Shown.LARGE
     }
 
-    override fun unreachable(yes: Boolean) {
-        trouble.isVisible = yes
-        if (yes) keepTrying() else frame.removeCallbacks(nextTry)
-    }
-
-    override fun fullScreen(yes: Boolean) {
+    /** A page's video wants the whole display, or no longer. */
+    private fun fill(yes: Boolean, page: Page) {
         if (fullScreen == yes) return
         fullScreen = yes
-        val bars = WindowCompat.getInsetsController(window, frame)
+        val bars = WindowCompat.getInsetsController(window, root)
         if (yes) {
             bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             bars.hide(WindowInsetsCompat.Type.systemBars())
@@ -134,47 +112,15 @@ class MainActivity : ComponentActivity(), YouTubePage.Window {
             page.wide -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
         }
-        ViewCompat.requestApplyInsets(frame)
-    }
-
-    override fun keepDisplayOn(yes: Boolean) {
-        frame.keepScreenOn = yes
-    }
-
-    private fun keepTrying() {
-        frame.removeCallbacks(nextTry)
-        frame.postDelayed(nextTry, 5_000)
+        ViewCompat.requestApplyInsets(root)
     }
 
     /** Light or dark, as the phone is and YouTube with it. */
     private fun look() {
         val style = if (resources.getBoolean(R.bool.light)) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(style, style)
-        val background = getColor(R.color.background)
-        window.decorView.setBackgroundColor(background)
-        cover.setBackgroundColor(background)
-        trouble.setBackgroundColor(background)
-        for (text in listOf(R.id.title, R.id.why)) trouble.findViewById<TextView>(text).setTextColor(getColor(R.color.text))
-    }
-
-    private fun makeTrouble(): View {
-        val space = (24 * resources.displayMetrics.density).toInt()
-        fun text(name: Int, words: Int, size: Float) = TextView(this).apply {
-            id = name
-            setText(words)
-            textSize = size
-            gravity = Gravity.CENTER
-        }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(space, space, space, space)
-            // Nothing below it can be touched.
-            isClickable = true
-            isVisible = false
-            addView(text(R.id.title, R.string.unreachable, 20f))
-            addView(text(R.id.why, R.string.unreachable_why, 15f).apply { setPadding(0, space / 2, 0, space) })
-            addView(Button(context).apply { setText(R.string.try_again); isAllCaps = false; setOnClickListener { page.tryAgain() } }, WRAP_CONTENT, WRAP_CONTENT)
-        }
+        window.decorView.setBackgroundColor(getColor(R.color.background))
+        below.look()
+        above.look()
     }
 }

@@ -12,6 +12,25 @@ class AddressesTest {
     private val cases = JsonSlurper().parse(File("../../../tests/fixtures/addresses.json")) as Map<String, List<Map<String, String>>>
 
     @Test
+    fun `the page that plays a video is found in every form of its address`() {
+        val videos = cases.getValue("videos")
+        assertTrue(videos.size > 15)
+        for (case in videos) assertEquals(case["address"], case["page"], videoIn(case.getValue("address")))
+        assertEquals("/watch?v=a", videoIn("/watch?v=a"))
+        assertEquals(null, videoIn("/feed/library"))
+    }
+
+    @Test
+    fun `steps of signing in are no pages for the other layer`() {
+        assertTrue(isPlainPage("https://m.youtube.com/@name") && isPlainPage("https://www.youtube.com/"))
+        for (address in listOf("https://m.youtube.com/signin?next=%2F", "https://accounts.google.com/", "https://consent.youtube.com/m", "https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.com", "about:blank")) {
+            assertTrue(address, !isPlainPage(address))
+        }
+        assertTrue(isSigningIn("https://m.youtube.com/signin?action_handle_signin=true&app=m"))
+        assertTrue(!isSigningIn("https://m.youtube.com/signin?next=%2F") && !isSigningIn("https://example.com/signin?action_handle_signin=true"))
+    }
+
+    @Test
     fun `what stays in the app, what opens in the browser, and what is refused`() {
         val navigation = cases.getValue("navigation")
         assertTrue(navigation.size > 25)

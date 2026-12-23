@@ -21,7 +21,7 @@ phoneTest('a video goes on after the home button and with the phone locked, and 
     assert.doesNotMatch(sound[0]!, /restricted|appops/i);
   }
   assert.deepEqual((await playing(phone)).seen, []);
-  assert.deepEqual(await phone.page.evaluate('[document.hidden, document.visibilityState, document.hasFocus()]'), [false, 'visible', true]);
+  assert.deepEqual(await phone.video.evaluate('[document.hidden, document.visibilityState, document.hasFocus()]'), [false, 'visible', true]);
 }, { site });
 
 phoneTest('the next videos start with the phone locked', async (phone) => {

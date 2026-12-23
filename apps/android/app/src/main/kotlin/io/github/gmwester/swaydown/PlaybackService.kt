@@ -91,7 +91,7 @@ class PlaybackService : MediaSessionService(), Player.Listener {
     override fun onDestroy() {
         app.diary.note("The controls are gone")
         app.player.removeListener(this)
-        app.page.stayAwake = false
+        for (page in app.pages.all) page.stayAwake = false
         unregisterReceiver(headphonesOut)
         focus.leave()
         if (online.isHeld) online.release()
