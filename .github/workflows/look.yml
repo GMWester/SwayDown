@@ -25,4 +25,4 @@ jobs:
       - name: Start the phone
         run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" PHONE_LOG=MediaControl:5,AutoplayPermission:5 node tests/android/run.mjs real-media
-# 18
+# 19
