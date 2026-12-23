@@ -69,6 +69,17 @@ export function clearDesktop(): string {
     }`, 150_000);
 }
 
+/** A real click in the middle of the screen, as a person would do it. */
+export function click(): void {
+  powershell(`Add-Type -Namespace Sway -Name Mouse -MemberDefinition '
+      [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+      [DllImport("user32.dll")] public static extern void mouse_event(uint what, uint x, uint y, uint data, UIntPtr more);'
+    Add-Type -AssemblyName System.Windows.Forms
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    [void][Sway.Mouse]::SetCursorPos([int]($screen.Width / 2), [int]($screen.Height / 2))
+    foreach ($what in 2, 4) { [Sway.Mouse]::mouse_event($what, 0, 0, 0, [UIntPtr]::Zero) }`);
+}
+
 /** Just enough of PNG for a screenshot: eight bits for each colour, not interlaced. */
 export function readPng(data: Buffer): Picture {
   const parts: Buffer[] = [];

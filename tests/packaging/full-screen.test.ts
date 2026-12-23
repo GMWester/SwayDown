@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { before, test } from 'node:test';
-import { clearDesktop, photographScreen, showsTestPage, strangeEdges } from './picture.ts';
+import { clearDesktop, click, photographScreen, showsTestPage, strangeEdges } from './picture.ts';
 
 const program = process.env['SWAYDOWN_APP'];
 const pictures = resolve('screens');
@@ -38,6 +38,10 @@ for (const scale of process.platform === 'win32' ? ['1', '1.5'] : ['']) {
     });
     const problems: string[] = [];
     try {
+      await until(() => existsSync(join(work, 'window.ready')), 'the window');
+      // Windows keeps its taskbar above a window nobody uses. Whoever fills the screen does use it.
+      if (process.platform === 'win32') click();
+      writeFileSync(join(work, 'window.done'), '');
       for (const what of ['video', 'page']) {
         await until(() => existsSync(join(work, `${what}.ready`)), `the ${what} to fill the screen`);
         const file = join(pictures, `${what}${scale}.png`);

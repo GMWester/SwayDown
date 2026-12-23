@@ -77,6 +77,14 @@ async function fillScreen(folder: string, { window, youtube }: MainWindow): Prom
   window.maximize();
   window.focus();
   await wait(1000);
+  /** Until the test has done its part. */
+  const pause = async (what: string) => {
+    const { bounds, scaleFactor } = screen.getPrimaryDisplay();
+    writeFileSync(join(folder, `${what}.ready`), JSON.stringify({ screen: bounds, scaleFactor, window: window.getBounds(), page: youtube.getBounds(), used: window.isFocused() }));
+    await until(() => existsSync(join(folder, `${what}.done`)));
+  };
+  // Windows keeps its taskbar above a window nobody uses, so the test clicks on this one.
+  await pause('window');
   for (const [what, fill] of [
     ['video', () => page.executeJavaScript('document.querySelector("div").requestFullscreen()', true)],
     ['page', () => window.setFullScreen(true)],
@@ -85,9 +93,7 @@ async function fillScreen(folder: string, { window, youtube }: MainWindow): Prom
     await until(() => window.isFullScreen());
     // A Mac takes its time to slide into full screen.
     await wait(3000);
-    const { bounds, scaleFactor } = screen.getPrimaryDisplay();
-    writeFileSync(join(folder, `${what}.ready`), JSON.stringify({ screen: bounds, scaleFactor, window: window.getBounds(), page: youtube.getBounds() }));
-    await until(() => existsSync(join(folder, `${what}.done`)));
+    await pause(what);
     window.setFullScreen(false);
     await until(() => !window.isFullScreen());
     await wait(1500);
