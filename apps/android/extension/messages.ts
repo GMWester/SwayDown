@@ -8,12 +8,18 @@ export type FromPage =
   | { kind: 'trouble'; what: 'waiting'; seconds: number }
   | { kind: 'trouble'; what: 'error'; code: number }
   /** Something for the other page, with the picture that was tapped if it is a video. */
-  | { kind: 'open'; address: string; picture: string | null };
+  | { kind: 'open'; address: string; picture: string | null }
+  /** Where the picture of the video is. Pages measure as Android does. */
+  | { kind: 'place'; x: number; y: number; width: number; height: number }
+  /** How high YouTube's bar at the bottom is. */
+  | { kind: 'bar'; height: number };
 
 /** From the app to a page. */
 export type ToPage =
   /** Another address, without loading the page anew. */
-  { kind: 'go'; address: string };
+  | { kind: 'go'; address: string }
+  /** Room below the last entry, for the small player to stand on. */
+  | { kind: 'room'; height: number };
 
 /** From the part in the background, once the page scripts are as the switches say. */
 export interface Ready {

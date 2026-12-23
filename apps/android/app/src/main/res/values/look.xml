@@ -2,6 +2,9 @@
     <!-- YouTube's own background, so that the page and the phone's bars look like one. -->
     <color name="background">#ffffff</color>
     <color name="text">#0f0f0f</color>
+    <color name="raised">#ffffff</color>
+    <color name="edge">#e5e5e5</color>
+    <color name="accent">#0d3b36</color>
     <bool name="light">true</bool>
     <style name="SwayDown" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/background</item>

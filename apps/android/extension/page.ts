@@ -3,6 +3,7 @@
 // find a problem. Nothing of that says what is being watched.
 
 import { hear, tell } from '../../../packages/page/src/across.ts';
+import { watchBar, watchPlace } from '../../../packages/page/src/isolated/video-place.ts';
 import type { FromPage, ToPage } from './messages.ts';
 
 interface Line {
@@ -12,9 +13,15 @@ interface Line {
 
 declare const browser: { runtime: { connectNative(name: string): Line } };
 
+/** Room for the small player below the last entry. */
+const room = document.createElement('style');
+
 function connect(): Line {
   const line = browser.runtime.connectNative('page');
-  line.onMessage.addListener((message) => tell(message.kind, message.address));
+  line.onMessage.addListener((message) => {
+    if (message.kind === 'room') room.textContent = message.height ? `body { padding-bottom: ${message.height}px !important; }` : '';
+    else tell(message.kind, message.address);
+  });
   return line;
 }
 
@@ -27,6 +34,10 @@ addEventListener('pageshow', ({ persisted }) => {
 const send = (message: FromPage) => app.postMessage(message);
 
 hear<{ address: string; picture: string | null }>('open', (what) => send({ kind: 'open', ...what }));
+
+document.addEventListener('DOMContentLoaded', () => document.head.append(room));
+if (location.pathname === '/watch') watchPlace((place) => send({ kind: 'place', ...place }));
+else watchBar((height) => send({ kind: 'bar', height }));
 
 // uBlock Origin takes the ads out of YouTube's data with fixes that have to be in the page before
 // anything else. When it meets a site for the first time after it started or renewed its lists, they

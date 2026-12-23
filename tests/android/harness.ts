@@ -137,23 +137,23 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   const [address, gate] = options.radio ? ['10.0.2.2', RADIO] : ['127.0.0.1', 8443];
   const settings = options.real ? '' : `prefs:\n  network.dns.forceResolve: ${address}\n  network.socket.forcePort: "443=${gate}"\n  security.enterprise_roots.enabled: true\n`;
   writeFileSync(join(folder, 'config.yaml'), `args:\n  - --remote-debugging-port\n  - "9222"\n${settings}`);
-  await shell(
-    [
-      `am force-stop ${PACKAGE}`,
-      `pm clear ${PACKAGE}`,
-      `am set-debug-app --persistent ${PACKAGE}`,
-      'settings put system accelerometer_rotation 0',
-      'settings put system user_rotation 0',
-      'settings put global always_finish_activities 0',
-      'settings put secure show_ime_with_hard_keyboard 1',
-      // Android's own hint the first time an app fills the display. It darkens the picture.
-      'settings put secure immersive_mode_confirmations confirmed',
-      'cmd uimode night no',
-      'input keyevent KEYCODE_WAKEUP',
-      'wm dismiss-keyguard',
-      'logcat -b all -c',
-    ].join('; ') + ' || true',
-  );
+  const ready = [
+    `am force-stop ${PACKAGE}`,
+    `pm clear ${PACKAGE}`,
+    `am set-debug-app --persistent ${PACKAGE}`,
+    'settings put system accelerometer_rotation 0',
+    'settings put system user_rotation 0',
+    'settings put global always_finish_activities 0',
+    'settings put secure show_ime_with_hard_keyboard 1',
+    // Android's own hint the first time an app fills the display. It darkens the picture.
+    'settings put secure immersive_mode_confirmations confirmed',
+    'cmd uimode night no',
+    'input keyevent KEYCODE_WAKEUP',
+    'wm dismiss-keyguard',
+    'logcat -b all -c',
+  ].join('; ') + ' || true';
+  // The oldest phone drops the line now and then. Doing all of this twice does no harm.
+  await shell(ready).catch(() => pause(2000).then(() => shell(ready)));
   await adb('push', join(folder, 'config.yaml'), `/data/local/tmp/${PACKAGE}-geckoview-config.yaml`);
   // The engine refuses orders that seem to be for another port, so it is the same one here.
   await adb('forward', 'tcp:9222', 'tcp:9222');

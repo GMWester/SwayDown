@@ -1,6 +1,9 @@
 <resources>
     <color name="background">#0f0f0f</color>
     <color name="text">#f1f1f1</color>
+    <color name="raised">#212121</color>
+    <color name="edge">#3d3d3d</color>
+    <color name="accent">#8df7cd</color>
     <bool name="light">false</bool>
     <style name="SwayDown" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/background</item>

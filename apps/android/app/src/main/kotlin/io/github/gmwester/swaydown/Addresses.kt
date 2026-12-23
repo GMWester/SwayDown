@@ -49,8 +49,10 @@ fun isPlainPage(link: String): Boolean {
     return address.scheme == "https" && address.host in setOf("m.youtube.com", "www.youtube.com", "youtube.com") && address.path != "/signin" && !address.leavesYouTube
 }
 
-/** The last step of signing in or out. */
-fun isSigningIn(link: String): Boolean = Address.of(link)?.let { it.isYouTube && it.path == "/signin" && it.asked("action_handle_signin") == "true" } ?: false
+/** The step on YouTube that signs somebody in or out. */
+fun isSigningIn(link: String): Boolean = Address.of(link)?.let {
+    it.isYouTube && ((it.path == "/signin" && it.asked("action_handle_signin") == "true") || it.path == "/logout")
+} ?: false
 
 /** The address to open outside: past YouTube's click counter. */
 fun externalTarget(link: String): String {

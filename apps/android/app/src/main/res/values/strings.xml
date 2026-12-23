@@ -22,5 +22,9 @@
     <string name="details_and_switches">Details and switches</string>
     <string name="licence">SwayDown is free software under the GNU General Public License, version 3 or later. Its source, and what it is made of: https://github.com/GMWester/SwayDown. It has nothing to do with YouTube or Google.</string>
     <string name="playing">Playing</string>
+    <string name="open_video">Open the video</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="close">Close</string>
     <string name="no_browser">This phone has no app that can open the link</string>
 </resources>

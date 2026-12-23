@@ -52,7 +52,7 @@ phoneTest('a video opens above YouTube and leaves the page below as it was', asy
   const before = (await playing(phone)).played;
   await phone.page.touch('#channel');
   await until(() => phone.page.evaluate(`document.querySelector('h1').textContent === '/@below'`), 'a link below to work');
-  assert.ok((await playing(phone)).played > before);
+  await until(async () => (await playing(phone)).played > before + 1, 'the video to go on');
   await phone.key('BACK');
   await until(() => phone.page.evaluate(`document.querySelector('h1').textContent === '/'`), 'the first page');
   assert.equal(await phone.page.evaluate('window.mark'), 1);
@@ -115,7 +115,9 @@ phoneTest('signing in below a video is known to both pages, and leads back to th
 }, {
   site: (request) => {
     const { url } = request;
-    if (url.hostname === 'accounts.google.com') return html(`<h1>Sign in</h1><button id="go" onclick="location = 'https://m.youtube.com/signin?action_handle_signin=true&next=%2Fwatch%3Fv%3Done%26loop'">Next</button>`);
+    // Google leads on to YouTube, and YouTube to where it began.
+    if (url.pathname === '/finish') return { status: 302, headers: { location: 'https://m.youtube.com/signin?action_handle_signin=true&next=%2Fwatch%3Fv%3Done%26loop' } };
+    if (url.hostname === 'accounts.google.com') return html(`<h1>Sign in</h1><button id="go" onclick="location = '/finish'">Next</button>`);
     if (url.pathname === '/signin') return { status: 302, headers: { location: url.searchParams.get('next')!, 'set-cookie': 'LOGIN_INFO=mine; Path=/; Max-Age=9999999; Secure; HttpOnly' } };
     return site(request);
   },

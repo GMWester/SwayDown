@@ -27,6 +27,9 @@ enum class Role {
     WATCH,
 }
 
+/** Where the picture of a video is on its page, in Android's measure, which is also the page's. */
+data class Place(val x: Float, val y: Float, val width: Float, val height: Float)
+
 /** A page of YouTube. A window can come and go without it noticing. */
 @OptIn(ExperimentalGeckoViewApi::class)
 class Page(private val app: SwayDown, val role: Role) :
@@ -48,6 +51,9 @@ class Page(private val app: SwayDown, val role: Role) :
 
         /** A picture is moving, which nobody can watch on a dark display. */
         fun keepDisplayOn(yes: Boolean)
+
+        /** The video on it, or YouTube's bar at the bottom, is somewhere else now. */
+        fun moved()
     }
 
     val session = GeckoSession()
@@ -110,8 +116,19 @@ class Page(private val app: SwayDown, val role: Role) :
     var wide = true
         private set
 
+    /** Where its video is, once there is one. */
+    var place: Place? = null
+        private set
+
+    /** How high YouTube's bar at the bottom is, in Android's measure. */
+    var bar = 0f
+        private set
+
     /** The page's process has ended, and nobody has looked since. */
     private var gone = false
+
+    /** The last step of signing in or out is on its way. */
+    private var signs = false
 
     /** Somebody signed in or out on the other page. This one learns of it when it loads the next time. */
     var outdated = false
@@ -167,6 +184,11 @@ class Page(private val app: SwayDown, val role: Role) :
         }
     }
 
+    /** Leaves room below the last entry, in Android's measure. */
+    fun room(height: Float) {
+        line?.postMessage(JSONObject().put("kind", "room").put("height", height.toDouble()))
+    }
+
     /** The page in a state, if there is one. The engine begins with an empty page and tells the state of that, too. */
     private fun GeckoSession.SessionState.shown(): String? = runCatching { this[currentIndex].uri }.getOrNull()?.takeIf(::isPage)
 
@@ -217,7 +239,8 @@ class Page(private val app: SwayDown, val role: Role) :
 
     override fun onLocationChange(session: GeckoSession, url: String?, perms: List<ContentPermission>, hasUserGesture: Boolean) {
         address = url ?: "about:blank"
-        if (isSigningIn(address)) app.pages.signedIn(this)
+        if (signs) app.pages.signedIn(this)
+        signs = false
         // The page's own scripts hand over what belongs to the other one. Should YouTube find a way past them:
         if (app.pages.belongsElsewhere(this, address)) {
             app.pages.open(address)
@@ -226,6 +249,8 @@ class Page(private val app: SwayDown, val role: Role) :
     }
 
     override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
+        // Leads on at once, so that the page never says it was there.
+        if (isSigningIn(request.uri)) signs = true
         // The app itself asked for it.
         if (request.isDirectNavigation) return null
         when (decideNavigation(address, request.uri)) {
@@ -278,6 +303,7 @@ class Page(private val app: SwayDown, val role: Role) :
     override fun onConnect(port: WebExtension.Port) {
         line = port
         port.setDelegate(this)
+        app.pages.connected(this)
     }
 
     override fun onDisconnect(port: WebExtension.Port) {
@@ -290,6 +316,15 @@ class Page(private val app: SwayDown, val role: Role) :
             "video" -> video(told.optBoolean("playing"), told.optInt("width"), told.optInt("height"), told.optInt("drawn"), told.optInt("dropped"))
             "fixes" -> fixes(told.optBoolean("there"))
             "trouble" -> app.diary.note(if (told.optString("what") == "waiting") "The video waited ${told.optInt("seconds")} s for data" else "The video could not go on (error ${told.optInt("code")})")
+            "place" -> {
+                fun part(name: String) = told.optDouble(name).toFloat()
+                place = Place(part("x"), part("y"), part("width"), part("height"))
+                window?.moved()
+            }
+            "bar" -> {
+                bar = told.optDouble("height").toFloat()
+                window?.moved()
+            }
             "open" -> app.pages.open(told.optString("address"), told.optString("picture").takeIf { it.startsWith("https:") })
         }
     }

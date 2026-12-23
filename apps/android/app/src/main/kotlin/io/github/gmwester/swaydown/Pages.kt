@@ -55,14 +55,26 @@ class Pages(private val app: SwayDown) {
         show(Shown.NONE)
     }
 
-    private fun show(now: Shown, picture: String? = null) {
+    /** Shows the video large, small, or not at all. */
+    fun show(now: Shown, picture: String? = null) {
         shown = now
         window?.show(now, picture)
+        browse.room(if (now == Shown.SMALL) SmallPlayer.HEIGHT else 0f)
         // What nobody can see need not move, and YouTube stops its previews by itself then.
         if (window != null) {
             if (browse.session.isOpen) browse.session.setActive(now != Shown.LARGE)
             if (watch.session.isOpen) watch.session.setActive(now != Shown.NONE)
         }
+    }
+
+    /** A finger moves the video, and YouTube comes to light below it. */
+    fun uncover() {
+        if (browse.session.isOpen) browse.session.setActive(true)
+    }
+
+    /** A page has been loaded anew and knows nothing yet. */
+    fun connected(page: Page) {
+        if (page === browse && shown == Shown.SMALL) browse.room(SmallPlayer.HEIGHT)
     }
 
     /** Whether something a page is about to show is for the other one. */

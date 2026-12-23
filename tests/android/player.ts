@@ -121,6 +121,7 @@ export function player(request: Request): Answer | undefined {
     `<meta name="viewport" content="width=device-width, initial-scale=1">
     <style>
       body { margin: 0; font: 16px sans-serif; }
+      #player { position: sticky; top: 0; z-index: 1; }
       video { display: block; width: 100%; max-height: 60vh; background: #00a040; }
       :fullscreen video { height: 100%; max-height: none; ${set.has('fill') ? 'object-fit: fill;' : ''} }
     </style>`,

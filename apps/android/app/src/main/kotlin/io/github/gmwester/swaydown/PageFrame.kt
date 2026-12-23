@@ -2,7 +2,9 @@ package io.github.gmwester.swaydown
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -17,7 +19,7 @@ import org.mozilla.geckoview.GeckoView
 
 /** Shows one page, with a cover until there is something to see, and a message while YouTube can't be reached. */
 @SuppressLint("ViewConstructor")
-class PageFrame(override val activity: Activity, private val page: Page, private val fills: (Boolean) -> Unit) : FrameLayout(activity), Page.Window {
+class PageFrame(override val activity: Activity, private val page: Page, private val fills: (Boolean) -> Unit, private val moves: () -> Unit) : FrameLayout(activity), Page.Window {
     private val view = object : GeckoView(activity) {
         override fun onWindowVisibilityChanged(visibility: Int) {
             super.onWindowVisibilityChanged(visibility)
@@ -29,6 +31,7 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     /** The app's arrow, or the picture of the video that was tapped. */
     private val picture = ImageView(activity)
     private val cover = FrameLayout(activity).apply { addView(picture) }
+    private val dark = Paint().apply { color = Color.BLACK }
     private val uncover = Runnable { cover.isVisible = false }
     private val nextTry = Runnable {
         page.tryAgain()
@@ -36,6 +39,8 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     }
 
     init {
+        // The other way to draw is a little faster, but cannot be cut, shrunk or faded.
+        if (page.role == Role.WATCH) view.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
         addView(view, MATCH_PARENT, MATCH_PARENT)
         addView(cover, MATCH_PARENT, MATCH_PARENT)
         addView(trouble, MATCH_PARENT, MATCH_PARENT)
@@ -92,6 +97,14 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     }
 
     override fun fullScreen(yes: Boolean) = fills(yes)
+
+    override fun moved() = moves()
+
+    /** Above a video it is dark, as the video is, and the phone's clock is light. */
+    override fun dispatchDraw(canvas: Canvas) {
+        if (page.role == Role.WATCH) canvas.drawRect(0f, 0f, width.toFloat(), paddingTop.toFloat(), dark)
+        super.dispatchDraw(canvas)
+    }
 
     override fun unreachable(yes: Boolean) {
         trouble.isVisible = yes

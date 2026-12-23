@@ -26,7 +26,7 @@ class AddressesTest {
         for (address in listOf("https://m.youtube.com/signin?next=%2F", "https://accounts.google.com/", "https://consent.youtube.com/m", "https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.com", "about:blank")) {
             assertTrue(address, !isPlainPage(address))
         }
-        assertTrue(isSigningIn("https://m.youtube.com/signin?action_handle_signin=true&app=m"))
+        assertTrue(isSigningIn("https://m.youtube.com/signin?action_handle_signin=true&app=m") && isSigningIn("https://m.youtube.com/logout"))
         assertTrue(!isSigningIn("https://m.youtube.com/signin?next=%2F") && !isSigningIn("https://example.com/signin?action_handle_signin=true"))
     }
 

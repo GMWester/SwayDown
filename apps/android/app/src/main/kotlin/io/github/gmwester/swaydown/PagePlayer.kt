@@ -45,20 +45,11 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
     /** An order the page has not followed yet. Until then nobody is told that it has. */
     private var order: SettableFuture<Any?>? = null
 
-    /** What the person sees of it in the app itself. */
+    /** For what the app itself shows of it. */
     var changed: () -> Unit = {}
-
-    /** What is played, and whether it goes on. */
-    val title get() = current.title
-    val channel get() = current.channel
-    val plays get() = current.playing
 
     fun pausePage() {
         current.media?.pause()
-    }
-
-    fun playPage() {
-        current.media?.play()
     }
 
     /** Ends what a page plays. The controls go with it, if they were its own. */
@@ -187,9 +178,8 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
             if (moving) PositionSupplier.getExtrapolating(milliseconds, speed) else PositionSupplier.getConstant(milliseconds)
 
         private fun tell() {
-            if (current !== this) return
-            invalidateState()
             changed()
+            if (current === this) invalidateState()
         }
     }
 
