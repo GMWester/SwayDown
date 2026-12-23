@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { ipcMain, protocol, webContents, type IpcMainInvokeEvent } from 'electron';
 import { UI_ORIGIN, type AppActions, type AppState } from '../shared/contract.ts';
+import { STAND_IN_SCHEME } from './blocking/attach.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -24,10 +25,11 @@ const POLICY = [
   "font-src 'self'",
 ].join('; ');
 
-/** Has to run before the app is ready. */
-export function registerUiScheme(): void {
+/** All of SwayDown's own schemes. The engine wants to hear about them once, before the app is ready. */
+export function registerSchemes(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: 'sway', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+    { scheme: STAND_IN_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
   ]);
 }
 

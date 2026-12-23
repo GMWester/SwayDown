@@ -69,6 +69,36 @@ appTest('ad requests never leave the computer, and are counted', async () => {
   }
 });
 
+appTest('a script YouTube checks for ad blockers with is answered by a harmless stand-in', async () => {
+  const real = { headers: { 'content-type': 'text/javascript' }, body: 'window.fromTheAdServer = true;' };
+  const it = await launchApp({ site: (request) => (request.url.hostname === 'www.youtube.com' ? watchPage(request) : real) });
+  try {
+    await it.youtube.goto('https://www.youtube.com/watch?v=aqz-KE-bpKQ');
+    const load = (src: string) =>
+      it.youtube.evaluate(
+        (src) =>
+          new Promise((done) => {
+            const script = document.createElement('script');
+            script.src = src;
+            script.onload = () => done('loaded');
+            script.onerror = () => done('failed');
+            document.head.append(script);
+          }),
+        src,
+      );
+    // The player loads this one, looks for what it leaves behind, and tells YouTube.
+    assert.equal(await load('https://static.doubleclick.net/instream/ad_status.js'), 'loaded');
+    const left = await it.youtube.evaluate(() => [(window as unknown as { google_ad_status?: number }).google_ad_status, 'fromTheAdServer' in window]);
+    assert.deepEqual(left, [1, false]);
+    assert.equal(await load('https://securepubads.g.doubleclick.net/tag/js/gpt.js'), 'loaded');
+    const asked = await it.youtube.evaluate(() => fetch('https://static.doubleclick.net/instream/ad_status.js').then((answer) => answer.text(), (error) => `failed: ${error}`));
+    assert.match(asked, /google_ad_status ?= ?1/, 'also when a script asks for it');
+    assert.deepEqual(it.requests.filter(({ url }) => /doubleclick/.test(url.hostname)), []);
+  } finally {
+    await it.close();
+  }
+});
+
 appTest('switched off, YouTube is as it comes', async () => {
   const data = temporaryFolder('data');
   writeFileSync(join(data, 'settings.json'), JSON.stringify({ blocking: { enabled: false } }));

@@ -23,12 +23,12 @@ import { servePageScripts } from './page-scripts.ts';
 import { isUnprotected, unprotectedText } from './protection.ts';
 import { selfTest } from './self-test.ts';
 import { SettingsStore } from './settings-store.ts';
-import { registerUiScheme, serveUi } from './ui-server.ts';
+import { registerSchemes, serveUi } from './ui-server.ts';
 import { openYouTubeSession } from './youtube-session.ts';
 
 app.setName('SwayDown');
 app.setAppUserModelId('io.github.gmwester.swaydown');
-registerUiScheme();
+registerSchemes();
 
 const place = findDataFolder(app);
 if (place.problem) {
