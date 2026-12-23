@@ -53,7 +53,7 @@ export interface PhoneOptions {
 }
 
 /** The phone's generation of Android, as the number that counts for apps: 26 is Android 8, 34 is 14. */
-export const API = Number(execFileSync('adb', ['wait-for-device', 'shell', 'getprop ro.build.version.sdk'], { encoding: 'utf8' }));
+export const API = Number(process.env['PHONE_API'] ?? execFileSync('adb', ['shell', 'getprop ro.build.version.sdk'], { encoding: 'utf8' }));
 
 /**
  * Google's virtual phone with Android 17 restarts whenever its display turns. Its slim version, which

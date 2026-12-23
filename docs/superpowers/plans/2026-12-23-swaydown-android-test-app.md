@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status:** Built on 2026-12-23. What it was made for, trying it on the person's own phone, is still to come.
+
 **Goal:** An app the person can put on their phone that shows whether sign-in, watching, blocking and background play work there.
 
 **Architecture:** A Kotlin app holds one page in Firefox's engine for apps. Two extensions come inside it: uBlock Origin as its makers publish it, and SwayDown's own, which puts the page scripts shared with the desktop beside YouTube. The page belongs to the app and not to its window, so it goes on when the window is gone.

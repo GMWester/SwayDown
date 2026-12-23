@@ -2,7 +2,7 @@
 //   node tests/android/run.mjs            all of them
 //   node tests/android/run.mjs start      single files
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { globSync } from 'node:fs';
 import { prepare } from './phone.ts';
 
@@ -12,12 +12,18 @@ const files = globSync('tests/android/*.test.ts')
   .sort();
 
 await prepare();
+// The connection comes back a moment after the phone was prepared.
+let version = '';
+for (let tries = 0; !/^\d+$/.test(version) && tries < 60; tries += 1) {
+  version = spawnSync('adb', ['shell', 'getprop ro.build.version.sdk'], { encoding: 'utf8' }).stdout.trim();
+  if (!version) await new Promise((done) => setTimeout(done, 1000));
+}
 let failed = 0;
 for (const file of files) {
   const started = Date.now();
   const code = await new Promise((done) => {
     // A test that got stuck should not keep the others waiting.
-    spawn(process.execPath, ['--test', '--test-force-exit', '--test-reporter=spec', file], { stdio: 'inherit' }).on('close', done);
+    spawn(process.execPath, ['--test', '--test-force-exit', '--test-reporter=spec', file], { stdio: 'inherit', env: { ...process.env, PHONE_API: version } }).on('close', done);
   });
   if (code) failed += 1;
   console.log(`${code ? 'FAILED' : 'passed'}  ${file}  (${Math.round((Date.now() - started) / 1000)}s)\n`);

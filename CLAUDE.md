@@ -50,8 +50,9 @@ tests also need `node tools/fetch-downloader.mjs <target>`; the app needs `node 
 `npm run test:phone background` runs single files. A virtual phone without KVM is about fifteen times
 slower: `PHONE_PATIENCE=12`. `tools/android/start-phone.sh` starts one where there is KVM.
 
-GitHub builds all six desktop versions and tries each on a real machine of its kind, and tries the
-Android app on virtual phones with Android 8, 14 and 17.
+GitHub builds all six desktop versions and tries each on a real machine of its kind. It tries the
+Android app on virtual phones with Android 8, 14, 16 and 17, and half an hour in deep sleep. Changing
+the last line of `look.yml` lets it look at the real YouTube in the app, with photos in the log.
 
 ## Things that are not obvious
 
@@ -80,6 +81,11 @@ Android app on virtual phones with Android 8, 14 and 17.
   no calls for new frames, so `off-screen.ts` makes them.
 - Android: anything the engine does for a visible page, it then does in the background too. That is why
   its way of keeping the display on is switched off.
+- Android: uBlock Origin's fixes come too late for a page when it meets a site for the first time after
+  it started or renewed its lists. `extension/page.ts` notices, and the page is loaded again.
+- Android: between two videos the page may have no player at all. An app that goes quiet then loses its
+  place in the foreground and gets it back only on the display, so `PagePlayer` waits a minute.
+- Android: `targetSdk` stays at 36 until sound in the background is proven with 37, which is stricter.
 - Android: the engine takes a new version of a built-in extension only when its version number differs.
   `apps/android/build.mjs` makes the number from the content.
 - Android: the packaging tool drops folders whose name begins with `_` unless told not to.
