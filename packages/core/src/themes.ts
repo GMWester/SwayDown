@@ -97,7 +97,7 @@ export function youtubeCss(names: ColorNames, palette: Palette): string {
     // A part that YouTube makes dark or light by itself, such as controls over a video, keeps
     // that when it goes against the theme.
     `html, ${dark ? '[dark]' : '[light]'} { ${lines.join(' ')} }`,
-    `html { color-scheme: ${dark ? 'dark' : 'light'}; --sway-ground: ${fade(boxes, 0.92)}; --sway-action: ${readable(action, boxes, 3)}; }`,
+    `html { color-scheme: ${dark ? 'dark' : 'light'}; --sway-ground: ${fade(boxes, 0.94)}; --sway-text: ${readable(text, boxes, 4.5)}; --sway-action: ${readable(action, boxes, 3)}; --sway-on-action: ${strongest(readable(action, boxes, 3))}; }`,
     `html, body, ytd-app, #home-page-skeleton, #home-container-skeleton, #guide-skeleton, #grid-container-skeleton, #home-chips { background-color: ${background} !important; }`,
     `.skeleton-bg-color { background-color: ${mix(boxes, text, 0.08)} !important; }`,
     // Here YouTube writes its colours straight in, without a name.

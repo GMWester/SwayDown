@@ -6,7 +6,7 @@ import { isEndless, parseYouTubeUrl, playlistUrl } from '../../../../packages/co
 import type { AppActions } from '../shared/contract.ts';
 import { decideNavigation, externalTarget, isSwayPage } from './navigation.ts';
 
-export type MenuActions = Pick<AppActions, 'back' | 'forward' | 'reload' | 'look'> & { openOutside(address: string): void };
+export type MenuActions = Pick<AppActions, 'back' | 'forward' | 'reload' | 'look' | 'pickToHide'> & { openOutside(address: string): void };
 
 export function setApplicationMenu(actions: MenuActions): void {
   const mac = process.platform === 'darwin';
@@ -61,6 +61,10 @@ export function followRightClicks(contents: WebContents, window: BrowserWindow, 
       ]);
     }
     if (!groups.length) return;
+    if (!isEditable && isSwayPage(contents.getURL())) {
+      const zoom = contents.getZoomFactor();
+      groups.push([{ label: 'Hide this', click: () => actions.pickToHide({ x: params.x / zoom, y: params.y / zoom }) }]);
+    }
     const items = groups.filter((group) => group.length).flatMap((group, index) => (index ? [{ type: 'separator' as const }, ...group] : group));
     Menu.buildFromTemplate(items).popup({ window });
   });

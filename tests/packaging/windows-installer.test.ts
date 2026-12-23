@@ -13,6 +13,13 @@ import type { SelfTestResult } from '../../apps/desktop/src/main/self-test.ts';
 
 const installer = process.env['SWAYDOWN_INSTALLER'];
 
+/**
+ * The installer asks PowerShell whether SwayDown is running. GitHub's machines have hundreds of
+ * extra PowerShell modules, and searching them took up to a minute each time. Nobody's own
+ * computer has those, so PowerShell gets to see only what comes with Windows.
+ */
+const env = { ...process.env, PSModulePath: join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'Modules') };
+
 /** What there is to see when an installer does not finish. */
 function whatIsGoingOn(folder: string): string {
   const look = (command: string) => spawnSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8', timeout: 60_000 }).stdout;
@@ -28,7 +35,7 @@ test('data and videos survive an update and an uninstall', { skip: !installer ||
   // The folder has to come last and without quotes, even if it holds spaces.
   const install = () => {
     const started = Date.now();
-    const { status } = spawnSync(installer!, ['/S', '/currentuser', `/D=${folder}`], { timeout: 420_000, windowsVerbatimArguments: true });
+    const { status } = spawnSync(installer!, ['/S', '/currentuser', `/D=${folder}`], { env, timeout: 180_000, windowsVerbatimArguments: true });
     console.log(`installing took ${Math.round((Date.now() - started) / 1000)} s`);
     if (status !== 0) console.log(whatIsGoingOn(folder));
     assert.equal(status, 0, 'the installer finishes');
@@ -54,7 +61,7 @@ test('data and videos survive an update and an uninstall', { skip: !installer ||
   assert.equal(readFileSync(join(folder, 'videos', 'holiday.mkv'), 'utf8'), 'kept', 'so are videos saved in the folder');
   assert.equal(report('second.json').window, true, 'and the updated app works');
 
-  spawnSync(join(folder, 'Uninstall SwayDown.exe'), ['/S'], { timeout: 60_000 });
+  spawnSync(join(folder, 'Uninstall SwayDown.exe'), ['/S'], { env, timeout: 60_000 });
   // The uninstaller carries on from a copy of itself after this one returns.
   const end = Date.now() + 60_000;
   while (existsSync(join(folder, 'resources')) && Date.now() < end) await new Promise((done) => setTimeout(done, 500));

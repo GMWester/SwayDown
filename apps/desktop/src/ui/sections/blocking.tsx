@@ -30,6 +30,13 @@ export function BlockingSection({ state }: { state: AppState }) {
         </div>
       )}
       <Lists blocking={blocking} change={(lists) => change({ lists: { ...state.settings.blocking.lists, ...lists } })} />
+      <h2>Anything else</h2>
+      <p>Point at something on YouTube you never want to see again, such as Shorts in the menu.</p>
+      <div class="setting">
+        <button class="plain" disabled={state.trouble !== null || state.playing !== null} onClick={() => sway.pickToHide()}>
+          Hide something on the page
+        </button>
+      </div>
       <OwnRules rules={blocking.ownRules} save={(ownRules) => change({ ownRules })} />
     </div>
   );

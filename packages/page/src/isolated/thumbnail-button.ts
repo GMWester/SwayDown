@@ -11,9 +11,9 @@ const CSS = `
   :host { position: fixed; left: 0; top: 0; z-index: 2147483647; }
   button {
     display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px;
-    color: #8df7cd; background: rgb(8 47 43 / 88%); cursor: pointer;
+    color: var(--sway-action, #8df7cd); background: var(--sway-ground, rgb(8 47 43 / 88%)); cursor: pointer;
   }
-  button:hover { color: #082f2b; background: #8df7cd; }
+  button:hover { color: var(--sway-on-action, #082f2b); background: var(--sway-action, #8df7cd); }
   svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 88; stroke-linecap: round; stroke-linejoin: round; }
 `;
 

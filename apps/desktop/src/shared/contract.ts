@@ -82,6 +82,9 @@ export interface AppActions {
   openDownload(id: string): void;
   showDownload(id: string): void;
 
+  /** Lets somebody point at something on YouTube's page to hide it for good. */
+  pickToHide(at?: { x: number; y: number }): void;
+
   changeSettings(change: SettingsChange): void;
   chooseDownloadFolder(): Promise<void>;
   openDataFolder(): void;

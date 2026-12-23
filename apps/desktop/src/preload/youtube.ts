@@ -4,6 +4,7 @@
 import { ipcRenderer, webFrame } from 'electron';
 import { pageButtons, type WantedButtons } from '../../../../packages/page/src/isolated/buttons.ts';
 import { pageColors, type PageColors } from '../../../../packages/page/src/isolated/colors.ts';
+import { pickToHide } from '../../../../packages/page/src/isolated/picker.ts';
 import { followTheme } from '../../../../packages/page/src/isolated/theme.ts';
 import { isSwayPage } from '../main/navigation.ts';
 import type { PageStart } from '../main/page-scripts.ts';
@@ -32,6 +33,9 @@ if (isSwayPage(location.href)) {
       followTheme((dark) => ipcRenderer.send('youtube:dark', dark));
       const show = pageButtons((address) => ipcRenderer.send('youtube:download', address));
       show(buttons);
+      ipcRenderer.on('youtube:pick', (_event, at: { x: number; y: number } | null) =>
+        pickToHide({ insert, keep: (rule) => ipcRenderer.send('youtube:hide', rule), forget: (rule) => ipcRenderer.send('youtube:unhide', rule) }, at),
+      );
       ipcRenderer.on('youtube:pause', () => {
         for (const video of document.querySelectorAll('video')) video.pause();
       });

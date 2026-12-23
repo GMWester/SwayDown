@@ -106,36 +106,3 @@ jobs:
           SWAYDOWN_APP=/opt/SwayDown/swaydown xvfb-run -a node --test tests/packaging/packaged.test.ts
           chmod +x release/*.AppImage
           SWAYDOWN_APP="$PWD/$(ls release/*.AppImage)" xvfb-run -a node --test tests/packaging/packaged.test.ts
-
-  # Temporary: finds out why the installer test takes minutes on Windows for ARM.
-  measure:
-    name: Time the installer on ARM (${{ matrix.how }})
-    needs: package
-    if: inputs.system == 'win'
-    runs-on: ${{ inputs.arm64 }}
-    timeout-minutes: 12
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        how: [shell to temp, node to temp, node to drive, after portable]
-    steps:
-      - uses: actions/download-artifact@v8
-        with: { name: SwayDown-win-arm64, path: release }
-      - shell: pwsh
-        run: |
-          $installer = (Get-ChildItem release/*-installer.exe).FullName
-          $folder = if ('${{ matrix.how }}' -eq 'node to drive') { 'C:\try\one' } else { "$env:TEMP\sway-install\SwayDown" }
-          if ('${{ matrix.how }}' -eq 'after portable') {
-            Expand-Archive release/*-portable.zip C:\portable
-            $env:SWAYDOWN_SELF_TEST = 'C:\portable\report.json'
-            Start-Process (Get-ChildItem C:\portable -Recurse -Filter SwayDown.exe).FullName -Wait
-            $env:SWAYDOWN_SELF_TEST = ''
-          }
-          Set-Content run.cjs "const t = Date.now(); const r = require('child_process').spawnSync(process.argv[2], ['/S', '/currentuser', '/D=' + process.argv[3]], { timeout: 420000, windowsVerbatimArguments: true }); console.log('status', r.status, Math.round((Date.now() - t) / 1000) + ' s');"
-          foreach ($round in 1, 2) {
-            $time = [Diagnostics.Stopwatch]::StartNew()
-            if ('${{ matrix.how }}' -eq 'shell to temp') { Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser', "/D=$folder" -Wait }
-            else { node run.cjs $installer $folder }
-            'round {0}: {1:n0} s, {2} files' -f $round, $time.Elapsed.TotalSeconds, (Get-ChildItem $folder -Recurse -File -ErrorAction SilentlyContinue).Count
-          }

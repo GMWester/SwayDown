@@ -164,6 +164,12 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
       if (file) shell.showItemInFolder(file);
     },
 
+    pickToHide(at) {
+      window.closePanel();
+      youtube.webContents.focus();
+      youtube.webContents.send('youtube:pick', at ?? null);
+    },
+
     changeSettings: (change) => void settings.update(change),
     async chooseDownloadFolder() {
       const { canceled, filePaths } = await dialog.showOpenDialog(window.window, {
@@ -253,6 +259,16 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     if (fromYouTube(event) && typeof address === 'string') actions.look(address);
   });
   settings.onChange(({ page }) => youtube.webContents.send('youtube:buttons', page));
+
+  // Things somebody hid by pointing at them end up among their own rules, where they can be read and changed.
+  const changeRules = (event: IpcMainEvent, rule: unknown, change: (rules: string[], rule: string) => string[]) => {
+    const host = URL.parse(event.senderFrame?.url ?? '')?.hostname;
+    if (!fromYouTube(event) || typeof rule !== 'string' || !rule.startsWith(`${host}##`) || /[\r\n]/.test(rule) || rule.length > 500) return;
+    const rules = settings.get().blocking.ownRules.split('\n').filter((line) => line.trim());
+    settings.update({ blocking: { ownRules: change(rules, rule).join('\n') } });
+  };
+  ipcMain.on('youtube:hide', (event, rule: unknown) => changeRules(event, rule, (rules, one) => [...rules.filter((line) => line !== one), one]));
+  ipcMain.on('youtube:unhide', (event, rule: unknown) => changeRules(event, rule, (rules, one) => rules.filter((line) => line !== one)));
 
   // ---- coming and going
 
