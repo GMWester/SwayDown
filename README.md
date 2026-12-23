@@ -52,6 +52,9 @@ SwayDown is not signed with a paid certificate, so each system warns you once.
 
 - **Where your things are.** Settings shows the folder. On Windows it is inside the folder you
   installed SwayDown in, and updates leave it alone.
+- **Updates.** The block lists and the downloader keep themselves up to date. SwayDown itself does not:
+  now and then, install the newest version over the old one, and your data stays. For a portable version,
+  move your `data` and `downloads` folders into the new one.
 - **Signing in** happens on Google's own page. SwayDown runs none of its code there. Google sometimes
   refuses to sign people in inside apps; waiting a while often helps, and everything else works without.
 - **Your account and downloads.** SwayDown never uses your account for a download unless you say so for
