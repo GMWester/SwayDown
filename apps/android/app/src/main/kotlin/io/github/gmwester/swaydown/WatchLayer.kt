@@ -106,7 +106,24 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
     }
 
     /** Android shows the whole app in a small window. Only the video is to be seen of it then. */
-    private val floats get() = frame.activity.isInPictureInPictureMode
+    private val floats: Boolean
+        get() {
+            val said = frame.activity.isInPictureInPictureMode
+            if (!said) over = false
+            return said && !over
+        }
+
+    /** Before Android 12 that still says yes for a moment when the app has heard already that it is over. */
+    private var over = false
+
+    /** The app has heard that it floats, or no longer. */
+    fun floated(now: Boolean) {
+        over = !now
+        requestLayout()
+        place()
+        // By then Android itself knows it, too.
+        if (!now) postDelayed(::place, 500)
+    }
 
     /** Where the video is to be seen right now, in dots of the window. */
     val seen get() = if (pages.stage.fullScreen) large else between(large, small, progress)

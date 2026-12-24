@@ -308,8 +308,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         if (!now) above.makeSure()
         // Somebody closed the window instead of coming back.
         if (!now && lifecycle.currentState == Lifecycle.State.CREATED) pages.sound.order("pause")
-        layer.requestLayout()
-        layer.place()
+        layer.floated(now)
         ViewCompat.requestApplyInsets(root)
     }
 

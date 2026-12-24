@@ -151,8 +151,14 @@ phoneTest('two fingers apart leave no bars, together they bring them back, and t
   const fingers = [{ x: width * 0.3, y: height * 0.5 }, { x: width * 0.7, y: height * 0.5 }] as const;
   const bars = async () => strangeEdges(readPng(await phone.photo()), 3, GREEN).length > 0;
   assert.ok(await bars());
-  await pinch(...fingers, 0.4, 1.4);
-  await until(async () => !(await bars()), 'the bars to go');
+  // While the display is still turning, no finger counts. Anybody would do it again.
+  const pinchUntil = (from: number, to: number, there: boolean, what: string) =>
+    until(async () => {
+      await pinch(...fingers, from, to);
+      await pause(700);
+      return (await bars()) === there;
+    }, what, 25_000);
+  await pinchUntil(0.4, 1.4, false, 'the bars to go');
   await phone.key('BACK');
   await until(() => phone.video.evaluate('!document.fullscreenElement'), 'the page');
   await phone.video.evaluate(`document.querySelector('#related').click()`);
@@ -160,9 +166,8 @@ phoneTest('two fingers apart leave no bars, together they bring them back, and t
   await phone.video.tap('#full');
   await until(async () => !(await upright()), 'the display to turn');
   await until(async () => !(await bars()), 'the next video to have none');
-  await pinch(...fingers, 1.4, 0.4);
-  await until(bars, 'the bars to be back');
-}, { site, unless: NO_PHOTOS || NO_TURNING });
+  await pinchUntil(1.4, 0.4, true, 'the bars to be back');
+}, { site, unless: NO_PHOTOS || NO_TURNING, minutes: 2 });
 
 phoneTest('otherwise the page keeps clear of the bars and of the keyboard', async (phone) => {
   const height = await longSide();
