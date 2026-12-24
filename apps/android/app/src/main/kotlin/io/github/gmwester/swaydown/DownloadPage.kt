@@ -63,7 +63,6 @@ class DownloadPage(private val app: SwayDown) : GeckoSession.NavigationDelegate,
     fun wake() {
         if (open) return
         app.diary.note("The extensions are started again for the downloads")
-        app.engine.allowExtensions()
         if (session.isOpen) session.close()
         load()
         session.setActive(false)

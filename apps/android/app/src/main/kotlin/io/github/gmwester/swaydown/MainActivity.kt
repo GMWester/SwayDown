@@ -122,27 +122,34 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
             .build()
         ShortcutManagerCompat.setDynamicShortcuts(this, listOf(details))
 
-        pages.begin(again = before != null, link = if (before == null) link(intent) else null)
-        if (before == null) shared(intent)
+        // From the list of recent apps, Android hands over once more what somebody was sent here with long ago.
+        val news = before == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+        pages.begin(again = before != null, link = if (news) link(intent) else null)
+        if (news) download(intent)
     }
 
     /** Another app, or Android itself, sends somebody here with a link. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         link(intent)?.let { pages.open(it) }
-        shared(intent)
+        download(intent)
     }
 
-    /** Another app shared a link to SwayDown, to download it. */
-    private fun shared(intent: Intent) {
-        // The notification leads to them.
+    /** The notification leads to the downloads, and a video or a playlist that was shared is to become one. */
+    private fun download(intent: Intent) {
         if (intent.action == DOWNLOADS) (application as SwayDown).engine.tell("showDownloads")
-        if (intent.action != Intent.ACTION_SEND) return
-        val link = intent.getStringExtra(Intent.EXTRA_TEXT)?.let { Regex("https?://\\S+").find(it)?.value } ?: return
-        if (plainLink(link) != null) (application as SwayDown).engine.look(link)
+        shared(intent)?.takeIf { plainLink(it) != null }?.let { (application as SwayDown).engine.look(it) }
     }
 
-    private fun link(intent: Intent): String? = intent.takeIf { it.action == Intent.ACTION_VIEW }?.dataString?.let(::webAddress)
+    /** A page to open: a link to it, or one that was shared and is nothing to download, like a channel. */
+    private fun link(intent: Intent): String? = when (intent.action) {
+        Intent.ACTION_VIEW -> intent.dataString
+        else -> shared(intent)?.takeIf { plainLink(it) == null }
+    }?.let(::webAddress)
+
+    /** The link in what another app has shared. */
+    private fun shared(intent: Intent): String? =
+        intent.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)?.let { Regex("https?://\\S+").find(it)?.value }
 
     override fun onStart() {
         super.onStart()
