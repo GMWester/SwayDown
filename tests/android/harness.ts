@@ -156,10 +156,10 @@ async function phoneItself(): Promise<string> {
     'The phone itself:',
     ...crashed.slice(-90).map((line) => line.slice(0, 220)),
     // Waiting for something that does not come.
-    `stuck: ${await ask('ps -A -o PID,STAT,WCHAN,NAME | grep -E "^ *[0-9]+ D"')}`,
+    `stuck: ${(await ask('ps -A -o PID,STAT,WCHAN,NAME')).split('\n').filter((line) => /^\s*\d+ D/.test(line)).join('; ')}`,
     `the person's folder: ${await ask('ls /sdcard/Movies | head -5')}`,
     `room and memory: ${await ask('df -h /data | tail -1; head -3 /proc/meminfo')}`,
-    ...(/fine/.test(await ask('screencap -p > /dev/null && echo fine')) ? [] : await stuckGraphics()),
+    ...((await shell('timeout 8 screencap -p > /dev/null; echo "ended with $?"').catch(() => '')).includes('ended with 0') ? [] : await stuckGraphics()),
   ].join('\n');
 }
 

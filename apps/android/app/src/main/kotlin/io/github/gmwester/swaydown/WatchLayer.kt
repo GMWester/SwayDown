@@ -286,7 +286,9 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
 
     fun drop(speed: Float) {
         val length = small.top - large.top
-        pages.show(restAfter(progress, if (length > 0) speed / length else 0f))
+        val ways = if (length > 0) speed / length else 0f
+        course += ", let go after $progress of the way at $ways ways a second"
+        pages.show(restAfter(progress, ways))
     }
 
     fun push(by: Float) {

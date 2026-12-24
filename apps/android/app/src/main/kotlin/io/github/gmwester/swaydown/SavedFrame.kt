@@ -54,7 +54,12 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
     private val stage = object : FrameLayout(activity) {
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
             fingers.onTouchEvent(event)
-            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) letGo(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> several = false
+                MotionEvent.ACTION_POINTER_DOWN -> several = true
+                MotionEvent.ACTION_UP -> if (held) letGo(event) else swiped(event)
+                MotionEvent.ACTION_CANCEL -> letGo(event)
+            }
             super.dispatchTouchEvent(event)
             return true
         }
@@ -158,6 +163,7 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
 
     private var before = 1f
     private var held = false
+    private var several = false
     private var from = 0f to 0f
     private val fingers = GestureDetector(
         activity,
@@ -182,15 +188,18 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
                 saved.player.playbackParameters = PlaybackParameters(2f)
                 tell("2×", stays = true)
             }
-
-            override fun onFling(first: MotionEvent?, event: MotionEvent, across: Float, down: Float): Boolean {
-                if (abs(down) < abs(across) || held) return false
-                if (down < 0 && !saved.fullScreen) saved.fillDisplay(true)
-                if (down > 0 && saved.fullScreen) saved.fillDisplay(false)
-                return true
-            }
         },
     )
+
+    /** Up fills the display, and down leaves that. It is the way that counts, however fast the finger was. */
+    private fun swiped(event: MotionEvent) {
+        val (across, down) = event.x - from.first to event.y - from.second
+        if (several || abs(down) < SWIPE * density || abs(down) < abs(across)) return
+        if (down < 0 && !saved.fullScreen) saved.fillDisplay(true)
+        if (down > 0 && saved.fullScreen) saved.fillDisplay(false)
+        // Nor is it a tap.
+        event.action = MotionEvent.ACTION_CANCEL
+    }
 
     private fun letGo(event: MotionEvent) {
         if (!held) return
@@ -211,4 +220,9 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
     private fun text(size: Float) = TextView(activity).apply { textSize = size }
 
     private fun dp(value: Int) = (value * density).toInt()
+
+    private companion object {
+        /** So far a finger goes to mean something, in Android's measure. */
+        const val SWIPE = 40
+    }
 }

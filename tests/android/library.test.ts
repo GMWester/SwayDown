@@ -44,7 +44,7 @@ phoneTest('a saved video plays in the app with the same movements, in every lang
   await phone.keep('saved-large');
 
   // Small and large again, as YouTube's.
-  await swipe({ x: width * 0.3, y: height * 0.15 }, { x: width * 0.3, y: height * 0.75 });
+  await swipe({ x: width * 0.3, y: height * 0.15 }, { x: width * 0.3, y: height * 0.95 });
   await until(async () => (await doing()).shown === 'SMALL', 'the small player');
   assert.ok((await doing()).playing);
   await phone.keep('saved-small');
@@ -102,7 +102,7 @@ phoneTest('at its end a video goes on with the next one of its playlist, as smal
   await phone.window.touch('[aria-label="Watch Song 1"]');
   await plays();
   const [width, height] = await displaySize();
-  await swipe({ x: width * 0.3, y: height * 0.15 }, { x: width * 0.3, y: height * 0.75 });
+  await swipe({ x: width * 0.3, y: height * 0.15 }, { x: width * 0.3, y: height * 0.95 });
   await until(async () => (await doing()).shown === 'SMALL', 'the small player');
   await until(async () => /Song 2/.test(await phone.screen()), 'the second one', 20_000);
   await plays();
