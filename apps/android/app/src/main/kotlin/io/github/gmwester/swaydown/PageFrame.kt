@@ -22,7 +22,7 @@ import org.mozilla.geckoview.GeckoView
 
 /** Shows one page, with a cover until there is something to see, and a message while YouTube can't be reached. */
 @SuppressLint("ViewConstructor")
-class PageFrame(override val activity: Activity, private val page: Page, private val fills: (Boolean) -> Unit, private val moves: () -> Unit, private val drawable: () -> Unit = {}, private val touches: (Boolean) -> Unit = {}) : FrameLayout(activity), Page.Window {
+class PageFrame(override val activity: Activity, private val page: Page, private val fills: (Boolean) -> Unit, private val moves: () -> Unit, private val drawable: (new: Boolean) -> Unit = {}, private val touches: (Boolean) -> Unit = {}) : FrameLayout(activity), Page.Window {
     private val view = object : GeckoView(activity) {
         override fun onWindowVisibilityChanged(visibility: Int) {
             super.onWindowVisibilityChanged(visibility)
@@ -46,9 +46,15 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         if (page.role == Role.WATCH) view.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
         // The engine wakes a page as soon as it can be drawn, even if it lies below another one.
         (view.getChildAt(0) as? SurfaceView)?.holder?.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(holder: SurfaceHolder) {}
+            private var new = false
+            override fun surfaceCreated(holder: SurfaceHolder) {
+                new = true
+            }
             override fun surfaceDestroyed(holder: SurfaceHolder) {}
-            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = drawable()
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                drawable(new)
+                new = false
+            }
         })
         addView(view, MATCH_PARENT, MATCH_PARENT)
         addView(cover, MATCH_PARENT, MATCH_PARENT)
@@ -72,35 +78,37 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     /** Puts the page into the frame, once there is one. */
     fun attach() {
         if (page.session.isOpen && view.session == null) view.setSession(page.session)
+        if (page.window != this) tell(there = true)
         page.window = this
     }
 
     /**
-     * Android throws the last picture away while nobody looks, and a page on which nothing moves, such as a
-     * paused video, draws no new one by itself. The engine does so when it is told of a new size, also when
-     * that is the old one.
+     * The engine puts a page to sleep and wakes it by what it draws on, which comes and goes with the window.
+     * Only the upper page's stays. When it comes back unasked for, its picture is black until something on it
+     * moves. So the engine is told the same as of the lower page.
      */
+    private fun tell(there: Boolean) {
+        if (!cure) return
+        val picture = view.getChildAt(0) as? TextureView ?: return
+        val place = picture.surfaceTexture ?: return
+        val engine = picture.surfaceTextureListener ?: return
+        if (there) engine.onSurfaceTextureAvailable(place, picture.width, picture.height) else engine.onSurfaceTextureDestroyed(place)
+    }
+
+    /** The other page can be drawn on again, which takes the picture of this one away. */
+    fun drawAgain() {
+        tell(there = false)
+        tell(there = true)
+    }
+
+    var cure = true
+
     fun attempt(what: String): String {
+        if (what == "with" || what == "without") cure = what == "with"
         val picture = view.getChildAt(0) as? TextureView ?: return "no picture"
-        val place = picture.surfaceTexture ?: return "no place for a picture"
-        val listener = picture.surfaceTextureListener ?: return "nobody listens"
-        when (what) {
-            "show" -> {
-                picture.visibility = View.INVISIBLE
-                picture.visibility = View.VISIBLE
-            }
-            "nudge" -> listener.onSurfaceTextureSizeChanged(place, picture.width, picture.height)
-            "blink" -> {
-                listener.onSurfaceTextureDestroyed(place)
-                listener.onSurfaceTextureAvailable(place, picture.width, picture.height)
-            }
-            "wake" -> {
-                page.session.setActive(false)
-                page.session.setActive(true)
-            }
-        }
-        val dot = picture.getBitmap(picture.width / 8, picture.height / 8)?.let { "%08x".format(it.getPixel(it.width / 4, it.height * 15 / 100)) }
-        return "$what, frame of ${place.timestamp / 1_000_000}, ${picture.isAvailable}, ${picture.isShown}, inside $dot"
+        val map = picture.getBitmap(picture.width / 8, picture.height / 8) ?: return "nothing inside"
+        fun dot(down: Int) = "%08x".format(map.getPixel(map.width / 4, map.height * down / 100))
+        return "$what: video ${dot(15)}, page ${dot(45)} ${dot(80)}"
     }
 
     fun takeFocus() = view.requestFocus()
@@ -108,6 +116,7 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     /** The window goes off the display. The page may go on. */
     fun leave() {
         page.window = null
+        tell(there = false)
         removeCallbacks(nextTry)
     }
 

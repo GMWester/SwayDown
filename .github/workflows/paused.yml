@@ -32,3 +32,4 @@ jobs:
           for _ in $(seq 100); do run=$(own); [ -n "$run" ] && finished "$run" && break; sleep 5; done
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs paused
+# 2

@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
 
     override fun onCreate(before: Bundle?) {
         super.onCreate(before)
-        below = PageFrame(this, pages.browse, fills = { fill(it, pages.browse) }, moves = ::stand, drawable = pages::wakeSeen)
+        below = PageFrame(this, pages.browse, fills = { fill(it, pages.browse) }, moves = ::stand, drawable = ::drawable)
         above = PageFrame(this, pages.watch, fills = { fill(it, pages.watch) }, moves = ::stand, touches = { layer.answered(it) })
         layer = WatchLayer(above, pages, uncovers = ::bars)
         root = FrameLayout(this).apply {
@@ -179,6 +179,12 @@ class MainActivity : ComponentActivity(), Pages.Window {
         seen.takeFocus()
         if (now == Shown.LARGE) sensor.enable() else sensor.disable()
         describe()
+    }
+
+    /** YouTube can be drawn on, also while it lies below a video. */
+    private fun drawable(new: Boolean) {
+        if (new) above.drawAgain()
+        pages.wakeSeen()
     }
 
     // The floating window

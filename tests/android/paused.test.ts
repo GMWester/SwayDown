@@ -1,39 +1,36 @@
-// An experiment: what brings the picture of a paused video back after the app was left.
+// An experiment: what is to be seen of a video's page after the app was left, with and without the cure.
 
-import { large, shrink, small } from './fingers.ts';
-import { PACKAGE, pause, phoneTest, shell, type Phone } from './harness.ts';
-import { readPng } from '../packaging/picture.ts';
+import { shrink } from './fingers.ts';
+import { FLOATS, PACKAGE, pause, phoneTest, shell } from './harness.ts';
 import { site, watch } from './player.ts';
 
 const attempt = async (what: string) => (await shell(`dumpsys activity ${PACKAGE}/io.github.gmwester.swaydown.MainActivity try ${what} | grep Tried`)).trim();
-async function seen(phone: Phone, state: string): Promise<string> {
-  const spot = state === 'small' ? await small(phone).then((one) => ({ ...one, x: one.x - one.width * 0.3 })) : await large(phone).then(({ x, y }) => ({ x: x * 0.5, y }));
-  const [red, green, blue] = readPng(await phone.photo()).at(Math.round(spot.x), Math.round(spot.y));
-  return Math.abs(green - 159) < 14 && red < 20 ? 'VIDEO' : `${red},${green},${blue}`;
-}
 
-phoneTest('what brings a paused video back', async (phone) => {
+phoneTest('what comes back', async (phone) => {
   await watch(phone, '/watch?v=one&loop');
-  for (const state of ['large', 'floating', 'small']) {
-    if (state === 'small') await shrink(phone);
-    for (const what of ['nothing', 'show', 'nudge', 'blink', 'wake']) {
-      if (state === 'floating') await phone.video.evaluate('void video.play()');
-      else await phone.video.evaluate('video.pause()');
-      await pause(1200);
-      await phone.key('HOME');
-      await pause(2000);
-      await phone.video.evaluate('video.pause()');
-      const away = await attempt('state').catch(String);
-      await phone.open();
-      await pause(1500);
-      const before = await seen(phone, state);
-      const said = await attempt(what).catch(String);
-      await pause(1200);
-      const after = await seen(phone, state);
-      console.log(`RESULT ${state} ${what}: ${before} -> ${after} | away: ${away} | ${said} | ${await attempt('state').catch(String)}`);
-      // Whatever it takes, so that the next round begins with a picture.
-      await phone.video.evaluate('void video.play()');
-      await pause(700);
+  for (const size of ['large', 'small']) {
+    if (size === 'small') await shrink(phone);
+    for (const cure of ['without', 'with']) {
+      for (const playing of [true, false]) {
+        for (const way of FLOATS ? ['home', 'float'] : ['home']) {
+          if (playing || way === 'float') await phone.video.evaluate('void video.play()');
+          else await phone.video.evaluate('video.pause()');
+          await attempt(cure);
+          await pause(1200);
+          if (way === 'home' && playing) {
+            // Somebody opens the switches, and nothing floats then.
+            await shell(`am start -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
+          } else await phone.key('HOME');
+          await pause(2000);
+          if (!playing) await phone.video.evaluate('video.pause()');
+          await phone.open();
+          const soon = await attempt('soon').catch(String);
+          await pause(2000);
+          const state = await phone.video.evaluate<string>('[video.paused, document.hidden, seen.length].join()');
+          console.log(`RESULT ${size} ${cure} ${playing ? 'playing' : 'paused'} ${way}: ${soon} | ${await attempt('later').catch(String)} | ${state}`);
+          if (size === 'large' && playing) console.log(`PHOTO ${cure}-${way} ${(await phone.photo()).toString('base64')}`);
+        }
+      }
     }
   }
 }, { site, minutes: 6 });
