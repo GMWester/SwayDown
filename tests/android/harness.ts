@@ -118,11 +118,17 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
       if (process.env['PHONE_SETTING']) console.log(log.split('\n').filter((line) => /GeckoConsole|I Gecko {3}:|Start proc.*swaydown/.test(line)).slice(-160).map((line) => line.slice(6, 420)).join('\n'));
       const down = log.split('\n').findIndex((line) => /FATAL EXCEPTION IN SYSTEM PROCESS|WATCHDOG KILLING/.test(line));
       if (down >= 0) console.log(['Android itself went down:', ...log.split('\n').slice(down, down + 14)].join('\n'));
+      console.log(`The first thing that went wrong: ${(error as Error).message.split('\n')[0]}`);
       console.log([`--- ${name}`, await crashLog(), ...lines.slice(-24), ...(await Promise.all(states))].join('\n'));
       console.log(`PHOTO ${name.replaceAll(/\W+/g, '-')} ${(await photo()).toString('base64')}`);
       throw error;
     } finally {
-      for (const close of closing.reverse()) await close();
+      // Whatever goes wrong with one of them, the others have to be put away, or the next test finds them still there.
+      for (const close of closing.reverse()) await Promise.resolve().then(close).catch(async (problem: Error) => {
+        // What Android itself says, should it be the reason.
+        const said = await adb('logcat', '-b', 'all', '-d').catch(() => '');
+        console.log([`Afterwards: ${problem.message}`, ...said.split('\n').filter((line) => /Watchdog|FATAL|am_crash|am_anr|system_server|tombstone|lowmemorykiller|DEBUG  /.test(line)).slice(-40).map((line) => line.slice(0, 260))].join('\n'));
+      });
     }
   });
 }
@@ -183,6 +189,8 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     'wm dismiss-keyguard',
     'logcat -b all -c',
   ].join('; ') + ' || true';
+  // Now and then a virtual phone goes down by itself and starts again.
+  await until(async () => /: found/.test(await shell('service check activity')), 'Android to be there', 90_000);
   // The oldest phone drops the line now and then. Doing all of this twice does no harm.
   await shell(ready).catch(() => pause(2000).then(() => shell(ready)));
   await adb('push', join(folder, 'config.yaml'), `/data/local/tmp/${PACKAGE}-geckoview-config.yaml`);

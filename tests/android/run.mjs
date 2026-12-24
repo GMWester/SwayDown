@@ -1,15 +1,14 @@
 // Runs the tests on the phone that is connected, one file after the other: there is only one display.
 //   node tests/android/run.mjs            all of them
-//   node tests/android/run.mjs start      single files
+//   node tests/android/run.mjs start      single files, in the order they are named
 
 import { spawn, spawnSync } from 'node:child_process';
 import { globSync } from 'node:fs';
 import { prepare } from './phone.ts';
 
 const chosen = process.argv.slice(2);
-const files = globSync('tests/android/*.test.ts')
-  .filter((file) => (chosen.length ? chosen.some((name) => file.includes(name)) : !/long|real|update/.test(file)))
-  .sort();
+const all = globSync('tests/android/*.test.ts').sort();
+const files = chosen.length ? [...new Set(chosen.flatMap((name) => all.filter((file) => file.includes(name))))] : all.filter((file) => !/long|real|update/.test(file));
 
 await prepare();
 // The connection comes back a moment after the phone was prepared.

@@ -100,14 +100,10 @@ class PageFrame(override val activity: Activity, private val page: Page, private
      * that moves renews its picture by itself.
      */
     fun drawAgain() {
-        if (page.moving) return
-        looks = LOOKS
         removeCallbacks(look)
         // A video that is just beginning would be stopped by that, and draws its page in any case.
-        if (page.begins) {
-            postDelayed(look, LONG_ENOUGH)
-            return
-        }
+        if (page.moving || page.begins || page.place == null) return
+        looks = LOOKS
         tell(there = false)
         tell(there = true)
         postDelayed(look, A_MOMENT)
@@ -117,7 +113,8 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     private var looks = 0
     private val look = object : Runnable {
         override fun run() {
-            if (page.window != this@PageFrame || page.moving) return
+            // A page that is only just opening is black by nature.
+            if (page.window != this@PageFrame || page.moving || page.begins) return
             val tried = LOOKS - looks
             if (!isBlack() || looks == 0) {
                 if (tried > 0) (activity.application as SwayDown).diary.note(if (isBlack()) "The page stayed black" else "The page was black, and is back after $tried tries")

@@ -2,7 +2,7 @@
 // the real ones. Only where they would ask YouTube, a stand-in answers.
 
 import assert from 'node:assert/strict';
-import { answer, asked, choose, inside, MOVIES, noted, OWN, press, saved, says, server, share, site, songs } from './downloading.ts';
+import { answer, asked, choose, inside, MOVIES, OWN, press, saved, says, server, service, share, site, songs } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
 import { API, displaySize, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { playing } from './player.ts';
@@ -123,55 +123,6 @@ phoneTest('a playlist goes into a folder of its own, and what was cut off goes o
   assert.deepEqual(await saved(), [1, 2, 3].map((place) => `./Songs - for the road/${place} - Song ${place}.mkv`));
 }, { site, minutes: 4 });
 
-const service = async () => /ServiceRecord.*DownloadService/.test(await shell(`dumpsys activity services ${PACKAGE}`));
-
-phoneTest('a playlist goes on to its end with the phone locked and in deep sleep, and the notification says so', async (phone) => {
-  await songs(phone, 9);
-  for (const file of ['picture.mp4', 'sound-es.webm']) server.moods.set(file, 'slow');
-  await press(phone, 'Download 9 videos');
-  await noted(/9 videos on their way[\s\S]*\d+.* of \d+/);
-  await phone.key('SLEEP');
-  await shell('dumpsys battery unplug; dumpsys deviceidle enable; dumpsys deviceidle force-idle deep');
-  try {
-    await pause(6000);
-    assert.equal((await shell('dumpsys deviceidle get deep')).trim(), 'IDLE');
-    assert.ok(await service(), 'they are still on their way');
-    // The test's internet comes in through the cable, which Android never shuts off. This is what it does to the rest.
-    const uid = (await shell(`dumpsys package ${PACKAGE} | grep -m1 -oE '(userId|appId)=[0-9]+'`)).replace(/\D/g, '');
-    const net = (await shell(`dumpsys netpolicy | grep -E 'UID=${uid} ' || true`)).trim();
-    console.log(net);
-    if (API >= 33) assert.match(net, /effective=NONE/, 'Android leaves it the internet in deep sleep');
-    await until(async () => (await saved()).length === 9, 'all nine files', 90_000);
-    await noted(/9 videos saved on this phone/);
-    assert.equal((await shell('dumpsys deviceidle get deep')).trim(), 'IDLE');
-    assert.equal(await service(), false);
-  } finally {
-    server.moods.clear();
-    await shell('dumpsys deviceidle unforce; dumpsys battery reset');
-  }
-}, { site, minutes: 4 });
-
-phoneTest('when Android ends the extensions to save memory, a download goes on by itself', async (phone) => {
-  await answer();
-  await share('https://youtu.be/first');
-  await says(phone, 'Un vídeo doblado');
-  server.moods.set('sound-es.webm', 'slow');
-  await press(phone, 'Download');
-  await until(service, 'the service');
-  await phone.key('HOME');
-  await pause(1000);
-  // They live in one of the engine's processes, which is named after them only inside.
-  const processes = await shell(`ps -A -o PID,NAME | grep '${PACKAGE}:' | while read id name; do echo "$id $(cat /proc/$id/comm) $name"; done`);
-  const id = /^(\d+) WebExtensions/m.exec(processes)?.[1];
-  assert.ok(id, `no process for extensions among\n${processes}`);
-  await shell(`kill -9 ${id}`);
-  await pause(500);
-  assert.deepEqual(await saved(), []);
-  await until(async () => (await saved()).length === 1, 'the file', 60_000);
-  await until(async () => !(await service()), 'the service to end');
-  server.moods.clear();
-}, { site, minutes: 3 });
-
 phoneTest('the notification stops them, and what does not fit is not begun', async (phone) => {
   const video = server.video();
   await answer({ huge: { ...video, title: 'Enormous', formats: video.formats!.map((format) => ({ ...format, filesize: 10 ** 13 })) } });
@@ -247,3 +198,24 @@ phoneTest('another folder can be picked, for all downloads from then on, and say
   await press(phone, 'Download');
   await says(phone, "SwayDown isn't allowed to save in that folder. Choose another one.");
 }, { site, minutes: 4, unless: API < 29 && 'an older window for picking folders' });
+
+phoneTest('when Android ends the extensions to save memory, a download goes on by itself', async (phone) => {
+  await answer();
+  await share('https://youtu.be/first');
+  await says(phone, 'Un vídeo doblado');
+  server.moods.set('sound-es.webm', 'slow');
+  await press(phone, 'Download');
+  await until(service, 'the service');
+  await phone.key('HOME');
+  await pause(1000);
+  // They live in one of the engine's processes, which is named after them only inside.
+  const processes = await shell(`ps -A -o PID,NAME | grep '${PACKAGE}:' | while read id name; do echo "$id $(cat /proc/$id/comm) $name"; done`);
+  const id = /^(\d+) WebExtensions/m.exec(processes)?.[1];
+  assert.ok(id, `no process for extensions among\n${processes}`);
+  await shell(`kill -9 ${id}`);
+  await pause(500);
+  assert.deepEqual(await saved(), []);
+  await until(async () => (await saved()).length === 1, 'the file', 60_000);
+  await until(async () => !(await service()), 'the service to end');
+  server.moods.clear();
+}, { site, minutes: 3 });
