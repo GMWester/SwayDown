@@ -66,6 +66,26 @@ jobs:
           path: apps/android/app/build/outputs/apk/release/*-x86_64-release.apk
           retention-days: 3
 
+  examine:
+    name: What Android's own tools say about the code
+    concurrency: { group: 'android-examine-${{ github.ref }}', cancel-in-progress: true }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # Calls that an older Android does not have, for example.
+      - working-directory: apps/android
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+          # What the build puts there makes no difference to the code.
+          for part in assets/extensions/{swaydown,ublock}/manifest.json assets/programs/yt-dlp jniLibs/{arm64-v8a,x86_64}/libpython-run.so; do
+            mkdir -p "app/src/main/$(dirname $part)"; touch "app/src/main/$part"
+          done
+          JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew --no-daemon --console=plain -q lintRelease || failed=1
+          grep -A9 "Error:" app/build/reports/lint-results-release.txt | head -150
+          grep "Warning:" app/build/reports/lint-results-release.txt | cut -c1-260 | head -80
+          exit ${failed:-0}
+
   phone:
     name: Android ${{ matrix.version }}, ${{ matrix.part }}
     # A newer version takes the place of an older one. The half hour below is left to finish.

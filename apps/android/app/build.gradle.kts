@@ -36,6 +36,7 @@ android {
             isUniversalApk = false
         }
     }
+    lint { textReport = true }
     // Half the size to download.
     packaging { jniLibs { useLegacyPackaging = true } }
     // By itself it would leave out every folder whose name begins with "_". uBlock Origin has one.
