@@ -28,6 +28,7 @@ async function save(phone: Phone): Promise<void> {
   await press(phone, 'Download');
   await until(async () => (await saved()).length === 1, 'the file', 60_000);
   await says(phone, /1080p, Spanish and English[^\n]*, \d/);
+  await phone.keep('saved-in-the-list');
   const file = `${MOVIES}/Un vídeo doblado.mkv`;
   await shell(`"$(dirname "$(pm path ${PACKAGE} | head -1 | cut -d: -f2)")"/lib/*/libffmpeg.so -loglevel error -y -stream_loop 19 -i "${file}" -map 0 -c copy /data/local/tmp/long.mkv < /dev/null && cat /data/local/tmp/long.mkv > "${file}"`);
 }
@@ -40,11 +41,13 @@ phoneTest('a saved video plays in the app with the same movements, in every lang
   const [width, height] = await displaySize();
   assert.equal((await doing()).shown, 'LARGE');
   assert.match((await doing()).tracks, /video.*audio spa?/);
+  await phone.keep('saved-large');
 
   // Small and large again, as YouTube's.
   await swipe({ x: width * 0.3, y: height * 0.15 }, { x: width * 0.3, y: height * 0.75 });
   await until(async () => (await doing()).shown === 'SMALL', 'the small player');
   assert.ok((await doing()).playing);
+  await phone.keep('saved-small');
   await phone.tapText('Un vídeo doblado');
   await until(async () => (await doing()).shown === 'LARGE', 'the large player');
   await pause(600);
@@ -52,6 +55,7 @@ phoneTest('a saved video plays in the app with the same movements, in every lang
   // Up for full screen, down out of it.
   await swipe({ x: width * 0.3, y: height * 0.2 }, { x: width * 0.3, y: height * 0.06 }, 120);
   await until(async () => (await doing()).full, 'full screen');
+  await phone.keep('saved-full');
   await phone.key('BACK');
   await until(async () => !(await doing()).full, 'the page again');
   await pause(1500);
@@ -110,6 +114,7 @@ phoneTest('without internet the saved videos are in the place of YouTube', async
   await phone.open();
   await until(async () => /YouTube can't be reached/.test(await phone.screen()), 'the message', 60_000);
   await until(async () => /What you saved plays without it[\s\S]*Un vídeo doblado/.test(await phone.screen()), 'the list', 30_000);
+  await phone.keep('saved-offline');
   await phone.tapText('Un vídeo doblado');
   await plays();
   if (FLOATS) {

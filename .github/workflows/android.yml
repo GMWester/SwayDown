@@ -98,6 +98,8 @@ jobs:
       - name: Start the phone
         run: tools/android/start-phone.sh "${{ matrix.image }}"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs ${{ inputs.only || matrix.files }}
+        # Some photos for looking at, in the log of one of the phones.
+        env: { PHONE_PHOTOS: "${{ matrix.version == 14 && matrix.part == 'downloads' && 'yes' || '' }}" }
 
   pocket:
     name: Half an hour in a pocket

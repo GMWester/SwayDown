@@ -13,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.OptIn
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.isVisible
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.UnstableApi
@@ -101,7 +102,12 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
         val trouble = saved.trouble?.let { activity.getString(if (saved.gone) R.string.file_gone else R.string.cannot_play) }
         title.text = now.title
         facts.text = trouble ?: listOfNotNull(now.channel, now.label.ifEmpty { null }).joinToString(", ")
-        list.except = now.id
+        if (list.except != now.id) {
+            list.except = now.id
+            // Seen where there is only sound.
+            video.defaultArtwork = null
+            (activity.application as SwayDown).saved.picture(now) { if (saved.video === now) video.defaultArtwork = it?.toDrawable(resources) }
+        }
         list.isVisible = !saved.fullScreen
         video.setFullscreenButtonState(saved.fullScreen)
         video.setCustomErrorMessage(trouble)

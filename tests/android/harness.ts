@@ -37,6 +37,8 @@ export interface Phone {
   internet: { stop(): void; start(): Promise<void> };
   /** A photo of the display. */
   photo(): Promise<Buffer>;
+  /** Puts one into the log, for somebody to look at, when PHONE_PHOTOS is set. */
+  keep(name: string): Promise<void>;
   /** A button of the phone, such as HOME or BACK. */
   key(name: string): Promise<void>;
   /** The words on the display, outside the page. */
@@ -284,6 +286,11 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     requests,
     internet: { stop: stopNet, start: startNet },
     photo,
+    keep: async (name) => {
+      if (!process.env['PHONE_PHOTOS']) return;
+      await pause(600);
+      console.log(`PHOTO ${name} ${(await photo()).toString('base64')}`);
+    },
     key: async (name) => void (await shell(`input keyevent KEYCODE_${name}`)),
     screen: async () => (await words()).map(({ text }) => text).join('\n'),
     tapText,
