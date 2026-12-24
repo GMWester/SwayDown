@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { readPng } from '../packaging/picture.ts';
 import { edges, showsVideo, shrink, small, swipe } from './fingers.ts';
-import { API, displaySize, FLOATS, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
-import { playing, press, site, watch } from './player.ts';
+import { API, displaySize, FLOATS, html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { player, playing, press, site, watch } from './player.ts';
 
 const DISPLAY = await displaySize();
 const unless = !FLOATS && 'this phone has no floating windows';
@@ -180,4 +180,4 @@ phoneTest('whoever comes back at once finds everything as it was', async (phone)
     return showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 });
   }, 'the small video');
   assert.match(await phone.screen(), /Video one/);
-}, { site, unless: unless || NO_PHOTOS, minutes: 2.5 });
+}, { site: (request) => player(request) ?? html('<h1>Start</h1>', '<meta name="viewport" content="width=device-width">'), unless: unless || NO_PHOTOS, minutes: 2.5 });

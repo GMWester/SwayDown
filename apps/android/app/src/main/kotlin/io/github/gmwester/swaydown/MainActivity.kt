@@ -313,8 +313,15 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     private fun describe() {
         root.removeCallbacks(tells)
         val since = here ?: return
-        root.postDelayed(tells, (since + SOON - SystemClock.uptimeMillis()).coerceAtLeast(0))
+        val now = SystemClock.uptimeMillis()
+        if (floats) stopped = null else if (stopped == null) stopped = now
+        // A video is often paused in the very moment in which somebody leaves.
+        val quiet = maxOf(since + SOON, (stopped ?: 0) + AT_ONCE)
+        if (quiet > now) root.postDelayed(tells, quiet - now) else tells.run()
     }
+
+    /** Since when there is nothing to float. */
+    private var stopped: Long? = null
     private val tells = Runnable {
         if (Build.VERSION.SDK_INT < 31 || layer.width == 0 || layer.floats || here == null) return@Runnable
         // Some makers leave it out of their phones, and say so only now.
@@ -426,5 +433,6 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
         /** Long enough for Android to have moved its windows, and for somebody who comes back at once. In milliseconds. */
         private const val SOON = 700L
+        private const val AT_ONCE = 300L
     }
 }

@@ -1,7 +1,9 @@
 #!/bin/bash
 # start-phone.sh IMAGE: makes a virtual phone from one of Google's system images, starts it and
 # waits until it is ready. For Linux with KVM. PHONE_GPU is the program that plays its graphics card. With
-# the usual one, swiftshader, newer phones get stuck now and then, and everything on them.
+# the usual one, swiftshader, newer phones get stuck now and then, and everything on them. PHONE_DISPLAY
+# is the display's width, height and density, such as "540 1170 220": as large as usual in the hand, but
+# with a quarter of the dots to draw.
 set -euo pipefail
 image=$1
 sdk=$ANDROID_HOME/cmdline-tools/latest/bin
@@ -15,6 +17,12 @@ mkdir -p "$ANDROID_AVD_HOME"
 
 "$sdk/sdkmanager" emulator platform-tools "$image" > /dev/null
 echo no | "$sdk/avdmanager" create avd --force --name tests --package "$image" --device pixel_5 > /dev/null
+if [ -n "${PHONE_DISPLAY:-}" ]; then
+  read -r width height density <<< "$PHONE_DISPLAY"
+  config=$ANDROID_AVD_HOME/tests.avd/config.ini
+  sed -i '/^hw\.lcd\.\|^skin\./d' "$config"
+  printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nskin.name=%sx%s\nskin.path=_no_skin\n' "$width" "$height" "$density" "$width" "$height" >> "$config"
+fi
 nohup "$ANDROID_HOME/emulator/emulator" -avd tests -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
   -gpu "${PHONE_GPU:-swangle}" -memory 4096 -cores 4 ${EMULATOR_OPTIONS:-} > emulator.log 2>&1 &
 

@@ -344,7 +344,8 @@ function noting(site: Site): Site {
     const given = await site(request);
     const answer = typeof given === 'string' ? html(given) : given;
     if (typeof answer?.body !== 'string') return answer;
-    return { ...answer, body: answer.body.replace('<head>', `<head><script>window.early = Boolean(Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse')?.get)</script>`) };
+    // As quick as the quickest real server. The engine uses that time to get its scripts ready.
+    return { after: 80, ...answer, body: answer.body.replace('<head>', `<head><script>window.early = Boolean(Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse')?.get)</script>`) };
   };
 }
 

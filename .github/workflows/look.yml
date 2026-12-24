@@ -1,4 +1,4 @@
-# For a while: coming back to the app at once, several times on several phones.
+# For a while: the phone tests on phones with fewer dots.
 name: Look
 on:
   push:
@@ -8,18 +8,21 @@ permissions:
   actions: read
 jobs:
   again:
-    name: Coming back, ${{ matrix.version }}, ${{ matrix.time }}
+    name: Fewer dots, ${{ matrix.version }}, ${{ matrix.part }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         version: [8, 14, 16]
-        time: [1, 2, 3]
+        part: [sound, page, video]
         include:
           - { version: 8, image: system-images;android-26;default;x86_64 }
           - { version: 14, image: system-images;android-34;default;x86_64 }
           - { version: 16, image: system-images;android-36;default;x86_64 }
+          - { part: sound, files: background controls floating }
+          - { part: page, files: bar blocking details feeds hide links settings share start themes }
+          - { part: video, files: full-screen layers seeking small-player }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -35,6 +38,6 @@ jobs:
           echo "From run $run"
           gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
       - name: Start the phone
-        run: tools/android/start-phone.sh "${{ matrix.image }}"
-      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs feeds floating
-# 33
+        run: PHONE_DISPLAY="540 1170 220" tools/android/start-phone.sh "${{ matrix.image }}"
+      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs ${{ matrix.files }}
+# 34
