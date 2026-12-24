@@ -45,7 +45,7 @@ export async function answer(answers: Record<string, unknown> = {}, { asks = fal
   await shell('rm -rf /data/local/tmp/downloader');
   await adb('push', folder, '/data/local/tmp/downloader');
   const to = `${OWN}/downloads/downloader/2099.1.1`;
-  await shell(`mkdir -p ${to} && cp /data/local/tmp/downloader/* ${to}/ && chown -R $(stat -c %u:%g ${OWN}) ${OWN}/downloads && restorecon -R ${OWN}/downloads; rm -rf ${MOVIES}`);
+  await shell(`mkdir -p ${to} && cp /data/local/tmp/downloader/* ${to}/ && chown -R $(stat -c %u:%g ${OWN}) ${OWN}/downloads && restorecon -R ${OWN}/downloads; content delete --uri content://media/external/video/media --where "_data LIKE '%/SwayDown/%'"; rm -rf ${MOVIES}`);
   const right = API >= 33 ? 'POST_NOTIFICATIONS' : API < 29 ? 'WRITE_EXTERNAL_STORAGE' : null;
   if (right && !asks) await shell(`pm grant ${PACKAGE} android.permission.${right}`);
 }
@@ -53,6 +53,13 @@ export async function answer(answers: Record<string, unknown> = {}, { asks = fal
 /** Shares a link to the app, as from another one. */
 export const share = (link: string) =>
   shell(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '${link}' -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+
+/** Waits until the app's notifications say something. */
+export const noted = (words: RegExp, timeout = 30_000) =>
+  until(async () => {
+    const now = await notes();
+    return words.test(now) || Promise.reject(new Error(now));
+  }, `${words} in the notifications`, timeout);
 
 /** What the app's notifications say. */
 export async function notes(): Promise<string> {
@@ -71,13 +78,13 @@ export const asked = async () => (await shell(`cat ${OWN}/downloads/downloader/2
 /** What the media tool in the app says about a file. */
 export const inside = async (file: string) => {
   const said = await shell(`"$(dirname "$(pm path ${PACKAGE} | head -1 | cut -d: -f2)")"/lib/*/libffmpeg.so -hide_banner -i "${file}" 2>&1 || true`);
-  return [...said.matchAll(/Stream #0:\d+(?:\((\w+)\))?: (\w+): (\w+)/g)].map(([, language, kind, codec]) => [kind!.toLowerCase(), codec, language ?? null].join(' '));
+  return [...said.matchAll(/Stream #0:\d+(?:\((\w+)\))?: (\w+): (\w+)/g)].map(([, language, kind, codec]) => [kind!.toLowerCase(), codec, language].filter(Boolean).join(' '));
 };
 export const saved = async () => (await shell(`cd ${MOVIES} 2>/dev/null && find . -type f | sort || true`)).split('\n').filter(Boolean);
 
-/** Presses something in the window by the words it begins with. */
+/** Presses something in the window by its words, whatever size stands beside them. */
 export async function press(phone: Phone, words: string): Promise<void> {
-  const mark = `[...document.querySelectorAll('button:not([role=tab]), label')].find((one) => one.getClientRects().length && one.textContent.trim().startsWith(${JSON.stringify(words)}))`;
+  const mark = `[...document.querySelectorAll('button:not([role=tab]), label')].find((one) => one.getClientRects().length && one.textContent.trim().replace(/[\\d.]+ [KMG]B$/, '') === ${JSON.stringify(words)})`;
   await until(() => phone.window.evaluate(`Boolean(${mark}?.scrollIntoView({ block: 'center' }) ?? ${mark}) && !${mark}.disabled && (${mark}.id ||= 'pressed-' + Math.random().toString(36).slice(2), true)`), `"${words}" in the window`, 30_000);
   await phone.window.touch(`#${await phone.window.evaluate<string>(`${mark}.id`)}`);
 }

@@ -110,19 +110,37 @@ class Shelf(private val app: SwayDown) {
 
     @RequiresApi(29)
     private fun toMovies(from: File, wish: Wish): Uri {
-        val about = ContentValues().apply {
-            put(MediaColumns.DISPLAY_NAME, wish.name)
-            put(MediaColumns.MIME_TYPE, MKV)
-            put(MediaColumns.RELATIVE_PATH, listOfNotNull(USUAL, wish.subfolder).joinToString("/"))
-            // Nobody else sees it until it is whole.
-            put(MediaColumns.IS_PENDING, 1)
-        }
-        val file = resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), about) ?: throw IOException("Android did not take the video")
+        val file = newMovie(wish)
         orElse({ resolver.delete(file, null, null) }) {
             copy(from, file)
             resolver.update(file, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
         }
         return file
+    }
+
+    /**
+     * Android gives it another name by itself when there is a file with this one. It only fails when that was
+     * another app's, or SwayDown's before it was installed anew, and was deleted without Android noticing.
+     */
+    @RequiresApi(29)
+    private fun newMovie(wish: Wish): Uri {
+        val name = wish.name.removeSuffix(ENDING)
+        var trouble: Exception? = null
+        for (turn in 1..TURNS) {
+            val about = ContentValues().apply {
+                put(MediaColumns.DISPLAY_NAME, if (turn == 1) wish.name else "$name ($turn)$ENDING")
+                put(MediaColumns.MIME_TYPE, MKV)
+                put(MediaColumns.RELATIVE_PATH, listOfNotNull(USUAL, wish.subfolder).joinToString("/"))
+                // Nobody else sees it until it is whole.
+                put(MediaColumns.IS_PENDING, 1)
+            }
+            try {
+                resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), about)?.let { return it }
+            } catch (problem: Exception) {
+                trouble = problem
+            }
+        }
+        throw IOException("Android did not take the video: $trouble")
     }
 
     /** Before Android 10 it is a folder like any other. The phone's gallery has to be told. */
@@ -199,5 +217,6 @@ class Shelf(private val app: SwayDown) {
         private const val PRIMARY = "primary"
         private const val ON_THIS_PHONE = "com.android.externalstorage.documents"
         private const val BLOCK = 1 shl 20
+        private const val TURNS = 5
     }
 }

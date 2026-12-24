@@ -418,6 +418,8 @@ export class DownloadQueue {
         },
         signal,
       );
+      // Nothing from here on needs the sign-in.
+      if (access.cookies) await files.remove(access.cookies);
 
       this.#set(entry, { state: 'saving', speed: null });
       const about = { title, channel, date: info.upload_date ?? null, url: options.url };

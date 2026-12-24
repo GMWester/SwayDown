@@ -9,6 +9,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.net.toUri
 import org.json.JSONObject
@@ -177,6 +178,7 @@ class Page(private val app: SwayDown, val role: Role) :
      * the faster one: it leaves the page in its place.
      */
     fun go(to: String) {
+        went = SystemClock.uptimeMillis()
         val full = if (to.startsWith("/")) HOME + to else to
         val line = line
         when {
@@ -193,6 +195,11 @@ class Page(private val app: SwayDown, val role: Role) :
             }
         }
     }
+
+    private var went = 0L
+
+    /** Whether it was sent to another address only a moment ago. */
+    val begins get() = SystemClock.uptimeMillis() - went < A_MOMENT
 
     /** Leaves room below the last entry, in Android's measure. */
     fun room(height: Float) {
@@ -487,6 +494,9 @@ class Page(private val app: SwayDown, val role: Role) :
     private companion object {
         const val HOME = "https://m.youtube.com"
         const val START = "$HOME/"
+
+        /** So long a new video may take to begin, in milliseconds. */
+        const val A_MOMENT = 4_000L
         val ALLOWED = setOf(
             GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE,
             GeckoSession.PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE,

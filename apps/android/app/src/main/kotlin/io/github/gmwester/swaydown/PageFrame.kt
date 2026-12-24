@@ -101,20 +101,45 @@ class PageFrame(override val activity: Activity, private val page: Page, private
      */
     fun drawAgain() {
         if (page.moving) return
-        tell(there = false)
-        tell(there = true)
         looks = LOOKS
         removeCallbacks(look)
+        // A video that is just beginning would be stopped by that, and draws its page in any case.
+        if (page.begins) {
+            postDelayed(look, LONG_ENOUGH)
+            return
+        }
+        tell(there = false)
+        tell(there = true)
         postDelayed(look, A_MOMENT)
     }
 
-    /** The engine misses that now and then, and leaves everything black. Then it is told again. */
+    /** The engine misses that now and then, and leaves everything black. Then it is woken in other ways, too. */
     private var looks = 0
     private val look = object : Runnable {
         override fun run() {
-            if (page.window != this@PageFrame || page.moving || looks-- == 0 || !isBlack()) return
-            tell(there = false)
-            tell(there = true)
+            if (page.window != this@PageFrame || page.moving) return
+            val tried = LOOKS - looks
+            if (!isBlack() || looks == 0) {
+                if (tried > 0) (activity.application as SwayDown).diary.note(if (isBlack()) "The page stayed black" else "The page was black, and is back after $tried tries")
+                return
+            }
+            looks--
+            when (tried) {
+                0, 1 -> {
+                    tell(there = false)
+                    tell(there = true)
+                }
+                2, 3 -> {
+                    page.session.setActive(false)
+                    postDelayed({ if (page.window == this@PageFrame) page.session.setActive(true) }, 60)
+                }
+                else -> {
+                    // A new place to draw on.
+                    val place = indexOfChild(view)
+                    removeView(view)
+                    addView(view, place, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                }
+            }
             postDelayed(this, A_MOMENT)
         }
     }
