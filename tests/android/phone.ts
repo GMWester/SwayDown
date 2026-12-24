@@ -21,7 +21,17 @@ export async function adb(...args: string[]): Promise<string> {
   return stdout.replaceAll('\r\n', '\n');
 }
 
-export const shell = (command: string): Promise<string> => adb('shell', command);
+export async function shell(command: string): Promise<string> {
+  try {
+    return await adb('shell', command);
+  } catch (problem) {
+    // A virtual phone sometimes forgets that it has given these commands all rights.
+    if (!/Permission denied/.test(String(problem))) throw problem;
+    await adb('root').catch(() => {});
+    await adb('wait-for-device');
+    return adb('shell', command);
+  }
+}
 
 /** What is on the display, as a PNG. */
 export async function photo(): Promise<Buffer> {

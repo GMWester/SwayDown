@@ -160,7 +160,7 @@ phoneTest('whoever comes back at once finds everything as it was', async (phone)
       const now = await edges(phone);
       return (['left', 'top', 'right', 'bottom'] as const).every((side) => Math.abs(now[side] - before[side]) <= 8) || Promise.reject(new Error(JSON.stringify(now)));
     }, `the video to be where it was, ${when}`);
-  for (const seconds of [0, 0.3, 1]) {
+  for (const seconds of [0, 0.3, 1, 3]) {
     await phone.video.evaluate('video.play()');
     await pause(700);
     await away(seconds);

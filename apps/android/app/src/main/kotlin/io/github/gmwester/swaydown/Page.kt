@@ -340,6 +340,8 @@ class Page(private val app: SwayDown, val role: Role) :
     override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
         val activity = window?.activity ?: return
         val link = element.linkUri
+        // A finger that rests on a video is YouTube's double speed.
+        if (link == null && element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO) return
         val plain = link?.let(::plainLink)
         val choices = (if (link == null || plain == null) emptyList() else choicesFor(activity, link, plain)) + (R.string.hide_this to { pick(pressed = true) })
         AlertDialog.Builder(activity)

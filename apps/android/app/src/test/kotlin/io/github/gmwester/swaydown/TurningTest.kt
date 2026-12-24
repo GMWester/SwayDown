@@ -17,6 +17,17 @@ class TurningTest {
     }
 
     @Test
+    fun `the shape of a floating window says nothing about the phone, that of any other does`() {
+        val upright = 1080f to 2340f
+        val sideways = 2340f to 1080f
+        assertEquals(true, isSmall(596f to 335f, upright))
+        assertEquals(true, isSmall(596f to 335f, sideways))
+        assertEquals(false, isSmall(1080f to 2142f, upright))
+        assertEquals("while the display is turned", false, isSmall(2208f to 1014f, upright))
+        assertEquals("two apps on one display", false, isSmall(1080f to 1000f, upright))
+    }
+
+    @Test
     fun `without a large wide video turning the phone does nothing`() {
         assertEquals(nothing, turning.window(sideways = true, ready = false))
         assertEquals(nothing, turning.window(false, false))

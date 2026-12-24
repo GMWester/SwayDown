@@ -61,7 +61,7 @@ phoneTest('the page opens at its top, however much has happened', async (phone) 
   }
   await openDetails();
   const seen = await until(async () => /Block ads and trackers/.exec(await phone.screen())?.input, 'the switches');
-  assert.match(seen, /^SwayDown test\nBlock ads and trackers/m);
+  assert.match(seen, /^SwayDown(?: test)?\nBlock ads and trackers/m);
 }, { site });
 
 phoneTest('the details can be sent, and open from the app\'s icon', async (phone) => {

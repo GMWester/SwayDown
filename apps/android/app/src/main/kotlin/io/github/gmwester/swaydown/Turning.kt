@@ -1,5 +1,11 @@
 package io.github.gmwester.swaydown
 
+/**
+ * Whether a window is far smaller than its display, as only a floating one is. Android may tell of such a window's
+ * shape when it is gone already, and nobody has turned the phone then.
+ */
+fun isSmall(window: Pair<Float, Float>, display: Pair<Float, Float>): Boolean = minOf(window.first, window.second) < minOf(display.first, display.second) * 0.6f
+
 /** How the window is to be held. */
 enum class Held { AS_THE_PHONE, SIDEWAYS, UPRIGHT }
 

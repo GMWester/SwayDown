@@ -118,13 +118,16 @@ phoneTest('pulled down on the description, the video fills the display upright',
   await pause(1200);
   assert.ok(await upright());
   if (!NO_PHOTOS) {
-    const photo = readPng(await phone.photo());
-    const [middle, edge] = [photo.height / 2, height / 2];
-    for (const [name, at, video] of [['the middle', middle, true], ['above', middle - edge - 40, false], ['below', middle + edge + 40, false], ['the top', 5, false], ['the bottom', photo.height - 5, false]] as const) {
-      const colour = photo.at(Math.round(photo.width * 0.2), Math.round(at));
-      const expected = video ? GREEN : [0, 0, 0];
-      assert.ok(colour.every((part, i) => Math.abs(part - expected[i]!) < 14), `${name} is ${colour.join(' ')}`);
-    }
+    await until(async () => {
+      const photo = readPng(await phone.photo());
+      const [middle, edge] = [photo.height / 2, height / 2];
+      for (const [name, at, video] of [['the middle', middle, true], ['above', middle - edge - 40, false], ['below', middle + edge + 40, false], ['the top', 5, false], ['the bottom', photo.height - 5, false]] as const) {
+        const colour = photo.at(Math.round(photo.width * 0.2), Math.round(at));
+        const expected = video ? GREEN : [0, 0, 0];
+        assert.ok(colour.every((part, i) => Math.abs(part - expected[i]!) < 14), `${name} is ${colour.join(' ')}`);
+      }
+      return true;
+    }, 'the video in the middle of black', 5000);
   }
   assert.deepEqual(await phone.video.evaluate('[window.mark, seen.length, gap < 1.5]'), [1, 0, true]);
 

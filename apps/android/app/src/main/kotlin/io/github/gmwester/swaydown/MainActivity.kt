@@ -7,10 +7,12 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Point
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Rational
 import android.view.OrientationEventListener
@@ -168,11 +170,18 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     override fun onResume() {
         super.onResume()
+        here = SystemClock.uptimeMillis()
+        describe()
         // Whoever is back at once is here before the app has heard that it floats. Then it never does, and the
         // page may have lost its picture all the same.
         if (layer.told) return
         layer.floated(false)
         above.makeSure()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        here = null
     }
 
     override fun onStop() {
@@ -198,6 +207,9 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         super.onConfigurationChanged(changed)
         if (layer.floats) return
         look()
+        val size = displaySize()
+        val dots = changed.densityDpi / 160f
+        if (isSmall(changed.screenWidthDp * dots to changed.screenHeightDp * dots, size.x.toFloat() to size.y.toFloat())) return
         // Two apps on one display are often wider than high without anybody having turned the phone.
         val ready = pages.shown == Shown.LARGE && pages.stage.wide && pages.stage.place != null && !isInMultiWindowMode
         follow(turning.window(changed.orientation == Configuration.ORIENTATION_LANDSCAPE, ready))
@@ -213,11 +225,16 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         if (wish.full != null) pages.stage.fillDisplay(wish.full)
     }
 
+    /** The whole display as it is turned now, whatever this window is like. */
+    @Suppress("DEPRECATION")
+    private fun displaySize() = Point().also(windowManager.defaultDisplay::getRealSize)
+
     /** Whether this device stands sideways when its display says it is upright. */
     @Suppress("DEPRECATION")
     private fun standsSideways(): Boolean {
         val turned = windowManager.defaultDisplay.rotation.let { it == Surface.ROTATION_90 || it == Surface.ROTATION_270 }
-        return (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) != turned
+        val size = displaySize()
+        return (size.x > size.y) != turned
     }
 
     override fun show(now: Shown, picture: String?) {
@@ -286,9 +303,20 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         }.build()
     }
 
-    /** Tells Android what would float, should the app be left now. */
+    /** When the app came to the front, or null while it is not there. */
+    private var here: Long? = null
+
+    /**
+     * Tells Android what would float, should the app be left now. Not while it moves its windows, because somebody
+     * leaves or has just come back: it may lose track of them then. What it was told before still holds.
+     */
     private fun describe() {
-        if (Build.VERSION.SDK_INT < 31 || layer.width == 0 || layer.floats) return
+        root.removeCallbacks(tells)
+        val since = here ?: return
+        root.postDelayed(tells, (since + SOON - SystemClock.uptimeMillis()).coerceAtLeast(0))
+    }
+    private val tells = Runnable {
+        if (Build.VERSION.SDK_INT < 31 || layer.width == 0 || layer.floats || here == null) return@Runnable
         // Some makers leave it out of their phones, and say so only now.
         runCatching { setPictureInPictureParams(window()) }
     }
@@ -315,6 +343,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     override fun onPictureInPictureModeChanged(now: Boolean, changed: Configuration) {
         super.onPictureInPictureModeChanged(now, changed)
+        if (here != null) here = SystemClock.uptimeMillis()
         if (now) closed = false
         root.removeCallbacks(close)
         // Android hears a moment too late of a video that was paused just before the app was left.
@@ -395,7 +424,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     companion object {
         const val DOWNLOADS = "io.github.gmwester.swaydown.DOWNLOADS"
 
-        /** Long enough for somebody who comes back at once, in milliseconds. */
+        /** Long enough for Android to have moved its windows, and for somebody who comes back at once. In milliseconds. */
         private const val SOON = 700L
     }
 }

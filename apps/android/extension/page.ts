@@ -77,10 +77,11 @@ if (location.pathname === '/watch') {
 // uBlock Origin takes the ads out of YouTube's data with fixes that have to be in the page before
 // anything else. When it meets a site for the first time after it started or renewed its lists, they
 // come too late. From the next time on they are in place. One of them watches over this name.
-// What counts is the page's first script. The engine holds that back until everything that is meant to be
-// there before has run, but not what the page has above it.
+// The engine puts the page's beginning in place, but does not let its first script run before everything that is
+// meant to be there first. So what counts is how things are when the page has gone on after that script.
 const first = new MutationObserver(() => {
-  if (!document.querySelector('script')) return;
+  const script = document.querySelector('script');
+  if (!script?.nextSibling && !script?.parentNode?.nextSibling) return;
   first.disconnect();
   const page = (window as unknown as { wrappedJSObject: object }).wrappedJSObject;
   send({ kind: 'fixes', there: Boolean(Object.getOwnPropertyDescriptor(page, 'ytInitialPlayerResponse')?.get) });

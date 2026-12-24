@@ -2,8 +2,10 @@
 
 import assert from 'node:assert/strict';
 import { press, settings } from './downloading.ts';
+import { large } from './fingers.ts';
 import { swipe, tapAt } from './glass.ts';
 import { html, pause, phoneTest, until, type Phone } from './harness.ts';
+import { site as videos, watch } from './player.ts';
 
 const SHELF = '<div id="shelf" style="height: 120px; background: #ccc">A shelf</div>';
 const site = () => html(`<h1>Start</h1>${SHELF}<p><a id="link" href="/@channel" style="display: block; height: 80px">A channel</a></p>`, '<meta name="viewport" content="width=device-width">');
@@ -39,6 +41,14 @@ phoneTest('what somebody points at is gone for good, until they want it back', a
   await press(phone, 'Show again');
   await until(() => isThere(phone), 'the shelf to be back');
 }, { site, minutes: 2 });
+
+phoneTest('a finger that rests on the video gets nothing in its way', async (phone) => {
+  await watch(phone, '/watch?v=first&loop');
+  const { x, y } = await large(phone);
+  await swipe({ x: x * 0.5, y }, { x: x * 0.5, y }, 1500);
+  await pause(800);
+  assert.doesNotMatch(await phone.screen(), /Hide this/);
+}, { site: videos });
 
 phoneTest('a long press offers it, too', async (phone) => {
   const link = await place(phone, `document.querySelector('#link')`);
