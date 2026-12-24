@@ -20,11 +20,21 @@ const room = document.createElement('style');
 function connect(): Line {
   const line = browser.runtime.connectNative('page');
   line.onMessage.addListener((message) => {
-    if (message.kind === 'rest') rest();
-    // In addition to the room the page itself leaves for its bar.
-    else if (message.kind === 'room') room.textContent = message.height ? `body::after { content: ""; display: block; height: ${message.height}px; }` : '';
-    else if (message.kind === 'order') tell('order', message);
-    else tell(message.kind, message.kind === 'go' ? message.address : message.on);
+    switch (message.kind) {
+      case 'rest':
+        return rest();
+      case 'room':
+        // In addition to the room the page itself leaves for its bar.
+        room.textContent = message.height ? `body::after { content: ""; display: block; height: ${message.height}px; }` : '';
+        return;
+      case 'order':
+        if (message.what === 'play') wake();
+        return tell('order', message);
+      case 'go':
+        return tell('go', message.address);
+      default:
+        tell(message.kind, message.on);
+    }
   });
   return line;
 }
@@ -74,15 +84,18 @@ hear<About>('about', (now) => {
   send({ kind: 'about', ...now });
 });
 
-/** A video that was brought back does not start by itself. */
+/** A video that was brought back does not start by itself, but when somebody wants it to. */
+const STARTS = ['play', 'playing'] as const;
 function rest(): void {
-  const starts = ['play', 'playing'] as const;
-  const stop = ({ target }: Event) => {
-    if (!(target instanceof HTMLVideoElement)) return;
-    for (const start of starts) document.removeEventListener(start, stop, true);
-    if (!navigator.userActivation.hasBeenActive) target.pause();
-  };
-  for (const start of starts) document.addEventListener(start, stop, true);
+  for (const start of STARTS) document.addEventListener(start, stop, true);
+}
+function stop({ target }: Event): void {
+  if (!(target instanceof HTMLVideoElement)) return;
+  wake();
+  if (!navigator.userActivation.hasBeenActive) target.pause();
+}
+function wake(): void {
+  for (const start of STARTS) document.removeEventListener(start, stop, true);
 }
 
 for (const kind of ['playing', 'pause', 'ended', 'emptied', 'resize', 'seeked', 'ratechange', 'durationchange', 'volumechange'] as const) {

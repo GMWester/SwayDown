@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { html, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
-import { player, playing, press, watch } from './player.ts';
+import { onlySound, player, playing, press, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
 
 const site = (request: Request) => player(request) ?? html('<h1>Start</h1><textarea id="field"></textarea>');
@@ -27,6 +27,7 @@ phoneTest('the details say what happened, and not what was watched', async (phon
   await shell('wm dismiss-keyguard');
   await phone.open();
   // This is what it looks like when YouTube stops a video by itself.
+  await onlySound(phone);
   await phone.video.evaluate('video.play()');
   await phone.key('HOME');
   await pause(3000);

@@ -91,14 +91,18 @@ class Pages(private val app: SwayDown) {
     fun show(now: Shown, picture: String? = null) {
         // One that could not be loaded is nothing to keep an eye on.
         if (now == Shown.SMALL && watch.missing) return close()
+        if (now != Shown.LARGE && watch.fullScreen) watch.session.exitFullScreen()
         shown = now
         window?.show(now, picture)
         browse.room(if (now == Shown.SMALL) SmallPlayer.HEIGHT else 0f)
-        // What nobody can see need not move, and YouTube stops its previews by itself then.
-        if (window != null) {
-            if (browse.session.isOpen) browse.session.setActive(now != Shown.LARGE)
-            if (watch.session.isOpen) watch.session.setActive(now != Shown.NONE)
-        }
+        wakeSeen()
+    }
+
+    /** What nobody can see need not move, and YouTube stops its previews by itself then. */
+    fun wakeSeen() {
+        if (window == null) return
+        if (browse.session.isOpen) browse.session.setActive(shown != Shown.LARGE)
+        if (watch.session.isOpen) watch.session.setActive(shown != Shown.NONE)
     }
 
     /** A finger moves the video, and YouTube comes to light below it. */

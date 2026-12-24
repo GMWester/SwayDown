@@ -25,7 +25,7 @@ phoneTest('swiped down, the video is small above YouTube\'s bar and plays on', a
   if (!NO_PHOTOS) {
     const spot = await small(phone);
     // Off its middle, where the number is.
-    assert.ok(await showsVideo(phone, { ...spot, x: spot.x * 0.4 }), 'the video is in the small player');
+    await until(() => showsVideo(phone, { ...spot, x: spot.x * 0.4 }), 'the video to be in the small player');
     assert.equal(await showsVideo(phone, { x: before.x * 0.5, y: before.y }), false, 'and no longer where it was');
   }
   assert.match(await phone.screen(), /Video one/);

@@ -71,6 +71,9 @@ class Fingers(private val slop: Float) {
         return meaning == null && spot == Spot.BELOW && free == null && down >= slop && down > abs(x - from.first)
     }
 
+    /** What was made of the last ones, in words. */
+    fun told() = "from $from, began $began, now $spot, meant $meaning"
+
     /** The first finger. [seeks] says whether it may go sideways through the video from here. */
     fun down(x: Float, y: Float, on: Spot, seeks: Boolean = true) {
         began = on

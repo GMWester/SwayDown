@@ -13,7 +13,7 @@
     <string name="layer_why">Swipe a video down to keep it while you look for the next one</string>
     <string name="floating">Floating window</string>
     <string name="floating_why">When you leave SwayDown, the video goes on in a small window above other apps. Without it, only the sound does</string>
-    <string name="no_open_app">No "Open App" buttons</string>
+    <string name="no_open_app">No \"Open App\" buttons</string>
     <string name="no_open_app_why">YouTube\'s ways into its own app are not shown</string>
     <string name="links">YouTube links from other apps</string>
     <string name="links_why">Android decides which app opens them. On the page that opens, switch on the links and add all addresses</string>

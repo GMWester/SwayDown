@@ -1,5 +1,6 @@
 // For phones. The site's ways into YouTube's own app lead nowhere from here, so they are not shown.
 
+import { mentionsApp, withoutAppButtons } from '../../../core/src/app-buttons.ts';
 import { changeData } from './page-data.ts';
 
 /** What YouTube tells its own page about itself, before anything is drawn. */
@@ -57,3 +58,6 @@ changeData((answer) => {
     delete overlay.mealbarPromoRenderer;
   }
 });
+
+/** And some dialogs have a button for it, such as the one for "Subscribe" without an account. */
+changeData(withoutAppButtons, mentionsApp);

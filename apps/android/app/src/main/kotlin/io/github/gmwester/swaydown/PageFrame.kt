@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.view.Gravity
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -19,7 +21,7 @@ import org.mozilla.geckoview.GeckoView
 
 /** Shows one page, with a cover until there is something to see, and a message while YouTube can't be reached. */
 @SuppressLint("ViewConstructor")
-class PageFrame(override val activity: Activity, private val page: Page, private val fills: (Boolean) -> Unit, private val moves: () -> Unit, private val touches: (Boolean) -> Unit = {}) : FrameLayout(activity), Page.Window {
+class PageFrame(override val activity: Activity, private val page: Page, private val fills: (Boolean) -> Unit, private val moves: () -> Unit, private val drawable: () -> Unit = {}, private val touches: (Boolean) -> Unit = {}) : FrameLayout(activity), Page.Window {
     private val view = object : GeckoView(activity) {
         override fun onWindowVisibilityChanged(visibility: Int) {
             super.onWindowVisibilityChanged(visibility)
@@ -41,6 +43,12 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     init {
         // The other way to draw is a little faster, but cannot be cut, shrunk or faded.
         if (page.role == Role.WATCH) view.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
+        // The engine wakes a page as soon as it can be drawn, even if it lies below another one.
+        (view.getChildAt(0) as? SurfaceView)?.holder?.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) {}
+            override fun surfaceDestroyed(holder: SurfaceHolder) {}
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = drawable()
+        })
         addView(view, MATCH_PARENT, MATCH_PARENT)
         addView(cover, MATCH_PARENT, MATCH_PARENT)
         addView(trouble, MATCH_PARENT, MATCH_PARENT)

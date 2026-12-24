@@ -50,6 +50,9 @@ tests also need `node tools/fetch-downloader.mjs <target>`; the app needs `node 
 `npm run test:phone background` runs single files. A virtual phone without KVM is about fifteen times
 slower: `PHONE_PATIENCE=12`. `tools/android/start-phone.sh` starts one where there is KVM.
 
+`node apps/android/build.mjs && node tools/look/phone-player.mjs` (with `CHROMIUM` set if Chrome is not
+installed) says whether YouTube's own phone page still does what SwayDown relies on, with a video of ours.
+
 GitHub builds all six desktop versions and tries each on a real machine of its kind. It tries the
 Android app on virtual phones with Android 8, 14, 16 and 17, and half an hour in deep sleep. Changing
 the last line of `look.yml` lets it look at the real YouTube in the app, with photos in the log.

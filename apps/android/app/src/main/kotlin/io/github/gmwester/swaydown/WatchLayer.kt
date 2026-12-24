@@ -47,6 +47,9 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
     /** The time at which a finger began to go through the video, and the one it has reached, in seconds. */
     private var began = 0.0
     private var target = 0.0
+
+    /** The length of that video, in milliseconds. The next one may begin before the finger is gone. */
+    private var reach = 0L
     private val hint = TextView(context).apply {
         setTextColor(Color.WHITE)
         textSize = 20f
@@ -336,6 +339,9 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
         settle(isPulled(pulled, speed / depth))
     }
 
+    /** Where everything is, in words. */
+    fun told() = "large $large, small $small, progress $progress, pulled $pulled, aside $aside, on its way ${way != null}, the last finger ${fingers.told()}"
+
     // Touching
 
     /** Small, it is only a picture on its bar, and the page below is as if it were not there. */
@@ -401,7 +407,10 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
     private fun begin(meaning: Meaning) {
         when (meaning) {
             Meaning.SHRINK -> grab()
-            Meaning.SEEK -> began = pages.sound.position.get() / 1000.0
+            Meaning.SEEK -> {
+                began = pages.sound.position.get() / 1000.0
+                reach = pages.sound.length
+            }
             Meaning.WIDEN -> pages.watch.widen(true)
             Meaning.NARROW -> pages.watch.widen(false)
             Meaning.PULL, Meaning.NEXT_CHAPTER, Meaning.CHAPTER_BEFORE -> {}
@@ -427,7 +436,7 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
             Meaning.PULL -> if (let) pull(fingers.gone(y, fingers.from.second), speed) else settle(false)
             Meaning.SEEK -> {
                 hint.isVisible = false
-                if (let) pages.sound.seek(target)
+                if (let && pages.sound.length == reach) pages.sound.seek(target)
             }
             null -> if (let) {
                 if (fingers.waits(x, y)) late = fingers.gone(y, fingers.from.second) to speed
@@ -445,7 +454,7 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
 
     /** Shows where letting go would lead, after this share of the display's width. */
     private fun seek(share: Float) {
-        target = seekTarget(began, pages.sound.length / 1000.0, share)
+        target = seekTarget(began, reach / 1000.0, share)
         hint.text = "${clock(target)}\n${difference(target - began)}"
         hint.translationY = (if (pages.watch.fullScreen) 0f else large.top) + 24 * density
         hint.isVisible = true

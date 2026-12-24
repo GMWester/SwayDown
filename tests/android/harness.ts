@@ -89,7 +89,7 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
     let where = async () => 'no page';
     try {
       const phone = await start(options, closing);
-      const tell = '`${location.href}, ${document.readyState}, ${document.hidden ? "hidden" : "visible"}, ${document.body?.innerText.slice(0, 200)}`';
+      const tell = '`${location.href}, ${document.readyState}, ${document.hidden ? "hidden" : "visible"}, ${document.body?.innerText.slice(0, 200)} ${typeof touched === "object" ? "touched: " + touched.slice(-12).join(", ") + ", moved " + touches : ""}`';
       where = async () => `${await phone.page.evaluate<string>(tell).catch(String)}\n${await phone.video.evaluate<string>(tell).catch(String)}`;
       await run(phone);
       // The app's own mistakes, which a test might not notice.
@@ -97,7 +97,7 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
       if (crashes) throw new Error(`The app crashed:\n${crashes}`);
     } catch (error) {
       const log = await adb('logcat', '-d').catch(() => '');
-      const lines = log.split('\n').filter((line) => /START u0|[IE] Gecko {3}:|AndroidRuntime: [^V]|MediaSession|MediaKey|MediaButton|InputDispatcher.*(key|Key)/.test(line) || (/Activity(Task)?Manager/.test(line) && line.includes(PACKAGE)));
+      const lines = log.split('\n').filter((line) => /START u0|[IE] Gecko {3}:|AndroidRuntime: [^V]|MediaSession|MediaKey|MediaButton|InputDispatcher.*(key|Key)|GeckoConsole.*([aA]ddon|XPI|[eE]xtension|swaydown|ublock)/.test(line) || (/Activity(Task)?Manager/.test(line) && line.includes(PACKAGE)));
       const states = [
         shell(`cat /data/data/${PACKAGE}/files/diary.txt`),
         focus(),
@@ -106,8 +106,11 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
         shell(`dumpsys audio | grep -E 'AudioPlaybackConfiguration.*(started|muted)' | tail -4`),
         shell(`dumpsys power | grep -E 'mWakefulness='`),
         shell(`am stack list | grep -B3 ${PACKAGE} | cut -c1-700`),
+        shell(`dumpsys activity ${PACKAGE}/io.github.gmwester.swaydown.MainActivity | grep SwayDown:`),
         where(),
       ].map((state) => state.then((text) => text.trim(), (problem: Error) => problem.message.split('\n')[0]));
+      // With PHONE_SETTING the engine was asked to say more than usual.
+      if (process.env['PHONE_SETTING']) console.log(log.split('\n').filter((line) => /GeckoConsole|I Gecko {3}:|Start proc.*swaydown/.test(line)).slice(-160).map((line) => line.slice(6, 420)).join('\n'));
       const down = log.split('\n').findIndex((line) => /FATAL EXCEPTION IN SYSTEM PROCESS|WATCHDOG KILLING/.test(line));
       if (down >= 0) console.log(['Android itself went down:', ...log.split('\n').slice(down, down + 14)].join('\n'));
       console.log([`--- ${name}`, await crashLog(), ...lines.slice(-24), ...(await Promise.all(states))].join('\n'));
@@ -118,6 +121,9 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
     }
   });
 }
+
+/** Not every phone has floating windows. */
+export const FLOATS = /picture_in_picture/.test(await shell('pm list features'));
 
 const focus = () => shell('dumpsys window | grep mCurrentFocus');
 
@@ -208,6 +214,7 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   await connect();
 
   const tapText = async (wanted: string, timeout = 10_000) => {
+    const long = (await focus()).includes('DetailsActivity') ? 3 : 1;
     const place = await until(async () => {
       // Older versions of Android add to a switch's name whether it is on.
       const found = (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted);
@@ -217,7 +224,7 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
       if (found && found.y < height * 0.85) return found;
       await shell(`input swipe ${width / 2} ${Math.round(height * 0.7)} ${width / 2} ${Math.round(height * 0.35)} 400; sleep 0.4`);
       return undefined;
-    }, `"${wanted}" on the display`, timeout);
+    }, `"${wanted}" on the display`, timeout * long);
     await shell(`input tap ${place.x} ${place.y}`);
   };
   const turn = async (name: string) => {
@@ -231,6 +238,8 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     tap: (selector) => steering!.tap(selector, which),
     paste: () => steering!.paste(which),
     async touch(selector) {
+      // A finger only counts on what has been drawn.
+      await steering!.evaluate('Promise.race([new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 100, 0)))), new Promise((done) => setTimeout(done, 1500, 0))])', which);
       const place = await steering!.evaluate<number[]>(
         `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [mozInnerScreenX + box.x + box.width / 2, mozInnerScreenY + box.y + box.height / 2].map((one) => Math.round(one * devicePixelRatio)); })()`,
         which,

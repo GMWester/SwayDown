@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs';
 import { html, type Answer, type Request } from '../stand-in/internet.ts';
-import { API, PACKAGE, pause, shell, until, type Phone } from './harness.ts';
+import { API, FLOATS, PACKAGE, pause, shell, until, type Phone } from './harness.ts';
 
 const video = (name: string) => readFileSync(new URL(`../fixtures/media/${name}.webm`, import.meta.url));
 const videos: Record<string, Buffer> = { '/wide.webm': video('wide'), '/tall.webm': video('tall') };
@@ -104,6 +104,12 @@ export function player(request: Request): Answer | undefined {
 
       document.querySelector('#full').onclick = () => document.querySelector('#player').requestFullscreen();
 
+      // What reached the page of the fingers, for finding out why something did not work.
+      const touched = [];
+      let touches = 0;
+      for (const kind of ['touchstart', 'touchend', 'touchcancel']) addEventListener(kind, ({ changedTouches }) => touched.push(kind.slice(5) + ' ' + Math.round(changedTouches[0]?.clientY)), true);
+      addEventListener('touchmove', () => { touches += 1; }, true);
+
       // YouTube's own movements on the video: up fills the display, down leaves it again.
       let from = 0;
       const box = document.querySelector('#player');
@@ -162,6 +168,11 @@ export const playing = (phone: Phone): Promise<Playing> => phone.video.evaluate<
 export async function watch(phone: Phone, address: string): Promise<void> {
   await phone.page.evaluate(`void dispatchEvent(new CustomEvent('navigate', { detail: { href: ${JSON.stringify(address)} } }))`);
   await until(async () => (await playing(phone)).played > 0.5, 'the video to play', 20_000);
+}
+
+/** Leaves only the sound when the app is left, as on a phone without floating windows. */
+export async function onlySound(phone: Phone): Promise<void> {
+  if (FLOATS) await phone.turn('Floating window');
 }
 
 /** How many seconds of the video go by in five. */

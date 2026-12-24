@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -17,9 +16,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.addCallback
-import androidx.activity.enableEdgeToEdge
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -30,6 +27,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
+import java.io.FileDescriptor
+import java.io.PrintWriter
 
 /** Shows YouTube, and above it the page with the video. */
 class MainActivity : ComponentActivity(), Pages.Window {
@@ -47,7 +46,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
 
     override fun onCreate(before: Bundle?) {
         super.onCreate(before)
-        below = PageFrame(this, pages.browse, fills = { fill(it, pages.browse) }, moves = ::stand)
+        below = PageFrame(this, pages.browse, fills = { fill(it, pages.browse) }, moves = ::stand, drawable = pages::wakeSeen)
         above = PageFrame(this, pages.watch, fills = { fill(it, pages.watch) }, moves = ::stand, touches = { layer.answered(it) })
         layer = WatchLayer(above, pages)
         root = FrameLayout(this).apply {
@@ -218,6 +217,12 @@ class MainActivity : ComponentActivity(), Pages.Window {
         ViewCompat.requestApplyInsets(root)
     }
 
+    /** For `adb shell dumpsys activity`, when something is not where it should be. */
+    override fun dump(before: String, to: FileDescriptor?, writer: PrintWriter, words: Array<out String>?) {
+        super.dump(before, to, writer, words)
+        writer.println("${before}SwayDown: video ${pages.shown}, fills ${pages.watch.fullScreen}, window fills $fullScreen, at ${pages.watch.place}, ${layer.told()}")
+    }
+
     /** The small player stands on YouTube's bar at the bottom, or on the phone's own when YouTube shows none. */
     private fun stand() {
         layer.floor = bars + pages.browse.bar * resources.displayMetrics.density
@@ -243,11 +248,9 @@ class MainActivity : ComponentActivity(), Pages.Window {
 
     /** Light or dark, as the phone is and YouTube with it. */
     private fun look() {
-        val dark = SystemBarStyle.dark(Color.TRANSPARENT)
-        val style = if (resources.getBoolean(R.bool.light)) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else dark
-        // Above a large video it is dark in any case. This has to be said here, and not only afterwards:
-        // the library does the same again by itself whenever the phone was turned.
-        enableEdgeToEdge(if (pages.shown == Shown.LARGE) dark else style, style)
+        val light = resources.getBoolean(R.bool.light)
+        // Above a large video it is dark in any case.
+        drawBehindBars(darkClock = light && pages.shown != Shown.LARGE, darkButtons = light)
         window.decorView.setBackgroundColor(getColor(R.color.background))
         below.look()
         above.look()

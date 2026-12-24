@@ -58,12 +58,17 @@ let glass: Glass | undefined;
 async function findGlass(): Promise<Glass> {
   const devices = (await shell('getevent -p')).split(/(?=add device)/);
   // A virtual phone has several of them, for further displays.
-  const touching = devices.filter((one) => /\b0035 /.test(one) && /\b002f /.test(one));
+  // Places of several fingers, and not keys with the same numbers.
+  const touching = devices.filter((one) => /\b0035 +: value/.test(one) && /\b002f +: value/.test(one));
   const order = (one: string) => Number(/name: .*?(\d+)"/.exec(one)?.[1] ?? 0);
   const [found] = touching.sort((one, other) => order(one) - order(other));
   if (!found) throw new Error(`There is no glass for several fingers among\n${devices.join('')}`);
-  const reach = (axis: string) => Number(new RegExp(`\\b${axis} .*?max (\\d+)`).exec(found)![1]);
-  return { device: /\/dev\/input\/event\d+/.exec(found)![0], across: reach('0035'), down: reach('0036'), pressure: /\b003a /.test(found) };
+  const reach = (axis: string) => {
+    const most = new RegExp(`\\b${axis} +: value.*?max (\\d+)`).exec(found)?.[1];
+    if (!most) throw new Error(`How far ${axis} goes is not to be found in\n${found}`);
+    return Number(most);
+  };
+  return { device: /\/dev\/input\/event\d+/.exec(found)![0], across: reach('0035'), down: reach('0036'), pressure: /\b003a +: value/.test(found) };
 }
 
 const [SYNC, KEY, ABSOLUTE] = [0, 1, 3];

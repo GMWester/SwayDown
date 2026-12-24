@@ -64,7 +64,9 @@ export function watchBar(tell: (height: number) => void): void {
   let waiting = false;
   const look = () => {
     waiting = false;
-    const bar = document.querySelector('ytm-pivot-bar-renderer')?.getBoundingClientRect();
+    const shown = document.querySelector('ytm-pivot-bar-renderer');
+    if (shown) sizes.observe(shown);
+    const bar = shown?.getBoundingClientRect();
     // One that has slid out of sight takes no room.
     const height = bar && bar.height && bar.top < innerHeight ? innerHeight - bar.top : 0;
     if (Math.abs(height - last) < 1) return;
@@ -76,7 +78,10 @@ export function watchBar(tell: (height: number) => void): void {
     waiting = true;
     setTimeout(look, 200);
   };
+  const sizes = new ResizeObserver(soon);
   new MutationObserver(soon).observe(document, { childList: true, subtree: true });
   addEventListener('resize', soon);
+  // It may slide in and out.
+  document.addEventListener('transitionend', soon, true);
   soon();
 }

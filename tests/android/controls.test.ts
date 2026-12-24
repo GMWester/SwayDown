@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { adb } from './phone.ts';
 import { PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
-import { playing, press, progress, site, watch } from './player.ts';
+import { onlySound, playing, press, progress, site, watch } from './player.ts';
 
 const NEXT = 32;
 
@@ -74,6 +74,7 @@ phoneTest('the phone stays awake for the sound and no longer', async (phone) => 
 phoneTest('pulling out the headphones pauses', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
   await phone.key('HOME');
+  await shows(PLAYING);
   await shell('am broadcast -a android.media.AUDIO_BECOMING_NOISY');
   await until(() => paused(phone), 'the video to stop');
   await shows(PAUSED);
@@ -93,7 +94,7 @@ phoneTest('a phone call pauses, and the video goes on after it', async (phone) =
 
 phoneTest('swiping the app away ends it', async (phone) => {
   // While it floats, it is not among the other apps.
-  await phone.turn('Floating window');
+  await onlySound(phone);
   await watch(phone, '/watch?v=first&loop');
   await phone.key('HOME');
   await shows(PLAYING);

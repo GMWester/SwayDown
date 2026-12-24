@@ -23,7 +23,7 @@ phoneTest('the real YouTube', async (phone) => {
     await look(phone, name, code, part, time);
   };
   // Small enough to print into the log.
-  await shell('wm size 540x1170; wm density 210');
+  await shell('wm size 540x1170; wm density 210; settings put system user_rotation 1; sleep 1; settings put system user_rotation 0');
   await step('start', async () => {});
   // Where Europe is asked about cookies first.
   await step('home', () => phone.page.evaluate(`[...document.querySelectorAll('button')].find((one) => /reject all|accept all/i.test(one.textContent + one.ariaLabel))?.click()`));
@@ -46,7 +46,7 @@ phoneTest('the real YouTube', async (phone) => {
   await step('pulled', () => swipe(500, 1000), '[Boolean(document.fullscreenElement), innerWidth, innerHeight]', 'video', 2500);
   await step('back', () => shell('input keyevent KEYCODE_BACK; sleep 1; input keyevent KEYCODE_BACK'));
   // What YouTube's page shows about its own app, and where its data has that from.
-  await phone.page.evaluate(`{
+  await phone.page.evaluate(`(() => {
     window.told = [];
     const words = /youtube app|open app|get the app/i;
     const find = (value, path) => {
@@ -55,7 +55,7 @@ phoneTest('the real YouTube', async (phone) => {
     };
     const parse = JSON.parse;
     JSON.parse = function (...given) { const answer = Reflect.apply(parse, this, given); find(answer, ''); return answer; };
-  }`);
+  })()`);
   await step('shorts', () => phone.page.touch('.pivot-shorts'), `[location.href, told, [...document.querySelectorAll('*')].filter((one) => !one.children.length && /youtube app|open app|get the app/i.test(one.textContent) && one.checkVisibility()).map((one) => { let up = one; const path = []; for (; up && up !== document.body; up = up.parentElement) path.push(up.tagName.toLowerCase() + (up.id ? '#' + up.id : '') + (typeof up.className === 'string' && up.className ? '.' + up.className.trim().split(/\\s+/).slice(0, 2).join('.') : '')); return one.textContent.slice(0, 60) + ' < ' + path.join(' < '); })]`);
   await step('shorts-later', () => shell('input swipe 270 800 270 200 200; sleep 2; input swipe 270 800 270 200 200'), 'told');
   // Without an account this leads to Google's sign-in page.

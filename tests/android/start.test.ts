@@ -93,7 +93,7 @@ phoneTest('after Android ended the whole app, the page and the video are there a
   // Nobody expects a sound now.
   await pause(1000);
   assert.deepEqual(await phone.video.evaluate('[video.paused, played]'), [true, 0]);
-  await phone.video.evaluate('void video.play()');
+  await phone.video.touch('#play');
   await until(async () => (await playing(phone)).played > 0.5, 'the video to go on');
 }, { site: (request) => player(request) ?? site(request), minutes: 2 });
 

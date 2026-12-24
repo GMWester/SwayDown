@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readPng, strangeEdges } from '../packaging/picture.ts';
 import { large, pinch, showsVideo, shrink, small, swipe } from './fingers.ts';
 import { html, NO_PHOTOS, NO_TURNING, pause, phoneTest, shell, until, type Phone } from './harness.ts';
-import { site, playing, watch } from './player.ts';
+import { onlySound, playing, site, watch } from './player.ts';
 
 /** The video, as the phone decodes it. */
 const GREEN = [2, 159, 66] as const;
@@ -169,7 +169,7 @@ phoneTest('otherwise the page keeps clear of the bars and of the keyboard', asyn
 phoneTest('the display stays on for a video, and goes dark when only the sound is left', async (phone) => {
   const dark = async () => /mWakefulness=(Asleep|Dozing)/.test(await shell('dumpsys power | grep mWakefulness='));
   // A floating video is there to be seen, too.
-  await phone.turn('Floating window');
+  await onlySound(phone);
   await watch(phone, '/watch?v=first&loop');
   await shell('svc power stayon false; settings put system screen_off_timeout 5000');
   try {

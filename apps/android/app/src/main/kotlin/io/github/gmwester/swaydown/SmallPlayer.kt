@@ -17,6 +17,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isInvisible
+import androidx.core.view.isVisible
 import kotlin.math.abs
 
 /** The bar of the small player: what plays, pause, and close. The video itself is drawn above it by the layer. */
@@ -72,6 +73,7 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
     fun tell() {
         title.text = sound.title ?: pages.watch.title
         channel.text = sound.channel
+        channel.isVisible = sound.channel != null
         pause.setImageResource(if (sound.moving) R.drawable.pause else R.drawable.play)
         pause.contentDescription = context.getString(if (sound.moving) R.string.pause else R.string.play)
         removeCallbacks(tick)

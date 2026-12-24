@@ -79,6 +79,14 @@ phoneTest('links to YouTube in other apps open where they belong, also those mea
   await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/@name'`), 'the channel');
   await until(async () => !(await isLarge(phone)), 'the video to make room');
   assert.equal((await playing(phone)).paused, false);
+  // Also when a video fills the whole display.
+  await send('vnd.youtube:dQw4w9WgXcQ');
+  await until(() => isLarge(phone), 'the video to be large');
+  await phone.video.tap('#full');
+  await until(() => phone.video.evaluate('Boolean(document.fullscreenElement)'), 'full screen');
+  await send('https://www.youtube.com/@another');
+  await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/@another' && !document.hidden`), 'the other channel');
+  await until(() => phone.video.evaluate('!document.fullscreenElement'), 'the end of full screen');
 
   // SwayDown was not running at all.
   await shell(`am force-stop ${PACKAGE}`);
