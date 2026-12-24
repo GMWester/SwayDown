@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { isLarge, large, showsVideo, shrink, small, swipe } from './fingers.ts';
 import { tapAt } from './glass.ts';
-import { html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+import { displaySize, html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { readPng } from '../packaging/picture.ts';
 import { player, playing, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
@@ -112,6 +112,9 @@ phoneTest('a paused video is still to be seen when the app comes back, large and
   };
   await comeBack();
   await until(() => showsVideo(phone, { x: x * 0.5, y }), 'the large video');
+  // All of its page, not only the video.
+  const [width, height] = await displaySize();
+  assert.ok(readPng(await phone.photo()).at(Math.round(width * 0.9), Math.round(height * 0.7)).every((part) => part > 200), 'the page below the video');
   await shrink(phone);
   await comeBack();
   await until(async () => {

@@ -233,7 +233,6 @@ class MainActivity : ComponentActivity(), Pages.Window {
     /** For `adb shell dumpsys activity`, when something is not where it should be. */
     override fun dump(before: String, to: FileDescriptor?, writer: PrintWriter, words: Array<out String>?) {
         super.dump(before, to, writer, words)
-        words?.let { if (it.contains("try")) writer.println("Tried ${above.attempt(it.last())}") }
         writer.println("${before}SwayDown: video ${pages.shown}, fills ${pages.watch.fullScreen}, window fills $fullScreen, at ${pages.watch.place}, ${layer.told()}")
     }
 

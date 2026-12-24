@@ -116,7 +116,11 @@ class Page(private val app: SwayDown, val role: Role) :
     /** How often in a row uBlock Origin was late. */
     private var late = 0
     private var painted = false
-    private var moving = false
+
+    /** The picture of its video is moving. */
+    var moving = false
+        private set
+
     private var picture: Pair<Int, Int>? = null
 
     var fullScreen = false

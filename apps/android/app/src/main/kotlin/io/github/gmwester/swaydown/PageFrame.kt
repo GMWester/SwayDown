@@ -83,32 +83,25 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     }
 
     /**
-     * The engine puts a page to sleep and wakes it by what it draws on, which comes and goes with the window.
-     * Only the upper page's stays. When it comes back unasked for, its picture is black until something on it
-     * moves. So the engine is told the same as of the lower page.
+     * The engine puts a page to sleep and wakes it by the place it draws on, which comes and goes with the
+     * window. Only the upper page's stays. So the engine is told the same of it as of the lower page's, or a
+     * paused video would come back black, with all of its page.
      */
     private fun tell(there: Boolean) {
-        if (!cure) return
         val picture = view.getChildAt(0) as? TextureView ?: return
         val place = picture.surfaceTexture ?: return
         val engine = picture.surfaceTextureListener ?: return
         if (there) engine.onSurfaceTextureAvailable(place, picture.width, picture.height) else engine.onSurfaceTextureDestroyed(place)
     }
 
-    /** The other page can be drawn on again, which takes the picture of this one away. */
+    /**
+     * Once more, as soon as the lower page can be drawn on again, a moment after the window has come. A video
+     * that moves renews its picture by itself.
+     */
     fun drawAgain() {
+        if (page.moving) return
         tell(there = false)
         tell(there = true)
-    }
-
-    var cure = true
-
-    fun attempt(what: String): String {
-        if (what == "with" || what == "without") cure = what == "with"
-        val picture = view.getChildAt(0) as? TextureView ?: return "no picture"
-        val map = picture.getBitmap(picture.width / 8, picture.height / 8) ?: return "nothing inside"
-        fun dot(down: Int) = "%08x".format(map.getPixel(map.width / 4, map.height * down / 100))
-        return "$what: video ${dot(15)}, page ${dot(45)} ${dot(80)}"
     }
 
     fun takeFocus() = view.requestFocus()
