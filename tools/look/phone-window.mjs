@@ -8,6 +8,7 @@ import { extname, join } from 'node:path';
 import { createRequire } from 'node:module';
 import { defaultChoice } from '../../packages/core/src/choices.ts';
 import { defaultSettings } from '../../packages/core/src/settings.ts';
+import { ownColors, paletteFor } from '../../packages/core/src/themes.ts';
 import { readOptions } from '../../packages/core/src/video-options.ts';
 import { dubbed } from '../../tests/fixtures/info.ts';
 
@@ -30,6 +31,11 @@ const item = (id, title, more) => ({
   problem: null, note: null, interrupted: false, file: 'content://x', bytes: 146_000_000, savedAt: 1, picture: null, subtitles: [], sounds: [], position: 0, playlist: null, place: null, missing: false, ...more,
 });
 const base = { platform: 'android', dark: true, colors: null, onScreen: null, subject: { state: 'none' }, downloads: [], paused: null, heldUp: 0, settings, places: { downloads: 'Movies/SwayDown' }, versions: { downloader: '2026.12.12' } };
+/** The same in a theme. */
+const wearing = (state, look) => {
+  const palette = paletteFor(look);
+  return { ...state, dark: palette.dark, colors: ownColors(palette), settings: { ...settings, look } };
+};
 const states = {
   video: { ...base, section: 'download', subject: video },
   looking: { ...base, section: 'download', subject: { state: 'looking', at: 'video' } },
@@ -50,6 +56,9 @@ const states = {
     ],
   },
   settings: { ...base, section: 'settings' },
+  black: wearing({ ...base, section: 'settings' }, { theme: 'black', colors: settings.look.colors }),
+  own: wearing({ ...base, section: 'settings' }, { theme: 'custom', colors: { background: '#fff4e0', boxes: '#ffe3b8', text: '#3b2500', accent: '#c2410c' } }),
+  'black-video': wearing({ ...base, section: 'download', subject: video }, { theme: 'black', colors: settings.look.colors }),
   empty: { ...base, section: 'downloads' },
 };
 
