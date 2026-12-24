@@ -22,7 +22,7 @@ test('it can reach nobody', () => {
 });
 
 test('GitHub shows the key to nothing but the step that signs, and that runs nobody else\'s code', () => {
-  const workflow = readFileSync(new URL('../../.github/workflows/android.yml', import.meta.url), 'utf8');
+  const workflow = readFileSync(new URL('../../.github/workflows/android.yml', import.meta.url), 'utf8').replaceAll('\r', '');
   const steps = workflow.split(/\n {6}- /);
   const given = steps.filter((step) => /\$\{\{ *secrets\.SWAYDOWN_KEY *\}\}/.test(step));
   assert.equal(given.length, 1);

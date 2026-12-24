@@ -94,6 +94,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      # The server these come from turns GitHub away when it is asked too often.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-examine-${{ hashFiles('apps/android/**/*.gradle.kts', 'apps/android/gradle/wrapper/*.properties') }}
+          restore-keys: |
+            gradle-examine-
+            gradle-
       # Calls that an older Android does not have, for example.
       - working-directory: apps/android
         run: |

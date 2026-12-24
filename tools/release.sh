@@ -3,7 +3,7 @@
 # tried them, and gives them the names they have on the releases page. It builds nothing.
 #
 #   tools/release.sh COMMIT    both runs must be of this commit and green from end to end
-#   tools/release.sh newest    whatever is there, to see whether a release would work
+#   tools/release.sh newest    the last ones that are green, to see whether a release would work
 #
 # For GitHub's machines: needs GH_TOKEN, GITHUB_REPOSITORY and ANDROID_HOME.
 set -euo pipefail
@@ -13,8 +13,8 @@ out=release/files
 rm -rf "$out" && mkdir -p "$out"
 
 run_of() {
-  local which='.status == "completed" and .conclusion != "cancelled"'
-  [ "$wanted" = newest ] || which=".head_sha == \"$wanted\" and .conclusion == \"success\""
+  local which='.conclusion == "success"'
+  [ "$wanted" = newest ] || which="$which and .head_sha == \"$wanted\""
   local found
   found=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?per_page=100" -q "[.workflow_runs[] | select($which)][0].id // empty")
   [ -n "$found" ] || { echo "::error::There is no green run of $1 for $wanted" >&2; return 1; }
@@ -31,9 +31,9 @@ take "$build" SwayDown-win-arm64
 # Only updaters read these.
 rm -f "$out"/*.blockmap
 
-phone=$(run_of android.yml)
-echo "Android from run $phone"
-if take "$phone" SwayDown-android; then
+phone=$(run_of android.yml) || [ "$wanted" = newest ]
+echo "Android from run ${phone:-, none yet}"
+if [ -n "$phone" ] && take "$phone" SwayDown-android; then
   apk="$out/SwayDown-$version-android.apk"
   mv "$out"/SwayDown-arm64-v8a.apk "$apk"
   tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
