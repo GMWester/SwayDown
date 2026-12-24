@@ -1,6 +1,7 @@
 // What the downloads need, from the app: files, programs, and the person's folder.
 
 import type { Finished, Host, Kept, RunOptions } from '../../../packages/downloads/src/host.ts';
+import type { DownloadItem } from '../../../packages/downloads/src/queue.ts';
 import browser, { type Port } from './browser.ts';
 
 /** Every question has a number, and its answers have the same. */
@@ -20,6 +21,14 @@ export interface About {
   downloader: { path: string; version: string };
 }
 
+/** A saved video as the app's player needs it. */
+export interface SavedVideo extends Pick<DownloadItem, 'id' | 'title' | 'channel' | 'seconds' | 'label' | 'picture' | 'position' | 'chapters' | 'playlist'> {
+  file: string;
+  /** What comes after and before it in its playlist. */
+  next: string | null;
+  previous: string | null;
+}
+
 export interface AppHost extends Host {
   about(): Promise<About>;
   /** Takes an archive apart. */
@@ -28,6 +37,10 @@ export interface AppHost extends Host {
   nameOf(folder: string): Promise<string>;
   /** What a notification says about the downloads, and whether they have to go on without anybody looking. */
   busy(now: { active: number; title: string; done: number; total: number; saved: number }): Promise<void>;
+  /** The saved videos, for the app's own player and its list without internet. */
+  saved(list: SavedVideo[]): Promise<void>;
+  /** Plays one of them. */
+  watch(id: string): Promise<void>;
   /** Lets somebody pick another folder. Null when they changed their mind. */
   pickFolder(): Promise<string | null>;
   /** Hands a saved video to another app. */
@@ -100,6 +113,8 @@ export function appHost(line: Port<object, Answer> = browser.runtime.connectNati
     unpack: (path, folder) => ask('unpack', { path, folder }),
     nameOf: (folder) => ask('nameOf', { folder }),
     busy: (now) => ask('busy', now),
+    saved: (list) => ask('saved', { list }),
+    watch: (id) => ask('watch', { which: id }),
     pickFolder: () => ask('pickFolder'),
     openElsewhere: (path) => ask('openElsewhere', { path }),
     picture: (path) => ask('picture', { path }),

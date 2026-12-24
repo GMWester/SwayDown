@@ -1,5 +1,6 @@
 // SwayDown's Download button on YouTube's pages for phones: under a video, beside a Short, and on top of a
-// playlist. Each looks like YouTube's own buttons next to it.
+// playlist. Beside YouTube's search it leads to everything that was downloaded. Each looks like YouTube's own
+// buttons next to it.
 
 import { ownButton } from './own-button.ts';
 
@@ -7,11 +8,15 @@ interface Place {
   /** YouTube's own row of buttons, on the pages where the address begins like this. */
   row: string;
   path: string;
+  /** It is not about the page, but leads to all downloads. */
+  all?: true;
   css: string;
   put(row: Element, element: HTMLElement): void;
 }
 
 const COMMON = `
+  /* YouTube's bar on top lets touches through wherever it has no button of its own. */
+  :host { pointer-events: auto; }
   button { border: 0; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; font: 500 12px/16px Roboto, Arial, sans-serif; }
   button:focus-visible { outline: 2px solid currentColor; }
   svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 62; stroke-linecap: round; stroke-linejoin: round; }
@@ -31,7 +36,7 @@ const PLACES: Place[] = [
     // YouTube's own are 48 wide as well and overlap a little.
     css: `
       :host { display: block; flex: none; width: 48px; height: 48px; margin-right: -7px; color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, currentColor)); }
-      button { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border-radius: 50%; background: none; font-size: 0; }
+      button { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 0; border-radius: 50%; background: none; font-size: 0; }
       button:active { background: color-mix(in srgb, currentColor 12%, transparent); }
       /* No room in the row: a line of its own below it. */
       :host([below]) { width: auto; height: auto; margin: 2px 16px 10px; }
@@ -59,10 +64,24 @@ const PLACES: Place[] = [
     path: '/playlist',
     css: `
       :host { display: block; flex: none; width: 40px; height: 40px; margin-right: 8px; color: var(--yt-sys-color-baseline--overlay-text-primary, #fff); }
-      button { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 0; }
+      button { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 0; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 0; }
       button:active { background: color-mix(in srgb, currentColor 28%, transparent); }
     `,
     put: beforeLast,
+  },
+  {
+    row: '.mobile-topbar-header-content:has(> .topbar-button-search-button)',
+    path: '/',
+    all: true,
+    css: `
+      :host { display: block; flex: none; width: 48px; height: 48px; margin-left: auto; color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, currentColor)); }
+      button { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 0; border-radius: 50%; background: none; font-size: 0; }
+      button:active { background: color-mix(in srgb, currentColor 12%, transparent); }
+    `,
+    put: (row, element) => {
+      const search = row.querySelector('.topbar-button-search-button')!;
+      if (search.previousElementSibling !== element) search.before(element);
+    },
   },
 ];
 
@@ -70,8 +89,12 @@ const PLACES: Place[] = [
 const SETTLE = 200;
 
 /** Puts the buttons into YouTube's pages, and again whenever it rebuilds them. */
-export function phoneButtons(download: (address: string) => void): void {
-  const buttons = PLACES.map((place) => ({ ...place, element: ownButton(COMMON + place.css, 'Download', () => download(location.href)).element }));
+export function phoneButtons(download: (address: string) => void, showAll: () => void): void {
+  const buttons = PLACES.map((place) => {
+    const { element, button } = ownButton(COMMON + place.css, place.all ? 'Downloads' : 'Download', () => (place.all ? showAll() : download(location.href)));
+    if (place.all) button.title = button.ariaLabel = 'Downloads in SwayDown';
+    return { ...place, element };
+  });
   let settling = 0;
 
   const placeAll = () => {

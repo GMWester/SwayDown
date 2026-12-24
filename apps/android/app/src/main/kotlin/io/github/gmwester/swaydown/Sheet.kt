@@ -78,7 +78,7 @@ class Sheet(activity: Activity, private val page: DownloadPage) : FrameLayout(ac
                 box.translationY = max(height, resources.displayMetrics.heightPixels).toFloat()
             }
             view.requestFocus()
-            slide(0f) {}
+            slide(0f, ::arrived)
         } else {
             leaving = true
             slide(box.height.toFloat()) {
@@ -96,6 +96,9 @@ class Sheet(activity: Activity, private val page: DownloadPage) : FrameLayout(ac
         val animate = box.animate().translationY(to).setDuration(TIME).setInterpolator(DecelerateInterpolator(1.6f))
         animate.setUpdateListener { shadeBy() }.withEndAction { then() }.start()
     }
+
+    /** The page learns where on the display it is only when something is laid out. Screen readers go by it. */
+    private fun arrived() = view.requestLayout()
 
     private fun shadeBy() {
         shade.alpha = DARKEST * (1 - (box.translationY / max(1, box.height)).coerceIn(0f, 1f))
@@ -161,7 +164,7 @@ class Sheet(activity: Activity, private val page: DownloadPage) : FrameLayout(ac
                     tracker.recycle()
                     speed = null
                     val goes = event.actionMasked == MotionEvent.ACTION_UP && (fast > FAST || (translationY > height * FAR && fast > -FAST))
-                    if (goes) page.show(false) else if (abs(translationY) > 0) slide(0f) {}
+                    if (goes) page.show(false) else if (abs(translationY) > 0) slide(0f, ::arrived)
                 }
             }
             return true

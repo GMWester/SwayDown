@@ -52,6 +52,8 @@ export interface DownloadItem {
   picture: string | null;
   subtitles: { label: string; language: string; file: string }[];
   sounds: Sound[];
+  /** Where its chapters begin, in seconds. */
+  chapters: number[];
   /** Where the person stopped watching, in seconds. */
   position: number;
   playlist: string | null;
@@ -179,6 +181,7 @@ export class DownloadQueue {
       picture: null,
       subtitles: [],
       sounds: [],
+      chapters: [],
       position: 0,
       playlist: request.playlist ?? null,
       place: request.number?.place ?? null,
@@ -427,6 +430,7 @@ export class DownloadQueue {
         bytes,
         note: missing.length ? `YouTube did not give out these subtitles: ${missing.join(', ')}` : null,
         missing: false,
+        chapters: options.chapters.map(({ start }) => start),
         sounds: inputs
           .filter(({ kind }) => kind === 'audio')
           .map(({ label, language, codec }) => ({ label: label ?? '', language: language ?? '', playable: codec !== 'Dolby' })),
@@ -541,6 +545,7 @@ async function load(host: QueueOptions['host'], file: string): Promise<Entry[]> 
         ...entry,
         // Lists from before these existed.
         sounds: entry.sounds ?? [],
+        chapters: entry.chapters ?? [],
         playlist: entry.playlist ?? null,
         place: entry.place ?? null,
         file: entry.file && (await host.recall(entry.file)),

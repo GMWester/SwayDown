@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     private lateinit var root: FrameLayout
     private lateinit var below: PageFrame
     private lateinit var above: PageFrame
+    private lateinit var saved: SavedFrame
     private lateinit var layer: WatchLayer
     private lateinit var sheet: Sheet
     private var picked: (Uri?) -> Unit = {}
@@ -64,6 +65,8 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         super.onCreate(before)
         below = PageFrame(this, pages.browse, fills = { fill(it, pages.browse) }, moves = ::stand, drawable = ::drawable)
         above = PageFrame(this, pages.watch, fills = { fill(it, pages.watch) }, moves = ::stand, touches = { layer.answered(it) })
+        saved = SavedFrame(this, pages.saved, fills = { fill(it, pages.saved) }, moves = ::stand, touches = { layer.answered(it) })
+        above.addView(saved, MATCH_PARENT, MATCH_PARENT)
         layer = WatchLayer(above, pages, uncovers = ::bars)
         sheet = Sheet(this, (application as SwayDown).downloads)
         root = FrameLayout(this).apply {
@@ -149,6 +152,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         }
         below.attach()
         above.attach()
+        saved.attach(true)
         pages.window = this
         (application as SwayDown).downloads.window = this
     }
@@ -161,6 +165,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         (application as SwayDown).downloads.window = null
         below.leave()
         above.leave()
+        saved.attach(false)
     }
 
     override fun onDestroy() {
@@ -175,7 +180,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         if (isInPictureInPictureMode) return
         look()
         // Two apps on one display are often wider than high without anybody having turned the phone.
-        val ready = pages.shown == Shown.LARGE && pages.watch.wide && pages.watch.place != null && !isInMultiWindowMode
+        val ready = pages.shown == Shown.LARGE && pages.stage.wide && pages.stage.place != null && !isInMultiWindowMode
         follow(turning.window(changed.orientation == Configuration.ORIENTATION_LANDSCAPE, ready))
     }
 
@@ -186,7 +191,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
             Held.AS_THE_PHONE -> requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             null -> {}
         }
-        if (wish.full != null) pages.watch.fillDisplay(wish.full)
+        if (wish.full != null) pages.stage.fillDisplay(wish.full)
     }
 
     /** Whether this device stands sideways when its display says it is upright. */
@@ -225,8 +230,8 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     override fun pickFolder(then: (Uri?) -> Unit) {
         picked = then
-        // Some devices have nothing to pick a folder with.
-        runCatching { folders.launch(null) }.onFailure { then(null) }
+        // It begins where the videos are. Some devices have nothing to pick a folder with.
+        runCatching { folders.launch(Shelf.BEGIN) }.onFailure { then(null) }
     }
 
     override fun mayWrite(then: () -> Unit) {
@@ -276,6 +281,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         super.onPictureInPictureModeChanged(now, changed)
         (application as SwayDown).diary.note(if (now) "The video floats above other apps" else "The video no longer floats")
         below.isInvisible = now
+        saved.floats(now)
         if ((application as SwayDown).downloads.open) sheet.isInvisible = now
         if (now) above.takeFocus()
         layer.bar.isInvisible = now || pages.shown != Shown.SMALL
@@ -289,7 +295,8 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     /** For `adb shell dumpsys activity`, when something is not where it should be. */
     override fun dump(before: String, to: FileDescriptor?, writer: PrintWriter, words: Array<out String>?) {
         super.dump(before, to, writer, words)
-        writer.println("${before}SwayDown: video ${pages.shown}, fills ${pages.watch.fullScreen}, window fills $fullScreen, at ${pages.watch.place}, window for downloads ${if ((application as SwayDown).downloads.open) "open" else "closed"}, ${layer.told()}")
+        writer.println("${before}SwayDown: video ${pages.shown}, fills ${pages.stage.fullScreen}, window fills $fullScreen, at ${pages.stage.place}, window for downloads ${if ((application as SwayDown).downloads.open) "open" else "closed"}, ${layer.told()}")
+        writer.println("${before}SwayDown plays: ${pages.saved.told()}")
     }
 
     /** The small player stands on YouTube's bar at the bottom, or on the phone's own when YouTube shows none. */
@@ -307,7 +314,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     }
 
     /** A page's video wants the whole display, or no longer. */
-    private fun fill(yes: Boolean, page: Page) {
+    private fun fill(yes: Boolean, page: Stage) {
         if (fullScreen == yes) return
         fullScreen = yes
         val edges = WindowCompat.getInsetsController(window, root)
@@ -338,6 +345,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         window.decorView.setBackgroundColor(getColor(R.color.background))
         below.look()
         above.look()
+        saved.look()
         layer.bar.look()
     }
 

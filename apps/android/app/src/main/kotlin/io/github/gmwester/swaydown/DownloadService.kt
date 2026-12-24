@@ -35,8 +35,10 @@ class DownloadService : Service() {
         awake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SwayDown:downloading").apply { setReferenceCounted(false) }
         @Suppress("DEPRECATION")
         online = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "SwayDown:downloading").apply { setReferenceCounted(false) }
-        val busy = latest ?: return stopSelf()
-        ServiceCompat.startForeground(this, ON_THEIR_WAY, about(this, busy), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
+        // Android ends an app whose service does not show itself, also when there is nothing left to do by now.
+        ServiceCompat.startForeground(this, ON_THEIR_WAY, about(this, latest), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
+        running = this
+        if (latest.active == 0) return stopSelf()
         awake.acquire(A_DAY)
         online.acquire()
     }
@@ -54,6 +56,7 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        running = null
         if (online.isHeld) online.release()
         if (awake.isHeld) awake.release()
         super.onDestroy()
@@ -65,21 +68,20 @@ class DownloadService : Service() {
         private const val SAVED = 3
         private const val A_DAY = 24 * 3600_000L
 
-        /** Before the service has begun, and while it goes on. */
-        private var latest: Busy? = null
+        private var latest = Busy(0, "", 0, 0, 0)
+        private var running: DownloadService? = null
 
         /** Something about the downloads is new. */
         fun tell(app: SwayDown, busy: Busy) {
-            val before = latest
-            latest = busy.takeIf { it.active > 0 }
+            val before = latest.active
+            latest = busy
             val notes = app.getSystemService(NotificationManager::class.java)
-            val service = Intent(app, DownloadService::class.java)
             when {
-                busy.active > 0 && before == null -> {
+                busy.active > 0 && before == 0 -> {
                     notes.createNotificationChannel(NotificationChannel(CHANNEL, app.getString(R.string.downloads), NotificationManager.IMPORTANCE_LOW))
                     notes.cancel(SAVED)
                     try {
-                        app.startForegroundService(service)
+                        app.startForegroundService(Intent(app, DownloadService::class.java))
                     } catch (problem: IllegalStateException) {
                         // Only while the app is on the display. They go on for as long as Android lets them.
                         if (Build.VERSION.SDK_INT < 31 || problem !is ForegroundServiceStartNotAllowedException) throw problem
@@ -87,8 +89,9 @@ class DownloadService : Service() {
                     }
                 }
                 busy.active > 0 -> notes.notify(ON_THEIR_WAY, about(app, busy))
-                before != null -> {
-                    app.stopService(service)
+                before > 0 -> {
+                    // One that has not begun yet sees by itself that there is nothing to do.
+                    running?.stopSelf()
                     // Whoever looks at the app sees it there.
                     if (busy.saved > 0 && app.pages.window == null) notes.notify(SAVED, saved(app, busy))
                 }

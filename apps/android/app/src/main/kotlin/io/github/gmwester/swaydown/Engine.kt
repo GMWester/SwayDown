@@ -246,6 +246,11 @@ class Engine(private val app: SwayDown) {
         beside?.postMessage(JSONObject().put("kind", "look").put("address", address))
     }
 
+    /** How far somebody has watched a saved video, in seconds. */
+    fun watched(id: String, seconds: Double) {
+        beside?.postMessage(JSONObject().put("kind", "watched").put("id", id).put("seconds", seconds))
+    }
+
     /** Something the part in the background should know or do. */
     fun tell(kind: String) = whenReady { beside?.postMessage(JSONObject().put("kind", kind)) }
 

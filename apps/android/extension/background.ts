@@ -13,8 +13,9 @@ browser.runtime.onConnect.addListener((line) => {
   if (line.name === 'window') downloads.connect(line);
 });
 browser.runtime.onMessage.addListener((message) => {
-  const { kind, address } = message as Partial<Wanted>;
-  if (kind === 'download' && address) void downloads.look(address);
+  const wanted = message as Wanted;
+  if (wanted.kind === 'download') void downloads.look(wanted.address);
+  if (wanted.kind === 'downloads') void downloads.showDownloads();
 });
 
 // One after the other, should somebody flick a switch faster than this works.
@@ -26,6 +27,7 @@ app.onMessage.addListener((message) => {
     case 'stopDownloads': return void downloads.open().then(({ downloads: { queue } }) => queue.cancelAll());
     case 'pauseDownloads': return void downloads.open().then(({ downloads: { queue } }) => queue.rest());
     case 'showDownloads': return void downloads.showDownloads();
+    case 'watched': return void downloads.open().then(({ downloads: { queue } }) => queue.setPosition(message.id, message.seconds));
   }
   last = last.then(() => use(message)).catch((error) => console.error('SwayDown could not set up its page scripts', error));
 });

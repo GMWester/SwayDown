@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -26,7 +25,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import kotlin.math.max
 
 /**
  * Does what SwayDown's downloads cannot do themselves, which run in the extension's background: files,
@@ -70,6 +68,17 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
                     "busy" -> main.post {
                         DownloadService.tell(app, Busy(question.getInt("active"), question.getString("title"), question.getLong("done"), question.getLong("total"), question.getInt("saved")))
                         if (question.getInt("active") > 0) app.downloads.window?.mayTell()
+                        answer("value", null)
+                    }
+                    "saved" -> main.post {
+                        app.saved.tell(question.getJSONArray("list"))
+                        answer("value", null)
+                    }
+                    "watch" -> main.post {
+                        app.saved.find(question.getString("which"))?.let {
+                            app.downloads.show(false)
+                            app.pages.openSaved(it)
+                        }
                         answer("value", null)
                     }
                     "pickFolder" -> main.post { pickFolder { answer("value", it) } }
@@ -153,11 +162,8 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
 
     /** Small enough for a list, as an address that holds all of it. */
     private fun picture(file: File): String? {
-        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.path, size)
-        val small = BitmapFactory.Options().apply { inSampleSize = max(1, size.outWidth / WIDE).takeHighestOneBit() }
         val bytes = ByteArrayOutputStream()
-        BitmapFactory.decodeFile(file.path, small)?.compress(Bitmap.CompressFormat.JPEG, 85, bytes) ?: return null
+        smallPicture(file.path, WIDE)?.compress(Bitmap.CompressFormat.JPEG, 85, bytes) ?: return null
         return "data:image/jpeg;base64,${Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)}"
     }
 

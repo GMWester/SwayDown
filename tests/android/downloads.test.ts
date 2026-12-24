@@ -2,76 +2,10 @@
 // the real ones. Only where they would ask YouTube, a stand-in answers.
 
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { after, before } from 'node:test';
-import { startVideoServer } from '../integration/video-server.ts';
+import { answer, asked, choose, inside, MOVIES, OWN, press, saved, says, server, site } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
-import { displaySize, html, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
-import { adb } from './phone.ts';
-import { player, playing, watch } from './player.ts';
-import type { Request } from '../stand-in/internet.ts';
-
-let server: Awaited<ReturnType<typeof startVideoServer>>;
-before(async () => {
-  server = await startVideoServer();
-  const { port } = new URL(server.video().thumbnail!);
-  await adb('reverse', `tcp:${port}`, `tcp:${port}`);
-});
-after(() => server.down());
-
-const MOVIES = '/sdcard/Movies/SwayDown';
-const OWN = `/data/data/${PACKAGE}/files`;
-
-/** YouTube's row of buttons under a video, as far as SwayDown goes by it. Beside it the address of a video that is signed in for. */
-const ROW = `<yt-compactify-video-action-bar-view-model style="display: flex"><button>Subscribe</button>
-  <div class="ytCompactifyVideoActionBarViewModelActionButtons" style="display: flex; flex: 1; justify-content: flex-end"><button style="width: 48px; height: 48px">Like</button><button style="width: 48px; height: 48px">Share</button></div>
-</yt-compactify-video-action-bar-view-model>`;
-const site = (request: Request) => {
-  const page = player(request);
-  const { url } = request;
-  if (page && typeof page.body === 'string') return { ...page, headers: { ...page.headers, 'set-cookie': 'LOGIN_INFO=the-sign-in; Domain=.youtube.com; Path=/; Secure; HttpOnly' }, body: page.body.replace('</h1>', `</h1>${ROW}`) };
-  if (page) return page;
-  return html(`<h1>Start</h1><p><a id="link" href="/watch?v=pressed&pp=tracker" style="display: block; height: 80px">A video</a></p><p>${url.pathname}</p>`, '<meta name="viewport" content="width=device-width">');
-};
-
-/** Puts a newer downloader into the app, which has these answers instead of YouTube's. */
-async function answer(answers: Record<string, unknown> = {}): Promise<void> {
-  const folder = mkdtempSync(join(tmpdir(), 'sway-downloader-'));
-  copyFileSync('tests/android/stand-in-downloader.py', join(folder, '__main__.py'));
-  writeFileSync(join(folder, 'answers.json'), JSON.stringify({ any: server.video(), ...answers }));
-  await shell('rm -rf /data/local/tmp/downloader');
-  await adb('push', folder, '/data/local/tmp/downloader');
-  const to = `${OWN}/downloads/downloader/2099.1.1`;
-  await shell(`mkdir -p ${to} && cp /data/local/tmp/downloader/* ${to}/ && chown -R $(stat -c %u:%g ${OWN}) ${OWN}/downloads && restorecon -R ${OWN}/downloads; rm -rf ${MOVIES}`);
-}
-
-/** What the downloader was asked, and whether it was given an account. */
-const asked = async () => (await shell(`cat ${OWN}/downloads/downloader/2099.1.1/asked.txt`)).trim().split('\n').map((line) => JSON.parse(line) as { address: string; account: string | null });
-
-/** What the media tool in the app says about a file. */
-const inside = async (file: string) => {
-  const said = await shell(`"$(dirname "$(pm path ${PACKAGE} | head -1 | cut -d: -f2)")"/lib/*/libffmpeg.so -hide_banner -i "${file}" 2>&1 || true`);
-  return [...said.matchAll(/Stream #0:\d+(?:\((\w+)\))?: (\w+): (\w+)/g)].map(([, language, kind, codec]) => [kind!.toLowerCase(), codec, language ?? null].join(' '));
-};
-const saved = async () => (await shell(`cd ${MOVIES} 2>/dev/null && find . -type f | sort || true`)).split('\n').filter(Boolean);
-
-/** Presses something in the window by its words. */
-async function press(phone: Phone, words: string): Promise<void> {
-  const mark = `[...document.querySelectorAll('button, label')].find((one) => one.getClientRects().length && one.textContent.trim().startsWith(${JSON.stringify(words)}))`;
-  await until(() => phone.window.evaluate(`Boolean(${mark}?.scrollIntoView({ block: 'center' }) ?? ${mark}) && !${mark}.disabled && (${mark}.id ||= 'pressed-' + Math.random().toString(36).slice(2), true)`), `"${words}" in the window`, 30_000);
-  await phone.window.touch(`#${await phone.window.evaluate<string>(`${mark}.id`)}`);
-}
-const says = (phone: Phone, words: string | RegExp, timeout = 60_000) =>
-  until(() => phone.window.evaluate<string>('document.body.innerText').then((text) => (typeof words === 'string' ? text.includes(words) : words.test(text)) || Promise.reject(new Error(text))), `${words} in the window`, timeout);
-
-/** Opens a video and presses Download below it. */
-async function choose(phone: Phone, address = '/watch?v=first&loop'): Promise<void> {
-  await watch(phone, address);
-  await until(() => phone.video.evaluate(`Boolean(document.querySelector('sway-button')?.isConnected)`), 'the Download button');
-  await phone.video.touch('sway-button');
-}
+import { API, displaySize, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+import { playing } from './player.ts';
 
 phoneTest('the button under a video leads to a finished file with everything in it', async (phone) => {
   await answer();
@@ -174,3 +108,25 @@ phoneTest('a playlist goes into a folder of its own, and what was cut off goes o
   await until(async () => (await saved()).length === 3, 'all three files', 90_000);
   assert.deepEqual(await saved(), [1, 2, 3].map((place) => `./Songs - for the road/${place} - Un vídeo doblado.mkv`));
 }, { site, minutes: 4 });
+
+phoneTest('another folder can be picked, for all downloads from then on, and says so when it is gone', async (phone) => {
+  await answer();
+  await shell(`rm -rf /sdcard/Movies/Elsewhere; mkdir -p /sdcard/Movies/Elsewhere`);
+  await choose(phone);
+  await says(phone, 'Un vídeo doblado');
+  await press(phone, 'Change folder');
+  await phone.tapText('Elsewhere', 30_000);
+  await phone.tapText('Use this folder'.toUpperCase(), 10_000).catch(() => phone.tapText('Use this folder'));
+  await phone.tapText('ALLOW', 10_000).catch(() => phone.tapText('Allow'));
+  await says(phone, 'Movies/Elsewhere');
+  await press(phone, 'Download');
+  const there = async () => (await shell('ls /sdcard/Movies/Elsewhere || true')).trim();
+  await until(async () => (await there()) === 'Un vídeo doblado.mkv', 'the file in the other folder', 60_000);
+  assert.deepEqual(await saved(), []);
+  assert.equal((await inside('/sdcard/Movies/Elsewhere/Un vídeo doblado.mkv'))[0], 'video h264 null');
+
+  await shell('rm -rf /sdcard/Movies/Elsewhere');
+  await phone.window.touch('#tab-download');
+  await press(phone, 'Download');
+  await says(phone, "SwayDown isn't allowed to save in that folder. Choose another one.");
+}, { site, minutes: 4, unless: API < 29 && 'an older window for picking folders' });

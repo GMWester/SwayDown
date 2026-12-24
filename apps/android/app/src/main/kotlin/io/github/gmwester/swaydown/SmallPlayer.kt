@@ -71,7 +71,7 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
 
     /** What plays has changed. */
     fun tell() {
-        title.text = sound.title ?: pages.watch.title
+        title.text = sound.title ?: pages.stage.title
         channel.text = sound.channel
         channel.isVisible = sound.channel != null
         pause.setImageResource(if (sound.moving) R.drawable.pause else R.drawable.play)

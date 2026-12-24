@@ -2,7 +2,9 @@
 // pressed. The downloads go on whether it is open or not.
 
 import type { Port } from './browser.ts';
+import { neighbours } from '../../../packages/downloads/src/shelves.ts';
 import { openDownloads, type PhoneDownloads } from './downloads.ts';
+import type { SavedVideo } from './host.ts';
 import type { FromWindow, PhoneActions, PhoneState, Section, ToWindow } from './window-messages.ts';
 
 /** News comes many times a second while something is on its way. */
@@ -22,6 +24,8 @@ export class DownloadWindow {
   #telling: ReturnType<typeof setTimeout> | undefined;
   #noting: ReturnType<typeof setTimeout> | undefined;
   #active = 0;
+  /** What the app was told of saved videos last. */
+  #saved = '';
   /** Since when a row of downloads is going on. */
   #since = 0;
 
@@ -34,10 +38,13 @@ export class DownloadWindow {
     this.#phone ??= openDownloads(() => {
       this.#tell();
       this.#note();
+      this.#tellSaved();
     }).then(async (phone) => {
       this.#ready = phone;
       this.#folder = await phone.host.nameOf(phone.downloads.folder);
+      await phone.downloads.queue.checkFiles();
       this.#tell();
+      this.#tellSaved();
       return phone;
     });
     return this.#phone;
@@ -85,6 +92,7 @@ export class DownloadWindow {
   }
 
   #actions({ host, downloads, settings }: PhoneDownloads): PhoneActions {
+    const this_ = this;
     const { queue } = downloads;
     const show = (section: Section) => {
       this.#section = section;
@@ -113,7 +121,9 @@ export class DownloadWindow {
       retryDownload: (id, useAccount) => queue.retry(id, useAccount ? { useAccount } : {}),
       forgetDownload: (id) => queue.remove(id),
       async watchDownload(id) {
-        await this.showDownload(id);
+        await queue.checkFiles();
+        this_.#tellSaved();
+        if (!downloads.find(id)?.missing) await host.watch(id);
       },
       async showDownload(id) {
         const file = downloads.find(id)?.file;
@@ -155,6 +165,22 @@ export class DownloadWindow {
       section: this.#section,
       versions: { downloader: updates.version },
     };
+  }
+
+  /** Gives the app the list of what can be watched, whenever that is another one. */
+  #tellSaved(): void {
+    if (!this.#ready) return;
+    const all = this.#ready.downloads.queue.list();
+    const saved = all.flatMap((item): SavedVideo[] => {
+      if (item.state !== 'done' || !item.file || item.missing) return [];
+      const { before, after } = neighbours(item, all);
+      const { id, title, channel, seconds, label, picture, position, chapters, playlist, file } = item;
+      return [{ id, title, channel, seconds, label, picture, position, chapters, playlist, file, next: after?.id ?? null, previous: before?.id ?? null }];
+    });
+    const text = JSON.stringify(saved);
+    if (text === this.#saved) return;
+    this.#saved = text;
+    void this.#ready.host.saved(saved);
   }
 
   /** Tells the app, at once when something begins or ends, and otherwise now and then. */

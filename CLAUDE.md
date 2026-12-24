@@ -27,10 +27,12 @@ an account, background play, plain share links and themes. What it has to do, an
 - `apps/desktop/src/main`: the app itself. `preload`: the two openings between pages and the app.
   `ui`: the bar with the player and library (`bar.tsx`) and the panel (`panel.tsx`), in Preact.
 - `apps/desktop/src/shared/contract.ts`: all the pages are told and may ask for.
+- `packages/window/src`: the window for downloads, in Preact, for the desktop's panel and for the phone.
 - `apps/android`: the Android app. `extension` is SwayDown's own part beside the page and uses the
-  scripts in `packages/page`. `Addresses.kt` has the rules of the desktop's `navigation.ts`, and
+  scripts in `packages/page`. Its background runs `packages/downloads`; what those need, `Host.kt` does. `Addresses.kt` has the rules of the desktop's `navigation.ts`, and
   `tests/fixtures/addresses.json` holds both to them.
 - `tests/stand-in/internet.ts`: answers in place of the internet, for the desktop and the phone tests.
+- `tools/android/programs.mjs`: Python with yt-dlp, QuickJS and ffmpeg for the Android app (`Tools.kt`).
 - `tools`: fetch or build what is bundled. `build/` holds the results and is not in git.
 
 ## Commands
@@ -40,7 +42,8 @@ npm run check               types and unit tests, a few seconds
 npm run test:app            the real app against a stand-in internet, about 40 s
 npm run test:integration    the real downloader and media tool against a local server
 npm start                   the app, with its data in .swaydown-dev/
-npm run build:android       uBlock Origin and SwayDown's extension into the Android app, then
+npm run build:android       uBlock Origin, the programs and SwayDown's extension into the Android app
+                            (needs Android's NDK, in ANDROID_NDK_HOME or ANDROID_HOME/ndk), then
                             cd apps/android && ./gradlew testDebugUnitTest assembleRelease
 npm run test:phone          the finished Android app on the phone or virtual phone that is connected
 ```
@@ -57,7 +60,10 @@ slower: `PHONE_PATIENCE=12`. `tools/android/start-phone.sh` starts one where the
 installed) says whether YouTube's own phone page still does what SwayDown relies on, with a video of ours.
 
 `adb shell dumpsys activity io.github.gmwester.swaydown.test/io.github.gmwester.swaydown.MainActivity`
-says where the app thinks everything is, and how it took the last touch.
+says where the app thinks everything is, how it took the last touch, and what its own player does.
+
+`node apps/android/build.mjs && node tools/look/phone-window.mjs <folder>` takes pictures of the phone's
+window for downloads with made-up news.
 
 GitHub builds all six desktop versions and tries each on a real machine of its kind. It tries the
 Android app on virtual phones with Android 8, 14, 16 and 17, and half an hour in deep sleep. Changing
@@ -99,6 +105,15 @@ the last line of `look.yml` lets it look at the real YouTube in the app, with ph
   no calls for new frames, so `off-screen.ts` makes them.
 - Android: the engine puts a page to sleep and wakes it by the place it draws on. The upper page's stays when
   the window goes, so `tell` in `PageFrame.kt` says it by hand. Without that a paused video comes back black.
+- Android: programs only run from the folder with the app's libraries, and Android puts there only what is
+  called `lib….so`. Python finds its parts under their own names through links (`Tools.prepare`).
+- Android: programs are built with Android's own NDK. Those built with others use system calls for which
+  Android ends an app's programs on Intel processors.
+- Android: a program hears that it is to stop when its input is closed (`python.c`), which also happens when
+  the app is gone. It then ends everything it has started.
+- Android: YouTube's page above and a saved video share the upper layer. Whichever is on is `Pages.stage`.
+- Android: nothing unfinished ever lies among the person's videos. A video is written in the app's own folder
+  and then copied (`Shelf.kt`), so it needs room twice for a moment.
 - Android: anything the engine does for a visible page, it then does in the background too. That is why
   its way of keeping the display on is switched off.
 - Android: uBlock Origin prepares its fixes for a site when it meets it for the first time after it started

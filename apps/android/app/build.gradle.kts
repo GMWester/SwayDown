@@ -46,6 +46,9 @@ dependencies {
     implementation("org.mozilla.geckoview:geckoview:162.0.20261218144139")
     implementation("androidx.activity:activity:1.13.1")
     implementation("androidx.media3:media3-session:1.11.2")
+    implementation("androidx.media3:media3-exoplayer:1.11.2")
+    implementation("androidx.media3:media3-ui:1.11.2")
+    implementation("androidx.recyclerview:recyclerview:1.4.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation(localGroovy())
 }

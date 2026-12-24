@@ -18,6 +18,10 @@ class Pages(private val app: SwayDown) {
     val watch = Page(app, Role.WATCH)
     val all = listOf(browse, watch)
 
+    /** A saved video takes the place of YouTube's page with one. */
+    val saved = SavedPlayer(app)
+    val stage: Stage get() = if (saved.video != null) saved else watch
+
     /** What the page with the video plays. */
     val sound get() = app.player.sounds.getValue(Role.WATCH)
 
@@ -75,14 +79,29 @@ class Pages(private val app: SwayDown) {
         } else {
             app.diary.note("A video was opened")
             resting = false
+            saved.stop()
             watch.go(video)
             show(Shown.LARGE, picture)
         }
     }
 
+    /** Plays a saved video in the place of YouTube's page with one. */
+    fun openSaved(video: Saved) {
+        app.diary.note("A saved video was opened")
+        resting = false
+        if (saved.video == null) {
+            if (watch.fullScreen) watch.session.exitFullScreen()
+            watch.order("pause", null)
+            watch.giveUp()
+        }
+        saved.play(video)
+        show(Shown.LARGE)
+    }
+
     /** Ends the video. Its page stays for the next one, asleep. */
     fun close() {
         app.player.quiet(Role.WATCH)
+        saved.stop()
         watch.giveUp()
         show(Shown.NONE)
     }
@@ -90,8 +109,8 @@ class Pages(private val app: SwayDown) {
     /** Shows the video large, small, or not at all. */
     fun show(now: Shown, picture: String? = null) {
         // One that could not be loaded is nothing to keep an eye on.
-        if (now == Shown.SMALL && watch.missing) return close()
-        if (now != Shown.LARGE && watch.fullScreen) watch.session.exitFullScreen()
+        if (now == Shown.SMALL && saved.video == null && watch.missing) return close()
+        if (now != Shown.LARGE) leaveFullScreen()
         shown = now
         window?.show(now, picture)
         browse.room(if (now == Shown.SMALL) SmallPlayer.HEIGHT else 0f)
@@ -102,7 +121,15 @@ class Pages(private val app: SwayDown) {
     fun wakeSeen() {
         if (window == null) return
         if (browse.session.isOpen) browse.session.setActive(shown != Shown.LARGE)
-        if (watch.session.isOpen) watch.session.setActive(shown != Shown.NONE)
+        if (watch.session.isOpen) watch.session.setActive(shown != Shown.NONE && saved.video == null)
+    }
+
+    /** False if the video does not fill the display. */
+    private fun leaveFullScreen(): Boolean {
+        if (!stage.fullScreen) return false
+        // YouTube's page does more than its own button then.
+        if (stage === watch) watch.session.exitFullScreen() else stage.fillDisplay(false)
+        return true
     }
 
     /** A finger moves the video, and YouTube comes to light below it. */
@@ -135,7 +162,7 @@ class Pages(private val app: SwayDown) {
 
     /** What the back button does. False if there is nothing left to go back to. */
     fun back(): Boolean = when {
-        watch.fullScreen -> { watch.session.exitFullScreen(); true }
+        leaveFullScreen() -> true
         shown == Shown.LARGE -> { show(Shown.SMALL); true }
         browse.fullScreen -> { browse.session.exitFullScreen(); true }
         else -> browse.back()

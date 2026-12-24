@@ -4,7 +4,5 @@ import { phoneButtons } from '../../../packages/page/src/isolated/phone-buttons.
 import browser from './browser.ts';
 import type { Wanted } from './messages.ts';
 
-phoneButtons((address) => {
-  const wanted: Wanted = { kind: 'download', address };
-  void browser.runtime.sendMessage(wanted);
-});
+const ask = (wanted: Wanted) => void browser.runtime.sendMessage(wanted);
+phoneButtons((address) => ask({ kind: 'download', address }), () => ask({ kind: 'downloads' }));

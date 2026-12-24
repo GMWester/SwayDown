@@ -31,14 +31,11 @@ enum class Role {
     WATCH,
 }
 
-/** Where the picture of a video is on its page, in Android's measure, which is also the page's. */
-data class Place(val x: Float, val y: Float, val width: Float, val height: Float)
-
 /** A page of YouTube. A window can come and go without it noticing. */
 @OptIn(ExperimentalGeckoViewApi::class)
 class Page(private val app: SwayDown, val role: Role) :
     GeckoSession.NavigationDelegate, GeckoSession.ProgressDelegate, GeckoSession.ContentDelegate, GeckoSession.PermissionDelegate,
-    WebExtension.MessageDelegate, WebExtension.PortDelegate {
+    WebExtension.MessageDelegate, WebExtension.PortDelegate, Stage {
 
     /** What the page asks of whoever shows it. */
     interface Window {
@@ -108,7 +105,7 @@ class Page(private val app: SwayDown, val role: Role) :
         private set
 
     /** What the page calls itself, without YouTube's name. */
-    var title = ""
+    override var title = ""
         private set
 
     /** SwayDown's part beside the page that is there now. */
@@ -127,15 +124,11 @@ class Page(private val app: SwayDown, val role: Role) :
 
     private var picture: Pair<Int, Int>? = null
 
-    var fullScreen = false
+    override var fullScreen = false
         private set
-
-    /** The shape of the latest video. */
-    var wide = true
+    override var wide = true
         private set
-
-    /** Where its video is, once there is one. */
-    var place: Place? = null
+    override var place: Place? = null
         private set
 
     /** How high YouTube's bar at the bottom is, in Android's measure. */
@@ -206,11 +199,13 @@ class Page(private val app: SwayDown, val role: Role) :
         line?.postMessage(JSONObject().put("kind", "room").put("height", height.toDouble()))
     }
 
-    /** Fills the display with the video, as YouTube's own button does, or leaves it. */
-    fun fillDisplay(on: Boolean) = order("full", on)
+    /** YouTube's own is at the lower edge of the video, and higher up in full screen. */
+    override fun lineHeight() = if (fullScreen) 96f else 44f
 
-    /** Whether a video in full screen may lose its edges to leave no bars. */
-    fun widen(on: Boolean) {
+    /** As YouTube's own button does it. */
+    override fun fillDisplay(on: Boolean) = order("full", on)
+
+    override fun widen(on: Boolean) {
         app.settings.widens = on
         order("fill", on)
     }
@@ -220,15 +215,13 @@ class Page(private val app: SwayDown, val role: Role) :
         line?.postMessage(JSONObject().put("kind", "rest"))
     }
 
-    /** The next chapter of the video, or this one's start and then the one before. */
-    fun chapter(next: Boolean) = order("chapter", next)
+    override fun chapter(next: Boolean) = order("chapter", next)
 
     private fun order(what: String, on: Boolean) {
         line?.postMessage(JSONObject().put("kind", what).put("on", on))
     }
 
-    /** What was pressed on the lock screen, or in the small player. */
-    fun order(what: String, to: Double?) {
+    override fun order(what: String, to: Double?) {
         line?.postMessage(JSONObject().put("kind", "order").put("what", what).apply { if (to != null) put("to", to) })
     }
 
@@ -391,13 +384,19 @@ class Page(private val app: SwayDown, val role: Role) :
         if (line !== port) return
         line = null
         // The page is gone, and its video with it. The next one may bring another.
-        sound.empty()
+        if (role == Role.BROWSE || app.pages.stage === this) sound.empty()
     }
 
     override fun onPortMessage(message: Any, port: WebExtension.Port) {
         if (port !== line) return
         val told = message as? JSONObject ?: return
-        when (told.optString("kind")) {
+        val kind = told.optString("kind")
+        if (role == Role.WATCH && app.pages.stage !== this && kind in setOf("video", "empty", "about", "place")) {
+            // A saved video is on. This one may have begun just then.
+            if (told.optBoolean("playing")) order("pause", null)
+            return
+        }
+        when (kind) {
             "video" -> {
                 val playing = told.optBoolean("playing")
                 video(playing, told.optInt("width"), told.optInt("height"), told.optInt("drawn"), told.optInt("dropped"))
@@ -480,7 +479,7 @@ class Page(private val app: SwayDown, val role: Role) :
         line = null
         drawn(false)
         moves(false)
-        sound.empty()
+        if (role == Role.BROWSE || app.pages.stage === this) sound.empty()
         if (fullScreen) onFullScreen(session, false)
         if (window != null) comeBack(address)
     }

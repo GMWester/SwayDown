@@ -165,8 +165,10 @@ pinching fills them.
 
 ### Downloads
 
-- The Download button under a video, a long press on a thumbnail, and sharing a link to
-  SwayDown open the download window. YouTube's own Download button opens it too.
+- The Download button under a video, beside a Short and on a playlist's page, a long press on
+  a thumbnail, and sharing a link to SwayDown open the download window. An arrow beside
+  YouTube's search leads to everything that was downloaded. (YouTube's phone site has no
+  Download of its own that could lead there, as its scripts show.)
 - Finished files go to `Movies/SwayDown`, or to one folder the person picks, an SD card
   included. Playlists get a folder of their own.
 - Downloads go on with the phone locked, with a notification that shows how far they

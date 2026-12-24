@@ -191,6 +191,9 @@ class Shelf(private val app: SwayDown) {
     companion object {
         /** In the phone's own storage. */
         const val USUAL = "Movies/SwayDown"
+
+        /** Where picking another one begins. */
+        val BEGIN: Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Movies")
         private const val ENDING = ".mkv"
         private const val MKV = "video/x-matroska"
         private const val PRIMARY = "primary"

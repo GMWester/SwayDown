@@ -15,6 +15,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import java.io.ByteArrayOutputStream
+import kotlin.concurrent.thread
 
 /**
  * What the pages play, the way Android's lock screen, headphones and cars know a player. SwayDown's part
@@ -142,6 +143,20 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
             tell()
         }
 
+        /** The same of a saved video, whose picture is a file. */
+        fun saved(title: String, channel: String?, picture: String?, next: Boolean, previous: Boolean) {
+            about(title, channel.orEmpty(), null, next, previous)
+            wanted = picture ?: return
+            thread {
+                val bytes = smallPicture(picture, 640)?.let { ByteArrayOutputStream().apply { it.compress(Bitmap.CompressFormat.JPEG, 85, this) }.toByteArray() } ?: return@thread
+                main.post {
+                    if (wanted != picture) return@post
+                    this.picture = bytes
+                    tell()
+                }
+            }
+        }
+
         /** Asks the page for something. Whether it follows, it tells itself. */
         fun order(what: String, to: Double? = null) {
             interrupted = false
@@ -165,7 +180,7 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
             }
         }
 
-        private fun page() = if (role == Role.WATCH) app.pages.watch else app.pages.browse
+        private fun page(): Stage = if (role == Role.WATCH) app.pages.stage else app.pages.browse
 
         private fun now(moving: Boolean, playing: Boolean) {
             this.moving = moving

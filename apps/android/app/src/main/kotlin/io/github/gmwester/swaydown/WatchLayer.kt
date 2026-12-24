@@ -110,22 +110,22 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
     private val floats get() = frame.activity.isInPictureInPictureMode
 
     /** Where the video is to be seen right now, in dots of the window. */
-    val seen get() = if (pages.watch.fullScreen) large else between(large, small, progress)
+    val seen get() = if (pages.stage.fullScreen) large else between(large, small, progress)
 
     private val large: Box
         get() {
             // In full screen the page puts the picture in the middle.
-            if (pages.watch.fullScreen) return middleBox(shape, frame.width.toFloat(), frame.height.toFloat())
+            if (pages.stage.fullScreen) return middleBox(shape, frame.width.toFloat(), frame.height.toFloat())
             val across = (width - frame.paddingLeft - frame.paddingRight) / density
             // Until there is one: at the top, in the shape most of them have.
-            val place = pages.watch.place ?: Place(0f, 0f, across, across * 9 / 16)
+            val place = pages.stage.place ?: Place(0f, 0f, across, across * 9 / 16)
             val left = frame.paddingLeft + place.x * density
             val top = frame.paddingTop + place.y * density
             return Box(left, top, left + place.width * density, top + place.height * density)
         }
 
     /** The latest video, as large as its page showed it. */
-    private val shape get() = pages.watch.place?.let { Box(0f, 0f, it.width, it.height) } ?: Box(0f, 0f, 16f, 9f)
+    private val shape get() = pages.stage.place?.let { Box(0f, 0f, it.width, it.height) } ?: Box(0f, 0f, 16f, 9f)
 
     private val small get() = smallBox(large, frame.paddingLeft + aside, height - floor, bar.size)
 
@@ -314,7 +314,7 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
                     way = null
                     if (!on) return
                     upright = true
-                    pages.watch.fillDisplay(true)
+                    pages.stage.fillDisplay(true)
                     // Should the page not follow, the video goes back to where it was.
                     postDelayed(giveUp, 1_500)
                 }
@@ -407,15 +407,14 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
     /** The first finger. */
     private fun touch(x: Float, y: Float) {
         late = null
-        val full = pages.watch.fullScreen
+        val full = pages.stage.fullScreen
         val video = if (full) Box(0f, 0f, width.toFloat(), height.toFloat()) else large
-        // YouTube's time line is at the lower edge of the video, and higher up in full screen.
-        val line = y > video.bottom - (if (full) 96 else 44) * density
+        val line = y > video.bottom - pages.stage.lineHeight() * density
         fingers.down(x, y, seeks = !line && pages.sound.length > 0, on = when {
             // There, swiping down is YouTube's own way back.
             full -> Spot.FULL
             video.contains(x, y) -> Spot.VIDEO
-            y >= video.bottom && pages.watch.place != null -> Spot.BELOW
+            y >= video.bottom && pages.stage.place != null -> Spot.BELOW
             else -> Spot.ELSEWHERE
         })
     }
@@ -429,7 +428,7 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
                 reach = pages.sound.length
             }
             // Upright, a wide video stays whole in any case.
-            Meaning.WIDEN, Meaning.NARROW -> if (pages.watch.wide == width > height) pages.watch.widen(meaning == Meaning.WIDEN)
+            Meaning.WIDEN, Meaning.NARROW -> if (pages.stage.wide == width > height) pages.stage.widen(meaning == Meaning.WIDEN)
             Meaning.PULL, Meaning.NEXT_CHAPTER, Meaning.CHAPTER_BEFORE -> {}
         }
     }
@@ -458,8 +457,8 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
             null -> if (let) {
                 if (fingers.waits(x, y)) late = fingers.gone(y, fingers.from.second) to speed
                 when (fingers.up(x, width / 2f, time)) {
-                    Meaning.NEXT_CHAPTER -> pages.watch.chapter(next = true)
-                    Meaning.CHAPTER_BEFORE -> pages.watch.chapter(next = false)
+                    Meaning.NEXT_CHAPTER -> pages.stage.chapter(next = true)
+                    Meaning.CHAPTER_BEFORE -> pages.stage.chapter(next = false)
                     else -> {}
                 }
             }
@@ -473,7 +472,7 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
     private fun seek(share: Float) {
         target = seekTarget(began, reach / 1000.0, share)
         hint.text = "${clock(target)}\n${difference(target - began)}"
-        hint.translationY = (if (pages.watch.fullScreen) 0f else large.top) + 24 * density
+        hint.translationY = (if (pages.stage.fullScreen) 0f else large.top) + 24 * density
         hint.isVisible = true
     }
 

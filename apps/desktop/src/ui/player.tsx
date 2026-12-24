@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { duration } from '../../../../packages/core/src/format.ts';
-import { neighbours } from '../shared/shelves.ts';
+import { neighbours } from '../../../../packages/downloads/src/shelves.ts';
 import { Glyph } from '../../../../packages/window/src/glyphs.tsx';
 import './player.css';
 import type { Item } from '../../../../packages/window/src/saved.tsx';

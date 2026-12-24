@@ -1,6 +1,6 @@
 // How saved videos belong together.
 
-import type { DownloadItem } from '../../../../packages/downloads/src/queue.ts';
+import type { DownloadItem } from './queue.ts';
 
 export interface Shelf {
   /** The playlist, or null for videos saved one by one. */

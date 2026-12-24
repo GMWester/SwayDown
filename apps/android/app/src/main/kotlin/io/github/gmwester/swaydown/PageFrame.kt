@@ -29,6 +29,7 @@ class PageFrame(override val activity: Activity, private val page: Page, private
             if (visibility != View.VISIBLE) page.left()
         }
     }
+    private val message = makeMessage()
     private val trouble = makeTrouble()
 
     /** The app's arrow, or the picture of the video that was tapped. */
@@ -175,10 +176,10 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     fun look() {
         val background = context.getColor(R.color.background)
         for (part in listOf(this, cover, trouble)) part.setBackgroundColor(background)
-        for (text in listOf(R.id.title, R.id.why)) trouble.findViewById<TextView>(text).setTextColor(context.getColor(R.color.text))
+        for (text in listOf(R.id.title, R.id.why, R.id.saved)) message.findViewById<TextView>(text).setTextColor(context.getColor(R.color.text))
     }
 
-    private fun makeTrouble(): View {
+    private fun makeMessage(): View {
         val space = (24 * resources.displayMetrics.density).toInt()
         fun text(name: Int, words: Int, size: Float) = TextView(context).apply {
             id = name
@@ -189,14 +190,21 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(space, space, space, space)
-            // Nothing below it can be touched.
-            isClickable = true
-            isVisible = false
+            setPadding(space, 2 * space, space, space)
             addView(text(R.id.title, R.string.unreachable, 20f))
             addView(text(R.id.why, R.string.unreachable_why, 15f).apply { setPadding(0, space / 2, 0, space) })
             addView(Button(context).apply { setText(R.string.try_again); isAllCaps = false; setOnClickListener { page.tryAgain() } }, WRAP_CONTENT, WRAP_CONTENT)
+            addView(text(R.id.saved, R.string.saved_instead, 17f).apply { setPadding(0, space, 0, 0); isVisible = false })
         }
+    }
+
+    /** In YouTube's place are the saved videos then. Above it, a video that cannot be loaded only says so. */
+    private fun makeTrouble() = FrameLayout(context).apply {
+        // Nothing below it can be touched.
+        isClickable = true
+        isVisible = false
+        val inside = if (page.role == Role.WATCH) message else SavedList(activity, message) { message.findViewById<View>(R.id.saved).isVisible = it > 0 }
+        addView(inside, MATCH_PARENT, MATCH_PARENT)
     }
 
     private companion object {

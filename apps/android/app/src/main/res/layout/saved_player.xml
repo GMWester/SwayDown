@@ -1,0 +1,9 @@
+<!-- Only here can be said how it draws: in a way that can be shrunk and moved. -->
+<androidx.media3.ui.PlayerView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@android:color/black"
+    app:show_subtitle_button="true"
+    app:shutter_background_color="@android:color/black"
+    app:surface_type="texture_view" />

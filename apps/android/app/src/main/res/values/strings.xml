@@ -18,6 +18,9 @@
     <string name="download">Download</string>
     <string name="downloads">Downloads</string>
     <string name="stop">Stop</string>
+    <string name="also_saved">Saved on this phone</string>
+    <string name="saved_instead">What you saved plays without it</string>
+    <string name="cannot_play">This phone cannot play this file. Another app may be able to</string>
     <string name="so_far">%1$s of %2$s</string>
     <plurals name="on_their_way">
         <item quantity="one">%d video on its way</item>

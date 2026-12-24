@@ -22,10 +22,11 @@ class SwayDown : Application() {
     val tools by lazy { Tools(this) }
     val host by lazy { Host(this) }
     val downloads by lazy { DownloadPage(this) }
+    val saved by lazy { SavedVideos(this) }
 
     /** A page plays something. From here on it goes on without a window, unless that is switched off. */
     fun startedPlaying(role: Role) {
-        for (page in pages.all) page.stayAwake = page.role == role && settings[Switch.BACKGROUND]
+        for (page in pages.all) page.stayAwake = page.role == role && settings[Switch.BACKGROUND] && (page.role == Role.BROWSE || page === pages.stage)
         try {
             startService(Intent(this, PlaybackService::class.java))
         } catch (_: IllegalStateException) {

@@ -68,13 +68,12 @@ export type ToBackground =
   /** Android wants a rest. They go on when somebody is here again. */
   | { kind: 'pauseDownloads' }
   /** The notification was pressed. */
-  | { kind: 'showDownloads' };
+  | { kind: 'showDownloads' }
+  /** How far somebody has watched a saved video, in seconds. */
+  | { kind: 'watched'; id: string; seconds: number };
 
-/** From a page to the part in the background: Download was pressed there. */
-export interface Wanted {
-  kind: 'download';
-  address: string;
-}
+/** From a page to the part in the background: Download was pressed there, or the arrow that leads to all of them. */
+export type Wanted = { kind: 'download'; address: string } | { kind: 'downloads' };
 
 /** Which additions are switched on. */
 export interface Switches {
