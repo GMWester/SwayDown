@@ -119,16 +119,16 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
       const down = log.split('\n').findIndex((line) => /FATAL EXCEPTION IN SYSTEM PROCESS|WATCHDOG KILLING/.test(line));
       if (down >= 0) console.log(['Android itself went down:', ...log.split('\n').slice(down, down + 14)].join('\n'));
       console.log(`The first thing that went wrong: ${(error as Error).message.split('\n')[0]}`);
+      // Now and then a part of the virtual phone itself crashes, and takes the rest with it.
+      const all = await adb('logcat', '-b', 'all', '-d').catch(() => '');
+      const parts = all.split('\n').filter((line) => /Fatal signal|>>> .* <<<|Abort message|Watchdog.*(KILL|WATCHDOG)|EXCEPTION IN SYSTEM|init *: .*(surfaceflinger|zygote|media|Untracked)|lmkd.*[Kk]ill|killinfo/.test(line));
+      if (parts.some((line) => !line.includes('screencap'))) console.log(['What crashed on this phone:', ...parts.slice(0, 30).map((line) => line.slice(0, 300))].join('\n'));
       console.log([`--- ${name}`, await crashLog(), ...lines.slice(-24), ...(await Promise.all(states))].join('\n'));
       console.log(`PHOTO ${name.replaceAll(/\W+/g, '-')} ${(await photo()).toString('base64')}`);
       throw error;
     } finally {
       // Whatever goes wrong with one of them, the others have to be put away, or the next test finds them still there.
-      for (const close of closing.reverse()) await Promise.resolve().then(close).catch(async (problem: Error) => {
-        // What Android itself says, should it be the reason.
-        const said = await adb('logcat', '-b', 'all', '-d').catch(() => '');
-        console.log([`Afterwards: ${problem.message}`, ...said.split('\n').filter((line) => /Watchdog|FATAL|am_crash|am_anr|system_server|tombstone|lowmemorykiller|DEBUG  /.test(line)).slice(-40).map((line) => line.slice(0, 260))].join('\n'));
-      });
+      for (const close of closing.reverse()) await Promise.resolve().then(close).catch((problem: Error) => console.log(`Afterwards: ${problem.message}`));
     }
   });
 }
