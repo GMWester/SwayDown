@@ -90,3 +90,12 @@ export async function choose(phone: Phone, address = '/watch?v=first&loop'): Pro
   await until(() => phone.video.evaluate(`Boolean(document.querySelector('sway-button')?.isConnected)`), 'the Download button');
   await phone.video.touch('sway-button');
 }
+
+/** Opens a playlist with this many videos in the window. */
+export async function songs(phone: Phone, many: number): Promise<void> {
+  const entries = Array.from({ length: many }, (_, place) => ({ id: `listed${place + 1}`, title: `Song ${place + 1}`, duration: 6 }));
+  const videos = Object.fromEntries(entries.map(({ id, title }) => [id, { ...server.video(), title }]));
+  await answer({ list: { title: 'Songs: for the road', entries }, ...videos });
+  await share('https://www.youtube.com/playlist?list=PLsongs');
+  await says(phone, 'Songs: for the road');
+}

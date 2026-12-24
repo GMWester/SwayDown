@@ -123,7 +123,7 @@ class SavedPlayer(private val app: SwayDown) : Stage, Player.Listener {
     override fun onPlaybackStateChanged(state: Int) {
         if (state != Player.STATE_ENDED) return
         note()
-        app.saved.find(video?.next)?.let(app.pages::openSaved)
+        goTo(video?.next)
     }
 
     override fun onPlayerError(error: PlaybackException) {
@@ -166,10 +166,13 @@ class SavedPlayer(private val app: SwayDown) : Stage, Player.Listener {
             }
             "pause" -> player.pause()
             "seek" -> player.seekTo(((to ?: 0.0) * 1000).toLong())
-            "next" -> app.saved.find(video?.next)?.let(app.pages::openSaved)
-            "previous" -> app.saved.find(video?.previous)?.let(app.pages::openSaved)
+            "next" -> goTo(video?.next)
+            "previous" -> goTo(video?.previous)
         }
     }
+
+    /** Another one of the same playlist, as large or small as this one is. */
+    private fun goTo(id: String?) = app.saved.find(id)?.let(::play)
 
     /** How it is doing, in words, for finding out why something did not work. */
     fun told(): String {

@@ -2,9 +2,9 @@
 // the real ones. Only where they would ask YouTube, a stand-in answers.
 
 import assert from 'node:assert/strict';
-import { answer, asked, choose, inside, MOVIES, notes, OWN, press, saved, says, server, share, site } from './downloading.ts';
+import { answer, asked, choose, inside, MOVIES, notes, OWN, press, saved, says, server, share, site, songs } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
-import { API, displaySize, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { API, displaySize, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { playing } from './player.ts';
 
 phoneTest('the button under a video leads to a finished file with everything in it', async (phone) => {
@@ -95,14 +95,6 @@ phoneTest('a link shared from another app opens the window, and a second file wi
   assert.deepEqual((await saved()).map((name) => name.replace(/\(\d\)/, '(n)')).sort(), ['./Un vídeo doblado (n).mkv', './Un vídeo doblado.mkv']);
 }, { site, minutes: 3 });
 
-/** Opens a playlist with this many videos in the window. */
-async function songs(phone: Phone, many: number): Promise<void> {
-  const entries = Array.from({ length: many }, (_, place) => ({ id: `listed${place + 1}`, title: `Song ${place + 1}`, duration: 6 }));
-  await answer({ list: { title: 'Songs: for the road', entries } });
-  await share('https://www.youtube.com/playlist?list=PLsongs');
-  await says(phone, 'Songs: for the road');
-}
-
 phoneTest('a playlist goes into a folder of its own, and what was cut off goes on', async (phone) => {
   await songs(phone, 3);
   server.moods.set('picture.mp4', 'slow');
@@ -115,7 +107,7 @@ phoneTest('a playlist goes into a folder of its own, and what was cut off goes o
   assert.deepEqual(await saved(), [], 'nothing unfinished lies among the videos');
   await phone.open();
   await until(async () => (await saved()).length === 3, 'all three files', 90_000);
-  assert.deepEqual(await saved(), [1, 2, 3].map((place) => `./Songs - for the road/${place} - Un vídeo doblado.mkv`));
+  assert.deepEqual(await saved(), [1, 2, 3].map((place) => `./Songs - for the road/${place} - Song ${place}.mkv`));
 }, { site, minutes: 4 });
 
 const service = async () => /ServiceRecord.*DownloadService/.test(await shell(`dumpsys activity services ${PACKAGE}`));

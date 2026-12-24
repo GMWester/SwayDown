@@ -2,7 +2,7 @@
 // internet in YouTube's place.
 
 import assert from 'node:assert/strict';
-import { answer, choose, MOVIES, press, saved, says, site } from './downloading.ts';
+import { answer, choose, MOVIES, press, saved, says, site, songs } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
 import { displaySize, FLOATS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { press as pressOutside } from './player.ts';
@@ -86,6 +86,21 @@ phoneTest('a saved video plays in the app with the same movements, in every lang
   await plays();
   assert.ok((await doing()).at >= at - 1, `${at} -> ${(await doing()).text}`);
 }, { site, minutes: 4 });
+
+phoneTest('at its end a video goes on with the next one of its playlist, as small as it was', async (phone) => {
+  await songs(phone, 2);
+  await press(phone, 'Download 2 videos');
+  await until(async () => (await saved()).length === 2, 'both files', 60_000);
+  await until(() => phone.window.evaluate(`Boolean(document.querySelector('[aria-label="Watch Song 1"]'))`), 'the first one in the list');
+  await phone.window.touch('[aria-label="Watch Song 1"]');
+  await plays();
+  const [width, height] = await displaySize();
+  await swipe({ x: width * 0.3, y: height * 0.15 }, { x: width * 0.3, y: height * 0.75 });
+  await until(async () => (await doing()).shown === 'SMALL', 'the small player');
+  await until(async () => /Song 2/.test(await phone.screen()), 'the second one', 20_000);
+  await plays();
+  assert.equal((await doing()).shown, 'SMALL');
+}, { site, minutes: 3 });
 
 phoneTest('without internet the saved videos are in the place of YouTube', async (phone) => {
   await save(phone);

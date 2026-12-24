@@ -44,7 +44,7 @@ class Pages(private val app: SwayDown) {
     private var resting = false
 
     private fun remember() {
-        val video = if (shown == Shown.NONE) null else videoIn(watch.address)
+        val video = if (shown == Shown.NONE || saved.video != null) null else videoIn(watch.address)
         // Its place in the video goes along, in the way YouTube's own addresses say it.
         val time = if (sound.length > 0) "&t=${sound.position.get() / 1000}s" else ""
         if (video == null) open.delete() else open.writeText(Regex("&t=[^&]*").replace(video, "") + time)
