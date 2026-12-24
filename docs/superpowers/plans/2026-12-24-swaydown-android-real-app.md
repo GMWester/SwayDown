@@ -22,8 +22,9 @@
 
 ## Found on 2026-12-24
 
-- **Colours.** YouTube's phone page names its colours with the same coded names as the desktop page (165 of them; the 56 that both have mean the same). It does not have both themes in one style sheet: the server sends the light or the dark one, by a cookie that the page sets after its first visit. So the dark values come from the page's own sheet once the engine says "dark", and the light ones from a start page asked for without cookies.
-- **Custom feeds** are only in the desktop page's scripts: `customFeedCreatorViewModel`, `feedCustomizationFormViewModel`, `customFeedEditorViewModel`, and the signs `CUSTOM_FEED` and `CUSTOM_FEED_CREATE_FEED`. The phone page's scripts have none of them.
+- **Colours.** YouTube's phone page names its colours with the same coded names as the desktop page. All 56 that change between light and dark there are in `youtube-colors.json` already, with the same dark values, and `youtubeCss` makes the real phone pages gray, black or anything else as they are. It does not have both themes in one style sheet: the server sends the light or the dark one, by a cookie that the page sets after its first visit. So new names are learnt from the desktop page's sheet, which has both (`https://www.youtube.com/?app=desktop`, without cookies).
+- Left over in the pictures: the page "You" without an account has a gray gradient behind it that stays gray in "Black".
+- **Custom feeds** are only in the desktop page's scripts. Whoever has them gets a chip on the desktop's home page whose `uniqueId` is `ATTRIBUTE_FILTER_TYPE_CUSTOM_FEED_CREATE_FEED`; the feeds themselves come as `feedCustomizationFormViewModel` and `customFeedCreatorViewModel`. The phone page's scripts have none of them.
 - **The desktop page on a phone** comes with `https://www.youtube.com/?app=desktop`, which without `persist_app` is not remembered.
 
 ## Review Focus
@@ -40,7 +41,7 @@
 |---|---|
 | `packages/window/src/sections/{look,own-rules,switches,about}.tsx` | Settings that both apps have. `look.tsx` comes from the desktop |
 | `apps/android/extension/{appearance,hidden}.ts` | Style rules for YouTube's pages: the theme, and what was hidden |
-| `apps/android/extension/colors.ts`, `packages/core/src/youtube-colors.json` | What YouTube's colours are called on `m.youtube.com`, and learning new names |
+| `apps/android/extension/colors.ts`, `packages/core/src/youtube-colors.json` | What YouTube's colours are called, and learning new names |
 | `.../Look.kt` | The colours of everything that is not a page |
 | `packages/page/src/isolated/phone-feeds.ts`, `feeds.css` | The desktop page fitted to the phone, and the button among the chips |
 | `apps/android/app/build.gradle.kts`, `.github/workflows/android.yml` | The real app beside the test app |
@@ -80,7 +81,7 @@
 
 **Interfaces:** Produces `Pages.feeds(open: Boolean)`; the extension tells `{ kind: 'feeds', there: boolean }` once a day
 
-- [ ] **Step 1: Failing tests** with a stand-in that has a desktop home page with `CUSTOM_FEED_CREATE_FEED` in its data: the button is among the chips; without it in the data there is no button; pressed, the desktop's home is there, one column wide, without YouTube's bars, with a way back; a video opens above it on the phone's page, anything else on YouTube's phone page
+- [ ] **Step 1: Failing tests** with a stand-in that has a desktop home page with `ATTRIBUTE_FILTER_TYPE_CUSTOM_FEED_CREATE_FEED` in its data: the button is among the chips; without it in the data there is no button; pressed, the desktop's home is there, one column wide, without YouTube's bars, with a way back; a video opens above it on the phone's page, anything else on YouTube's phone page
 - [ ] **Step 2:** run (FAIL). **Step 3: Implement.** Whether there are custom feeds shows in the data of `https://www.youtube.com/?app=desktop`, asked for with the person's cookies. **Step 4:** run, and look at YouTube's real desktop home page this way (PASS). **Step 5:** commit
 
 ### Task 6: The real app
