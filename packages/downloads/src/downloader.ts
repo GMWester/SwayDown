@@ -1,13 +1,10 @@
 // Asks YouTube about videos and fetches their parts, by running yt-dlp.
 
-import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import type { MkvInput } from '../../../../../packages/core/src/mkv.ts';
-import { explainProblem, type Problem } from '../../../../../packages/core/src/problems.ts';
-import { parseProgress, PROGRESS_TEMPLATE } from '../../../../../packages/core/src/progress.ts';
-import { selectedInfo, type Choice, type RawInfo, type VideoOptions } from '../../../../../packages/core/src/video-options.ts';
-import { startTool, type Finished, type ToolPaths } from './processes.ts';
+import type { MkvInput } from '../../core/src/mkv.ts';
+import { explainProblem, type Problem } from '../../core/src/problems.ts';
+import { parseProgress, PROGRESS_TEMPLATE } from '../../core/src/progress.ts';
+import { selectedInfo, type Choice, type RawInfo, type VideoOptions } from '../../core/src/video-options.ts';
+import type { Finished, Host } from './host.ts';
 
 /** A failure with an explanation that can be shown to a person. */
 export class DownloadProblem extends Error {
@@ -21,8 +18,9 @@ export class DownloadProblem extends Error {
 }
 
 export interface DownloaderOptions {
+  host: Pick<Host, 'join' | 'files' | 'downloader'>;
   /** Asked for every time, because the downloader gets replaced by newer versions. */
-  tools(): ToolPaths;
+  program(): Promise<string>;
   /** Where it remembers how YouTube's player works, so it need not find out every time. */
   cache: string;
   retries?: number;
@@ -94,17 +92,19 @@ export class Downloader {
 
   /** Puts a sign-in where the downloader can read it, for as long as one question takes. */
   async lend(cookies: string): Promise<{ file: string; takeBack(): Promise<void> }> {
-    const file = join(this.#options.cache, `sign-in-${randomUUID()}.txt`);
-    await writeFile(file, cookies, { mode: 0o600 });
-    return { file, takeBack: () => rm(file, { force: true }) };
+    const { host, cache } = this.#options;
+    const file = host.join(cache, `sign-in-${crypto.randomUUID()}.txt`);
+    await host.files.lock(file, cookies);
+    return { file, takeBack: () => host.files.remove(file) };
   }
 
   /** Fetches the chosen parts, each into a file of its own. */
   async fetch(job: FetchJob, onProgress: (progress: FetchProgress) => void, signal: AbortSignal): Promise<Fetched> {
     const { info, options, choice, work } = job;
-    await mkdir(work, { recursive: true });
-    const source = join(work, 'info.json');
-    await writeFile(source, JSON.stringify(selectedInfo(info, choice)));
+    const { host } = this.#options;
+    await host.files.makeFolder(work);
+    const source = host.join(work, 'info.json');
+    await host.files.save(source, JSON.stringify(selectedInfo(info, choice)));
     const parts = [...(choice.video ? [choice.video] : []), ...choice.audio];
     const access = { ...job, signal };
 
@@ -113,7 +113,7 @@ export class Downloader {
       await this.#run(
         ['--load-info-json', source, '--skip-download', '--ignore-errors', '--write-subs', '--sub-langs', 'all',
           '-f', parts.join('/'), '-o', 'subtitle:sub.%(ext)s'],
-        access, { cwd: work },
+        access, { folder: work },
       );
     }
 
@@ -121,17 +121,18 @@ export class Downloader {
     const result = await this.#run(
       ['--load-info-json', source, '-f', parts.join(','), '-o', '%(format_id)s.%(ext)s', '--fixup', 'never', '--no-mtime',
         '--concurrent-fragments', '4', '--newline', '--progress', '--progress-template', PROGRESS_TEMPLATE],
-      access, { cwd: work, onLine: progress },
+      access, { folder: work, onLine: progress },
     );
     if (result.code !== 0) throw new DownloadProblem(explainProblem(result.err));
     return this.#collect(job);
   }
 
   async #collect({ options, choice, work }: FetchJob): Promise<Fetched> {
-    const files = (await readdir(work)).filter((name) => !/\.(part|ytdl|json|txt)(-|$)/.test(name));
+    const { host } = this.#options;
+    const files = (await host.files.names(work)).filter((name) => !/\.(part|ytdl|json|txt)(-|$)/.test(name));
     const find = (start: string) => {
       const name = files.find((file) => file.startsWith(`${start}.`));
-      return name ? join(work, name) : null;
+      return name ? host.join(work, name) : null;
     };
     const need = (id: string) => {
       const path = find(id);
@@ -174,32 +175,24 @@ export class Downloader {
   async #run(
     args: string[],
     { cookies, signal }: Access,
-    options: { cwd?: string; onLine?: (line: string) => void } = {},
+    options: { folder?: string; onLine?: (line: string) => void } = {},
   ): Promise<Finished> {
     signal?.throwIfAborted();
-    const { downloader, engine, media } = this.#options.tools();
-    const { cache, retries = 10 } = this.#options;
-    const tool = startTool(
-      downloader,
+    const { host, program, cache, retries = 10 } = this.#options;
+    const result = await host.downloader(
+      await program(),
       [
         // Nothing from this computer's own yt-dlp, if it has one.
         '--ignore-config', '--no-plugin-dirs',
         ...(cookies ? ['--cookies', cookies] : ['--no-cookies', '--no-cookies-from-browser']),
-        '--js-runtimes', `node:${engine}`,
-        '--ffmpeg-location', dirname(media),
         '--cache-dir', cache,
         '--socket-timeout', '20', '--retries', String(retries), '--fragment-retries', String(retries),
         '--extractor-retries', String(Math.min(retries, 3)), '--file-access-retries', '3',
         '--color', 'never',
         ...args,
       ],
-      // Makes SwayDown's own program act as the JavaScript engine the downloader needs.
-      { ...options, env: { ELECTRON_RUN_AS_NODE: '1' } },
+      { ...options, signal },
     );
-    const stop = () => void tool.stop();
-    signal?.addEventListener('abort', stop, { once: true });
-    const result = await tool.done;
-    signal?.removeEventListener('abort', stop);
     signal?.throwIfAborted();
     return result;
   }
@@ -226,9 +219,4 @@ function trackProgress(options: VideoOptions, parts: string[], tell: (progress: 
       speed: progress.speed,
     });
   };
-}
-
-/** Removes everything a job left behind. */
-export async function clearWork(work: string): Promise<void> {
-  await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

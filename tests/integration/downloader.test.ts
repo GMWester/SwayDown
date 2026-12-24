@@ -3,18 +3,18 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { Downloader, DownloadProblem } from '../../apps/desktop/src/main/downloads/downloader.ts';
-import { toWebVtt, writeMkv } from '../../apps/desktop/src/main/downloads/media-tool.ts';
 import { readFileSync } from 'node:fs';
 import { readOptions } from '../../packages/core/src/video-options.ts';
-import { lookInside, temp, tools, until } from './helpers.ts';
+import { Downloader, DownloadProblem } from '../../packages/downloads/src/downloader.ts';
+import { toWebVtt, writeMkv } from '../../packages/downloads/src/media-tool.ts';
+import { host, lookInside, program, temp, until } from './helpers.ts';
 import { startVideoServer } from './video-server.ts';
 
 let server: Awaited<ReturnType<typeof startVideoServer>>;
 before(async () => void (server = await startVideoServer()));
 after(() => server.down());
 
-const make = (retries = 3) => new Downloader({ tools: () => tools, cache: temp('cache'), retries });
+const make = (retries = 3) => new Downloader({ host, program, cache: temp('cache'), retries });
 
 /** Whether any program still works in a folder. */
 const busy = (folder: string) => {
@@ -56,7 +56,7 @@ test('fetches every chosen part and writes them into one mkv', { timeout: 30_000
   assert.ok(seen.every(({ done }, index) => index === 0 || done >= seen[index - 1]!.done), 'it never seems to go backwards');
 
   const output = join(temp('out'), 'film.mkv');
-  await writeMkv(tools.media, inputs, { title: options.title, channel: options.channel, date: '20261222', url: options.url }, options.chapters, output, work);
+  await writeMkv(host, inputs, { title: options.title, channel: options.channel, date: '20261222', url: options.url }, options.chapters, output, work);
   const inside = lookInside(output);
   assert.deepEqual(inside.streams, [
     { kind: 'video', codec: 'h264', language: null, title: null, isDefault: true },
@@ -83,7 +83,7 @@ test('an old video in one piece keeps its sound', { timeout: 30_000 }, async () 
   const { inputs } = await make().fetch({ info, options, choice: { video: '18', audio: [], subtitles: [] }, work: temp('work') }, () => {}, AbortSignal.timeout(25_000));
   assert.deepEqual(inputs.map(({ kind }) => kind), ['both']);
   const output = join(temp('out'), 'old.mkv');
-  await writeMkv(tools.media, inputs, { title: 'Old', channel: null, date: null, url: 'x' }, [], output, temp('work'));
+  await writeMkv(host, inputs, { title: 'Old', channel: null, date: null, url: 'x' }, [], output, temp('work'));
   assert.deepEqual(lookInside(output).streams.map(({ kind }) => kind), ['video', 'audio']);
 });
 
@@ -91,7 +91,7 @@ test('sound alone becomes an mkv too', { timeout: 30_000 }, async () => {
   const { info, options } = everything();
   const { inputs } = await make().fetch({ info, options, choice: { video: null, audio: ['251-1'], subtitles: [] }, work: temp('work') }, () => {}, AbortSignal.timeout(25_000));
   const output = join(temp('out'), 'sound.mkv');
-  await writeMkv(tools.media, inputs, { title: 'Sound', channel: null, date: null, url: 'x' }, [], output, temp('work'));
+  await writeMkv(host, inputs, { title: 'Sound', channel: null, date: null, url: 'x' }, [], output, temp('work'));
   assert.deepEqual(lookInside(output).streams.map(({ kind }) => kind), ['audio']);
 });
 
@@ -156,7 +156,7 @@ test('describes a video it is given the address of, and explains when it cannot'
 
 test('makes subtitles the built-in player can show', { timeout: 10_000 }, async () => {
   const output = join(temp('vtt'), 'en.vtt');
-  await toWebVtt(tools.media, 'tests/fixtures/media/en.srt', output);
+  await toWebVtt(host, 'tests/fixtures/media/en.srt', output);
   assert.match(readFileSync(output, 'utf8').replaceAll('\r', ''), /^WEBVTT\n\n00:00\.500 --> 00:02\.000\nHello there\n/);
   assert.equal(existsSync(output), true);
 });

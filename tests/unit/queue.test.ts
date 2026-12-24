@@ -3,12 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { DownloadProblem, type FetchJob, type FetchProgress } from '../../apps/desktop/src/main/downloads/downloader.ts';
-import { DownloadQueue, type DownloadRequest, type QueueTools } from '../../apps/desktop/src/main/downloads/queue.ts';
+import { nodeHost } from '../../apps/desktop/src/main/downloads/node-host.ts';
 import type { MkvInput } from '../../packages/core/src/mkv.ts';
 import { explainProblem } from '../../packages/core/src/problems.ts';
 import { defaultSettings } from '../../packages/core/src/settings.ts';
 import type { RawInfo } from '../../packages/core/src/video-options.ts';
+import { DownloadProblem, type FetchJob, type FetchProgress } from '../../packages/downloads/src/downloader.ts';
+import { DownloadQueue, type DownloadRequest, type QueueTools } from '../../packages/downloads/src/queue.ts';
 import { copyProtected, dubbed, fourK, live, nothing } from '../fixtures/info.ts';
 
 const temp = (name: string) => mkdtempSync(join(tmpdir(), `sway-${name}-`));
@@ -25,7 +26,7 @@ async function until<T>(check: () => T, what: string): Promise<NonNullable<T>> {
 }
 
 /** A downloader whose fetching goes on until the test says how it ends. */
-function make(options: { folder?: string; save?: string; atOnce?: number; tools?: Partial<QueueTools>; free?: number; updates?: () => Promise<boolean>; pace?: { free: number; pause: number }; root?: string } = {}) {
+async function make(options: { folder?: string; save?: string; atOnce?: number; tools?: Partial<QueueTools>; free?: number; updates?: () => Promise<boolean>; pace?: { free: number; pause: number }; root?: string } = {}) {
   const folder = options.folder ?? temp('queue');
   const save = options.save ?? temp('videos');
   const running: { job: FetchJob; progress: (progress: FetchProgress) => void; finish(inputs?: MkvInput[]): void; fail(error: Error): void; cookiesSeen: string | null }[] = [];
@@ -50,12 +51,11 @@ function make(options: { folder?: string; save?: string; atOnce?: number; tools?
     cookies: async () => 'the sign-in',
     ...options.tools,
   };
-  const queue = new DownloadQueue({
+  const queue = await DownloadQueue.open({
     folder,
-    root: options.root ?? folder,
+    host: nodeHost({ root: options.root ?? folder, free: async () => options.free ?? Infinity }),
     tools,
     settings: () => ({ folder: save, atOnce: options.atOnce ?? 2, prefer: 'smallest' }),
-    free: async () => options.free ?? Infinity,
     ...(options.updates ? { update: options.updates } : {}),
     ...(options.pace ? { pace: options.pace } : {}),
   });
@@ -65,7 +65,7 @@ function make(options: { folder?: string; save?: string; atOnce?: number; tools?
 }
 
 test('saves a video and remembers all it needs to show it later', async () => {
-  const { queue, add, item, running, folder, save } = make();
+  const { queue, add, item, running, folder, save } = await make();
   const id = add('first');
   const job = await until(() => running[0], 'the download to start');
   job.progress({ done: 25, total: 100, speed: 10 });
@@ -83,7 +83,7 @@ test('saves a video and remembers all it needs to show it later', async () => {
 });
 
 test('runs as many at once as allowed, in the order they were added', async () => {
-  const { add, item, running, queue } = make({ atOnce: 2 });
+  const { add, item, running, queue } = await make({ atOnce: 2 });
   const ids = ['a', 'b', 'c', 'd'].map((id) => add(id));
   await until(() => running.length === 2, 'two to start');
   await new Promise((done) => setTimeout(done, 30));
@@ -95,7 +95,7 @@ test('runs as many at once as allowed, in the order they were added', async () =
 });
 
 test('two videos with the same title do not overwrite each other, even at the same time', async () => {
-  const { add, item, running, save, queue } = make({ tools: { describe: async () => ({ ...fourK(), title: 'Same: title?' }) } });
+  const { add, item, running, save, queue } = await make({ tools: { describe: async () => ({ ...fourK(), title: 'Same: title?' }) } });
   writeFileSync(join(save, 'Same - title.mkv'), 'an older file');
   const ids = [add('a'), add('b')];
   await until(() => running.length === 2, 'both to start');
@@ -107,7 +107,7 @@ test('two videos with the same title do not overwrite each other, even at the sa
 });
 
 test('uses the exact choice when the video still has it, and the wishes behind it otherwise', async () => {
-  const { add, running, queue } = make({ atOnce: 3 });
+  const { add, running, queue } = await make({ atOnce: 3 });
   add('exact', { choice: { video: '136', audio: ['140'], subtitles: [] } });
   add('gone', { choice: { video: '9999', audio: ['140'], subtitles: [] }, wishes: { ...wishes, maxHeight: 480 } });
   add('wishes', { wishes: { ...wishes, maxHeight: 'audio' } });
@@ -118,7 +118,7 @@ test('uses the exact choice when the video still has it, and the wishes behind i
 });
 
 test('a playlist goes into its own folder, numbered', async () => {
-  const { add, item, running, save, queue } = make();
+  const { add, item, running, save, queue } = await make();
   const id = add('song', { subfolder: 'My: list', number: { place: 7, of: 120 } });
   (await until(() => running[0], 'it to start')).finish();
   await until(() => item(id).state === 'done', 'it to finish');
@@ -127,7 +127,7 @@ test('a playlist goes into its own folder, numbered', async () => {
 });
 
 test('cancelling removes every trace, and it can be tried again', async () => {
-  const { add, item, running, folder, save, queue } = make();
+  const { add, item, running, folder, save, queue } = await make();
   const id = add('film');
   await until(() => running[0], 'it to start');
   queue.cancel(id);
@@ -141,7 +141,7 @@ test('cancelling removes every trace, and it can be tried again', async () => {
 });
 
 test('something waiting can be cancelled before it starts', async () => {
-  const { add, item, running, queue } = make({ atOnce: 1 });
+  const { add, item, running, queue } = await make({ atOnce: 1 });
   add('a');
   const id = add('b');
   await until(() => running.length === 1, 'the first to start');
@@ -154,7 +154,7 @@ test('something waiting can be cancelled before it starts', async () => {
 });
 
 test('after a lost connection the parts are kept, and trying again goes on from there', async () => {
-  const { add, item, running, folder, save, queue } = make();
+  const { add, item, running, folder, save, queue } = await make();
   const id = add('film');
   (await until(() => running[0], 'it to start')).fail(offline());
   await until(() => item(id).state === 'failed', 'it to fail');
@@ -169,7 +169,7 @@ test('after a lost connection the parts are kept, and trying again goes on from 
 });
 
 test('the list survives a restart, and what was cut off can go on', async () => {
-  const first = make();
+  const first = await make();
   const done = first.add('done');
   (await until(() => first.running[0], 'it to start')).finish();
   await until(() => first.item(done).state === 'done', 'it to finish');
@@ -178,7 +178,7 @@ test('the list survives a restart, and what was cut off can go on', async () => 
   await until(() => first.running.length === 3, 'the others to start');
   await first.queue.stopAll();
 
-  const second = make({ folder: first.folder, save: first.save });
+  const second = await make({ folder: first.folder, save: first.save });
   assert.deepEqual(second.queue.list().map(({ id, state }) => [id, state]), [[waiting, 'cancelled'], [cut, 'cancelled'], [done, 'done']]);
   assert.equal(second.item(cut).interrupted, true);
   assert.equal(second.running.length, 0, 'nothing starts by itself');
@@ -189,14 +189,14 @@ test('the list survives a restart, and what was cut off can go on', async () => 
   await second.queue.stopAll();
 });
 
-test('a list that got damaged does not stop the app', () => {
+test('a list that got damaged does not stop the app', async () => {
   const folder = temp('queue');
   writeFileSync(join(folder, 'downloads.json'), '[{"id": 1');
-  assert.deepEqual(make({ folder }).queue.list(), []);
+  assert.deepEqual((await make({ folder })).queue.list(), []);
 });
 
 test('removing takes it off the list, with its picture, and leaves the video', async () => {
-  const { add, item, running, queue } = make();
+  const { add, item, running, queue } = await make();
   const id = add('film');
   (await until(() => running[0], 'it to start')).finish();
   await until(() => item(id).state === 'done', 'it to finish');
@@ -209,7 +209,7 @@ test('removing takes it off the list, with its picture, and leaves the video', a
 
 test('the sign-in is used only when somebody said so, and never stays behind', async () => {
   let given = 0;
-  const { add, item, running, folder, queue } = make({ tools: { cookies: async () => `sign-in ${(given += 1)}` } });
+  const { add, item, running, folder, queue } = await make({ tools: { cookies: async () => `sign-in ${(given += 1)}` } });
   add('open');
   await until(() => running[0], 'it to start');
   assert.equal(running[0]!.cookiesSeen, null);
@@ -223,7 +223,7 @@ test('the sign-in is used only when somebody said so, and never stays behind', a
 });
 
 test('a video that needs an account says so, and can be tried again with it', async () => {
-  const { add, item, running, queue } = make({
+  const { add, item, running, queue } = await make({
     tools: {
       describe: async (_url, { cookies } = {}) => {
         if (!cookies) throw new DownloadProblem(explainProblem('Private video'));
@@ -247,7 +247,7 @@ const refused: [what: string, info: RawInfo, kind: string][] = [
 ];
 for (const [what, info, kind] of refused) {
   test(`explains why ${what} cannot be saved`, async () => {
-    const { add, item, running } = make({ tools: { describe: async () => info } });
+    const { add, item, running } = await make({ tools: { describe: async () => info } });
     const id = add('x');
     await until(() => item(id).state === 'failed', 'it to fail');
     assert.equal(item(id).problem?.kind, kind);
@@ -256,7 +256,7 @@ for (const [what, info, kind] of refused) {
 }
 
 test('says at once when there is no room, instead of after an hour', async () => {
-  const { add, item, running } = make({ free: 1000 });
+  const { add, item, running } = await make({ free: 1000 });
   const id = add('big');
   await until(() => item(id).state === 'failed', 'it to fail');
   assert.equal(item(id).problem?.kind, 'disk-full');
@@ -265,13 +265,13 @@ test('says at once when there is no room, instead of after an hour', async () =>
 
 test('makes the folder again when it is gone, and explains when it cannot', async () => {
   const base = temp('videos');
-  const gone = make({ save: join(base, 'deleted', 'videos') });
+  const gone = await make({ save: join(base, 'deleted', 'videos') });
   const id = gone.add('a');
   (await until(() => gone.running[0], 'it to start')).finish();
   await until(() => gone.item(id).state === 'done', 'it to finish');
 
   writeFileSync(join(base, 'a file'), '');
-  const wrong = make({ save: join(base, 'a file', 'videos') });
+  const wrong = await make({ save: join(base, 'a file', 'videos') });
   const other = wrong.add('b');
   await until(() => wrong.item(other).state === 'failed', 'it to fail');
   assert.equal(wrong.item(other).problem?.kind, 'folder');
@@ -279,7 +279,7 @@ test('makes the folder again when it is gone, and explains when it cannot', asyn
 
 test('when YouTube changed something, it looks for an update once and tries again', async () => {
   let updates = 0;
-  const { add, item, running, queue } = make({ updates: async () => (updates += 1) > 0 });
+  const { add, item, running, queue } = await make({ updates: async () => (updates += 1) > 0 });
   const id = add('film');
   const outdated = () => new DownloadProblem(explainProblem('HTTP Error 403: Forbidden'));
   (await until(() => running[0], 'it to start')).fail(outdated());
@@ -291,7 +291,7 @@ test('when YouTube changed something, it looks for an update once and tries agai
 });
 
 test('mentions subtitles it could not get', async () => {
-  const { add, item, queue } = make({
+  const { add, item, queue } = await make({
     tools: {
       describe: async () => dubbed(),
       fetch: async ({ work }) => {
@@ -310,7 +310,7 @@ test('mentions subtitles it could not get', async () => {
 });
 
 test('tells about every change', async () => {
-  const { add, item, running, queue } = make();
+  const { add, item, running, queue } = await make();
   const heard: string[] = [];
   queue.onChange(() => heard.push(queue.list()[0]?.state ?? 'none'));
   const id = add('film');
@@ -321,7 +321,7 @@ test('tells about every change', async () => {
 });
 
 test('when YouTube holds back, the rest waits instead of failing one after another', async () => {
-  const { add, item, running, queue } = make({ atOnce: 1 });
+  const { add, item, running, queue } = await make({ atOnce: 1 });
   const ids = ['a', 'b', 'c'].map((id) => add(id));
   (await until(() => running[0], 'it to start')).fail(new DownloadProblem(explainProblem("Sign in to confirm you're not a bot")));
   await until(() => queue.paused, 'the queue to pause');
@@ -336,7 +336,7 @@ test('when YouTube holds back, the rest waits instead of failing one after anoth
 });
 
 test('a single download that fails holds nothing up', async () => {
-  const { add, item, running, queue } = make();
+  const { add, item, running, queue } = await make();
   const id = add('a');
   (await until(() => running[0], 'it to start')).fail(offline());
   await until(() => item(id).state === 'failed', 'it to fail');
@@ -346,8 +346,8 @@ test('a single download that fails holds nothing up', async () => {
   await queue.stopAll();
 });
 
-test('adds a whole playlist in one go, in order', () => {
-  const { queue } = make({ atOnce: 1 });
+test('adds a whole playlist in one go, in order', async () => {
+  const { queue } = await make({ atOnce: 1 });
   let changes = 0;
   queue.onChange(() => (changes += 1));
   queue.addAll(Array.from({ length: 500 }, (_, i) => ({ url: `https://www.youtube.com/watch?v=v${i}`, title: `Video ${i}`, wishes })));
@@ -357,7 +357,7 @@ test('adds a whole playlist in one go, in order', () => {
 });
 
 test('stopping everything at once also takes back what still waits', async () => {
-  const { queue, item, running } = make({ atOnce: 1 });
+  const { queue, item, running } = await make({ atOnce: 1 });
   queue.addAll(['a', 'b', 'c'].map((id) => ({ url: `https://www.youtube.com/watch?v=${id}`, title: id, wishes })));
   await until(() => running[0], 'the first to start');
   assert.match(running[0]!.job.info.webpage_url!, /v=a$/);
@@ -378,7 +378,7 @@ test('after a good number of videos it takes its time, because YouTube only hand
     asked.push(Date.now() - began);
     return { ...fourK(), webpage_url: url };
   };
-  const { queue } = make({ atOnce: 3, pace: { free: 2, pause }, tools: { describe } });
+  const { queue } = await make({ atOnce: 3, pace: { free: 2, pause }, tools: { describe } });
   queue.addAll(['a', 'b', 'c', 'd'].map((id) => ({ url: `https://www.youtube.com/watch?v=${id}`, title: id, wishes })));
   await until(() => asked.length === 3, 'the third to start after a pause');
   assert.ok(asked[1]! < pause, `the first two go at once, not after ${asked[1]} ms`);
@@ -389,7 +389,7 @@ test('after a good number of videos it takes its time, because YouTube only hand
 });
 
 test('a long list is written to the disk once for many changes, and always before closing', async () => {
-  const { queue, folder } = make({ atOnce: 1 });
+  const { queue, folder } = await make({ atOnce: 1 });
   const file = join(folder, 'downloads.json');
   queue.addAll(Array.from({ length: 300 }, (_, i) => ({ url: `https://www.youtube.com/watch?v=v${i}`, title: `Video ${i}`, wishes })));
   await until(() => existsSync(file), 'the list to be saved');
@@ -402,7 +402,7 @@ test('a long list is written to the disk once for many changes, and always befor
 test('knows what a saved video sounds like, which playlist it came from, and where it was left', async () => {
   const folder = temp('queue');
   const save = temp('videos');
-  const { queue, item, running } = make({
+  const { queue, item, running } = await make({
     folder,
     save,
     tools: { describe: async (url) => ({ ...dubbed(), webpage_url: url }) },
@@ -422,11 +422,11 @@ test('knows what a saved video sounds like, which playlist it came from, and whe
   assert.deepEqual({ playlist: item(id!).playlist, place: item(id!).place }, { playlist: 'Road songs', place: 3 });
   queue.setPosition(id!, 42.5);
   await queue.stopAll();
-  assert.equal(make({ folder, save }).queue.list()[0]!.position, 42.5);
+  assert.equal((await make({ folder, save })).queue.list()[0]!.position, 42.5);
 });
 
 test('says when a saved video is gone, and when it is back', async () => {
-  const { queue, add, item, running } = make();
+  const { queue, add, item, running } = await make();
   const id = add('film');
   (await until(() => running[0], 'it to start')).finish();
   await until(() => item(id).state === 'done', 'it to finish');
@@ -445,7 +445,7 @@ test('says when a saved video is gone, and when it is back', async () => {
 test('the whole list still works after the portable folder moved', async () => {
   const drive = temp('drive');
   const here = join(drive, 'SwayDown');
-  const { queue, add, item, running } = make({ folder: join(here, 'data', 'downloads'), save: join(here, 'downloads'), root: here });
+  const { queue, add, item, running } = await make({ folder: join(here, 'data', 'downloads'), save: join(here, 'downloads'), root: here });
   const id = add('film');
   (await until(() => running[0], 'it to start')).finish();
   await until(() => item(id).state === 'done', 'it to finish');
@@ -454,7 +454,7 @@ test('the whole list still works after the portable folder moved', async () => {
   const there = `${drive}-moved`;
   renameSync(drive, there);
   const root = join(there, 'SwayDown');
-  const again = make({ folder: join(root, 'data', 'downloads'), save: join(root, 'downloads'), root }).queue.list()[0]!;
+  const again = (await make({ folder: join(root, 'data', 'downloads'), save: join(root, 'downloads'), root })).queue.list()[0]!;
   assert.equal(again.file, join(root, 'downloads', 'film.mkv'));
   assert.equal(readFileSync(again.file!, 'utf8'), 'finished film');
   assert.equal(readFileSync(again.picture!, 'utf8'), 'jpg');
@@ -463,14 +463,14 @@ test('the whole list still works after the portable folder moved', async () => {
 test('everything stopped by closing goes on together, in the order it had', async () => {
   const folder = temp('queue');
   const save = temp('videos');
-  const first = make({ folder, save, atOnce: 1 });
+  const first = await make({ folder, save, atOnce: 1 });
   first.queue.addAll(['a', 'b', 'c', 'd'].map((id) => ({ url: `https://www.youtube.com/watch?v=${id}`, title: id, wishes })));
   await until(() => first.running[0], 'the first to start');
   const byHand = first.queue.list().find(({ title }) => title === 'c')!.id;
   first.queue.cancel(byHand);
   await first.queue.stopAll();
 
-  const { queue, asked, running } = make({ folder, save, atOnce: 1 });
+  const { queue, asked, running } = await make({ folder, save, atOnce: 1 });
   assert.equal(queue.heldUp, 3, 'not the one stopped by hand');
   queue.goOn();
   assert.equal(queue.heldUp, 0);
@@ -485,26 +485,26 @@ test('everything stopped by closing goes on together, in the order it had', asyn
 
 test('needs room for the parts and the finished file when both are on the same disk', async () => {
   // This video takes about 146 MB. The parts and the finished file exist side by side for a moment.
-  const { add, item, queue } = make({ free: 200_000_000 });
+  const { add, item, queue } = await make({ free: 200_000_000 });
   const id = add('film');
   await until(() => item(id).state === 'failed', 'it to fail');
   assert.equal(item(id).problem?.kind, 'disk-full');
   await queue.stopAll();
-  const roomy = make({ free: 400_000_000 });
+  const roomy = await make({ free: 400_000_000 });
   roomy.add('film');
   await until(() => roomy.running[0], 'it to start');
   await roomy.queue.stopAll();
 });
 
 test('going on needs only the room that is still missing', async () => {
-  const first = make();
+  const first = await make();
   first.add('film');
   const { job } = await until(() => first.running[0], 'it to start');
   // 130 of its 146 MB had arrived when SwayDown was closed.
   writeFileSync(join(job.work, '399.mp4.part'), '');
   truncateSync(join(job.work, '399.mp4.part'), 130_000_000);
   await first.queue.stopAll();
-  const again = make({ folder: first.folder, save: first.save, free: 170_000_000 });
+  const again = await make({ folder: first.folder, save: first.save, free: 170_000_000 });
   again.queue.goOn();
   await until(() => again.running[0] ?? (again.queue.list()[0]!.state === 'failed' && again.queue.list()[0]), 'it to go on or fail');
   assert.equal(again.queue.list()[0]!.state, 'downloading');

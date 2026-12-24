@@ -2,19 +2,13 @@
 
 import type { Problem } from '../../../../packages/core/src/problems.ts';
 import type { Preferences, Settings, SettingsChange } from '../../../../packages/core/src/settings.ts';
-import type { Choice, VideoOptions } from '../../../../packages/core/src/video-options.ts';
-import type { Playlist } from '../main/downloads/downloader.ts';
-import type { DownloadItem } from '../main/downloads/queue.ts';
+import type { Choice } from '../../../../packages/core/src/video-options.ts';
+import type { DownloadItem } from '../../../../packages/downloads/src/queue.ts';
+import type { Subject } from '../../../../packages/downloads/src/service.ts';
+
+export type { Subject } from '../../../../packages/downloads/src/service.ts';
 
 export type Section = 'download' | 'downloads' | 'blocking' | 'settings';
-
-/** What the first section of the panel is about. */
-export type Subject =
-  | { state: 'none' }
-  | { state: 'looking'; at: 'video' | 'playlist' }
-  | { state: 'video'; options: VideoOptions; choice: Choice; usesAccount: boolean; playlistId: string | null }
-  | { state: 'playlist'; id: string; playlist: Playlist; wishes: Preferences; usesAccount: boolean }
-  | { state: 'problem'; at: 'video' | 'playlist'; problem: Problem };
 
 export interface AppState {
   platform: string;
@@ -37,6 +31,7 @@ export interface AppState {
   fullScreen: boolean;
   /** Nothing may show but the page or the video, not even the bar. */
   bare: boolean;
+  /** What the first section of the panel is about. */
   subject: Subject;
   /** Newest first. */
   downloads: DownloadItem[];

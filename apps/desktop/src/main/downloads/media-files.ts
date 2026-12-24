@@ -4,28 +4,23 @@ import { createReadStream, existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
+import type { Kept } from '../../../../../packages/downloads/src/host.ts';
+import type { DownloadItem } from '../../../../../packages/downloads/src/queue.ts';
 
 // ---- finding
 
 /**
- * A file under two addresses: the full one, and the way there from the app's own folder. A portable
+ * Gives a file two addresses: the full one, and the way there from the app's own folder. A portable
  * folder can move, and a drive can get another letter or name; then one of the two still leads there.
  */
-export interface Whereabouts {
-  path: string;
-  near: string | null;
-}
-
-export function remember(root: string, path: string): Whereabouts {
+export function remember(root: string, path: string): { path: string; near: string | null } {
   const way = relative(root, path);
   // From another drive on Windows there is no way there.
   return { path, near: isAbsolute(way) ? null : way.split(sep).join('/') };
 }
 
-export function findAgain(root: string, kept: Whereabouts | string): string;
-export function findAgain(root: string, kept: Whereabouts | string | null): string | null;
-export function findAgain(root: string, kept: Whereabouts | string | null): string | null {
-  if (kept === null || typeof kept === 'string') return kept;
+export function findAgain(root: string, kept: Kept): string {
+  if (typeof kept === 'string') return kept;
   const near = kept.near === null ? null : join(root, ...kept.near.split('/'));
   if (near && existsSync(near)) return near;
   if (existsSync(kept.path)) return kept.path;
@@ -43,6 +38,20 @@ export function byteRange(header: string | null, size: number): { start: number;
   const start = from ? Number(from) : Math.max(0, size - Number(to));
   const end = from && to ? Math.min(Number(to), size - 1) : size - 1;
   return start > end || start >= size ? 'invalid' : { start, end };
+}
+
+/** Hands out what belongs to a saved video, for "video", "picture" and "subtitle/0". */
+export async function serveDownload(item: DownloadItem | undefined, what: string, request: Request): Promise<Response> {
+  const [part = '', number = ''] = what.split('/');
+  const [file, type] =
+    part === 'video'
+      ? [item?.file, 'video/x-matroska']
+      : part === 'picture'
+        ? [item?.picture, 'image/jpeg']
+        : part === 'subtitle'
+          ? [item?.subtitles[Number(number)]?.file, 'text/vtt; charset=utf-8']
+          : [];
+  return file && type ? serveFile(file, type, request) : new Response('Not found', { status: 404 });
 }
 
 export async function serveFile(path: string, type: string, request: Request): Promise<Response> {

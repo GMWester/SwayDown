@@ -20,6 +20,8 @@ an account, background play, plain share links and themes. What it has to do, an
 ## Where things are
 
 - `packages/core/src`: logic without Node or a page, to be shared with the phone apps.
+- `packages/downloads/src`: the queue, the downloader and its updates, without Node. What they need from
+  whoever runs them is `Host` (`host.ts`); on a computer that is `apps/desktop/src/main/downloads/node-host.ts`.
 - `packages/page/src/main-world`: runs inside YouTube's page. `isolated`: runs beside it, out of its
   reach. Also meant for the phone apps, so nothing from Electron in here.
 - `apps/desktop/src/main`: the app itself. `preload`: the two openings between pages and the app.

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { app, dialog, ipcMain, net, shell, webContents, type IpcMainEvent } from 'electron';
 import { parseYouTubeUrl } from '../../../../packages/core/src/youtube-url.ts';
+import { Downloads } from '../../../../packages/downloads/src/service.ts';
 import type { AppActions, AppState } from '../shared/contract.ts';
 import { neighbours } from '../shared/shelves.ts';
 import { Appearance } from './appearance.ts';
@@ -13,8 +14,10 @@ import { attachBlocker, buildOnThread } from './blocking/attach.ts';
 import { Blocker, listsInUse } from './blocking/blocker.ts';
 import { FILTER_LISTS, ListStore } from './blocking/lists.ts';
 import { findDataFolder, useDataFolder, type DataPlace } from './data-folder.ts';
-import { toolPaths } from './downloads/processes.ts';
-import { Downloads } from './downloads/service.ts';
+import { serveDownload } from './downloads/media-files.ts';
+import { nodeHost } from './downloads/node-host.ts';
+import { downloaderArchive, downloaderName, toolPaths } from './downloads/processes.ts';
+import { unzip } from './downloads/unzip.ts';
 import { noteErrors } from './errors.ts';
 import { MainWindow } from './main-window.ts';
 import { followRightClicks, setApplicationMenu } from './menus.ts';
@@ -61,7 +64,7 @@ async function isFineWithoutProtection(dataFolder: string): Promise<boolean> {
   return response === 1;
 }
 
-function start(place: Extract<DataPlace, { problem?: never }>): void {
+async function start(place: Extract<DataPlace, { problem?: never }>): Promise<void> {
   const dataFolder = place.folder;
   const settings = new SettingsStore(dataFolder);
   const fetch = (url: string, init?: { signal: AbortSignal }) => net.fetch(url, init);
@@ -100,15 +103,20 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
     project: app.isPackaged ? null : app.getAppPath(),
     engine: process.execPath,
   });
-  const downloads = new Downloads({
+  const downloads = await Downloads.open({
+    host: nodeHost({
+      // It holds the data folder and, for a portable version, the videos.
+      root: dirname(dataFolder),
+      tools,
+      fetch,
+      // Everything YouTube itself would be sent. Asking by domain leaves out some of its cookies.
+      cookies: () => session.cookies.get({ url: 'https://www.youtube.com/' }),
+    }),
     dataFolder,
-    tools,
-    bundledVersion: readVersion(join(dirname(tools.downloader), 'version.txt')),
+    bundled: { path: tools.downloader, version: readVersion(join(dirname(tools.downloader), 'version.txt')) },
+    packing: { archive: downloaderArchive(process.platform, process.arch), program: downloaderName(process.platform, process.arch), unpack: unzip },
     settings,
     usualFolder: place.downloads ?? app.getPath('downloads'),
-    fetch,
-    // Everything YouTube itself would be sent. Asking by domain leaves out some of its cookies.
-    cookies: () => session.cookies.get({ url: 'https://www.youtube.com/' }),
     onChange: tell,
   });
   settings.onChange(() => downloads.queue.settingsChanged());
@@ -256,10 +264,18 @@ function start(place: Extract<DataPlace, { problem?: never }>): void {
       },
       settings: now,
       places: { downloads: downloads.folder, data: dataFolder, portable: place.kind === 'portable' },
-      versions: { app: app.getVersion(), engine: process.versions.chrome ?? '', downloader: downloads.updates.current().version },
+      versions: { app: app.getVersion(), engine: process.versions.chrome ?? '', downloader: downloads.updates.version },
     };
   };
-  const ui = serveUi({ folder: join(__dirname, 'ui'), state, actions, media: (what, request) => downloads.serve(what, request) });
+  const ui = serveUi({
+    folder: join(__dirname, 'ui'),
+    state,
+    actions,
+    media(what, request) {
+      const [id = '', ...part] = what.split('/');
+      return serveDownload(downloads.find(id), part.join('/'), request);
+    },
+  });
   const push = atMostEvery(100, () => {
     // News still arrives while SwayDown is closing, and a window that is gone cannot be asked anything.
     if (window.window.isDestroyed()) return;

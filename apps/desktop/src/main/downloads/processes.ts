@@ -3,6 +3,7 @@
 
 import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import type { Finished } from '../../../../../packages/downloads/src/host.ts';
 
 export interface ToolPaths {
   /** Writes the .mkv files. */
@@ -44,14 +45,6 @@ export function downloaderArchive(platform: NodeJS.Platform, arch: string): stri
   if (platform === 'win32') return arch === 'arm64' ? 'yt-dlp_win_arm64.zip' : 'yt-dlp_win.zip';
   if (platform === 'darwin') return 'yt-dlp_macos.zip';
   return arch === 'arm64' ? 'yt-dlp_linux_aarch64.zip' : 'yt-dlp_linux.zip';
-}
-
-export interface Finished {
-  /** Null when it was stopped or never started. */
-  code: number | null;
-  out: string;
-  err: string;
-  stopped: boolean;
 }
 
 export interface Running {

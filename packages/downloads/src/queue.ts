@@ -1,18 +1,13 @@
 // The list of downloads: what runs when, what has been saved, and what can be tried again.
 
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { access as canReach, mkdir, readdir, rm, stat, statfs, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { defaultChoice, describeChoice, estimateBytes, isPossible } from '../../../../../packages/core/src/choices.ts';
-import { distinctName, safeFileName } from '../../../../../packages/core/src/file-names.ts';
-import type { MkvAbout, MkvInput } from '../../../../../packages/core/src/mkv.ts';
-import { explainProblem, problem, type Problem } from '../../../../../packages/core/src/problems.ts';
-import type { Preferences } from '../../../../../packages/core/src/settings.ts';
-import { readOptions, type Choice, type Prefer, type RawInfo, type VideoOptions } from '../../../../../packages/core/src/video-options.ts';
-import { move, saveJson } from '../files.ts';
-import { clearWork, DownloadProblem, type Access, type Downloader } from './downloader.ts';
-import { findAgain, remember, type Whereabouts } from './media-files.ts';
+import { defaultChoice, describeChoice, estimateBytes, isPossible } from '../../core/src/choices.ts';
+import { safeFileName } from '../../core/src/file-names.ts';
+import type { MkvAbout, MkvInput } from '../../core/src/mkv.ts';
+import { explainProblem, problem, type Problem } from '../../core/src/problems.ts';
+import type { Preferences } from '../../core/src/settings.ts';
+import { readOptions, type Choice, type Prefer, type RawInfo, type VideoOptions } from '../../core/src/video-options.ts';
+import { DownloadProblem, type Access, type Downloader } from './downloader.ts';
+import { asText, type Host, type Kept, type Reserved } from './host.ts';
 
 export interface DownloadRequest {
   url: string;
@@ -81,16 +76,13 @@ export interface QueueTools extends Pick<Downloader, 'describe' | 'fetch'> {
 }
 
 export interface QueueOptions {
+  host: Pick<Host, 'join' | 'remember' | 'recall' | 'files' | 'shelf'>;
   /** Where the list, unfinished parts and pictures are kept. */
   folder: string;
-  /** The app's own folder. Files are also remembered by their way from here. */
-  root: string;
   tools: QueueTools;
   settings(): { folder: string; atOnce: number; prefer: Prefer };
   /** Looks for a newer downloader. True when it found one. */
   update?(): Promise<boolean>;
-  /** Room left on the disk that holds a folder, in bytes. */
-  free?(folder: string): Promise<number>;
   pace?: Pace;
 }
 
@@ -115,10 +107,10 @@ interface Entry extends DownloadItem {
 }
 
 /** How a list entry looks on the disk. */
-type Kept = Omit<Entry, 'file' | 'picture' | 'subtitles'> & {
-  file: Whereabouts | string | null;
-  picture: Whereabouts | string | null;
-  subtitles: { label: string; language: string; file: Whereabouts | string }[];
+type KeptEntry = Omit<Entry, 'file' | 'picture' | 'subtitles'> & {
+  file: Kept | null;
+  picture: Kept | null;
+  subtitles: { label: string; language: string; file: Kept }[];
 };
 
 const BUSY: readonly DownloadState[] = ['waiting', 'preparing', 'downloading', 'saving'];
@@ -143,15 +135,22 @@ export class DownloadQueue {
   #paused: Problem | null = null;
   /** When videos were started in the last hour, oldest first. */
   #starts: number[] = [];
-  #nextLater: NodeJS.Timeout | undefined;
-  #saveLater: NodeJS.Timeout | undefined;
+  #nextLater: ReturnType<typeof setTimeout> | undefined;
+  #saveLater: ReturnType<typeof setTimeout> | undefined;
+  #saving: Promise<void> = Promise.resolve();
 
-  constructor(options: QueueOptions) {
+  static async open(options: QueueOptions): Promise<DownloadQueue> {
+    const { host, folder } = options;
+    await host.files.makeFolder(folder);
+    const file = host.join(folder, 'downloads.json');
+    return new DownloadQueue(options, file, await load(host, file));
+  }
+
+  private constructor(options: QueueOptions, file: string, entries: Entry[]) {
     this.#options = options;
-    mkdirSync(options.folder, { recursive: true });
-    this.#file = join(options.folder, 'downloads.json');
-    this.#entries = this.#load();
-    this.#turn = Math.max(0, ...this.#entries.map(({ turn }) => turn));
+    this.#file = file;
+    this.#entries = entries;
+    this.#turn = Math.max(0, ...entries.map(({ turn }) => turn));
   }
 
   /** Newest first. */
@@ -166,7 +165,7 @@ export class DownloadQueue {
   /** Adds many at once, such as a playlist. The first one goes first. */
   addAll(requests: DownloadRequest[]): string[] {
     const entries = requests.map((request): Entry => ({
-      id: randomUUID().slice(0, 8),
+      id: crypto.randomUUID().slice(0, 8),
       url: request.url,
       title: request.title,
       channel: null,
@@ -250,20 +249,22 @@ export class DownloadQueue {
     }
     this.#entries = this.#entries.filter((entry) => entry.id !== id);
     this.#changed();
-    await Promise.all([clearWork(this.#work(id)), clearWork(this.#kept(id))]);
+    const { files } = this.#options.host;
+    await Promise.all([files.remove(this.#work(id)), files.remove(this.#kept(id))]);
   }
 
   setPosition(id: string, seconds: number): void {
     const entry = this.#find(id);
     if (!entry) return;
     entry.position = seconds;
-    this.#saveLater ??= setTimeout(() => this.#saveNow(), SAVE_AFTER);
+    this.#saveSoon();
   }
 
   /** Notices saved files that were moved, deleted, or brought back. */
   async checkFiles(): Promise<void> {
     const saved = this.#entries.filter(({ state, file }) => state === 'done' && file);
-    const missing = await Promise.all(saved.map(({ file }) => canReach(file!).then(() => false, () => true)));
+    const { shelf } = this.#options.host;
+    const missing = await Promise.all(saved.map(async ({ file }) => !(await shelf.exists(file!))));
     let changed = false;
     saved.forEach((entry, index) => {
       if (entry.missing === missing[index]) return;
@@ -290,7 +291,7 @@ export class DownloadQueue {
       return ended;
     });
     await Promise.all(ending);
-    this.#saveNow();
+    await this.#saveNow();
   }
 
   get active(): number {
@@ -333,6 +334,7 @@ export class DownloadQueue {
   }
 
   async #run(entry: Entry, signal: AbortSignal): Promise<void> {
+    const { files } = this.#options.host;
     try {
       try {
         await this.#download(entry, signal);
@@ -342,7 +344,7 @@ export class DownloadQueue {
         if (!outdated || signal.aborted || !(await this.#options.update?.())) throw error;
         await this.#download(entry, signal);
       }
-      await clearWork(this.#work(entry.id));
+      await files.remove(this.#work(entry.id));
       this.#set(entry, { state: 'done', speed: null, savedAt: Date.now() });
     } catch (error) {
       if (!signal.aborted) {
@@ -353,24 +355,25 @@ export class DownloadQueue {
         return;
       }
       const byPerson = !(signal.reason instanceof Stopped) || signal.reason.byPerson;
-      if (byPerson) await clearWork(this.#work(entry.id));
+      if (byPerson) await files.remove(this.#work(entry.id));
       this.#set(entry, { state: 'cancelled', speed: null, done: 0, interrupted: !byPerson });
     }
   }
 
   async #download(entry: Entry, signal: AbortSignal): Promise<void> {
-    const { tools } = this.#options;
+    const { tools, host } = this.#options;
+    const { files, shelf } = host;
     const { request } = entry;
     const work = this.#work(entry.id);
     this.#set(entry, { state: 'preparing' });
-    await mkdir(work, { recursive: true });
+    await files.makeFolder(work);
 
     const access: Access = { signal };
-    let unfinished: string | null = null;
+    let place: Reserved | null = null;
     try {
       if (request.useAccount) {
-        access.cookies = join(work, 'cookies.txt');
-        await writeFile(access.cookies, await tools.cookies(), { mode: 0o600 });
+        access.cookies = host.join(work, 'cookies.txt');
+        await files.lock(access.cookies, await tools.cookies());
       }
       const info = await tools.describe(request.url, access);
       signal.throwIfAborted();
@@ -380,9 +383,8 @@ export class DownloadQueue {
       const { title, channel, seconds } = options;
       this.#set(entry, { title, channel, seconds, label: describeChoice(options, choice) });
 
-      const { folder, file } = await this.#reserve(entry, title, options.id);
-      unfinished = `${file}.part`;
-      await this.#checkRoom(estimateBytes(options, choice), folder, work);
+      place = await this.#reserve(entry, title, options.id);
+      await this.#checkRoom(estimateBytes(options, choice), place, work);
       signal.throwIfAborted();
 
       this.#set(entry, { state: 'downloading' });
@@ -397,13 +399,13 @@ export class DownloadQueue {
 
       this.#set(entry, { state: 'saving', speed: null });
       const about = { title, channel, date: info.upload_date ?? null, url: options.url };
-      await tools.write(inputs, about, options.chapters, unfinished, work, signal);
+      await tools.write(inputs, about, options.chapters, place.unfinished, work, signal);
       signal.throwIfAborted();
-      await move(unfinished, file);
-      unfinished = null;
+      const { file, bytes } = await shelf.finish(place);
+      place = null;
       this.#set(entry, {
         file,
-        bytes: (await stat(file)).size,
+        bytes,
         note: missing.length ? `YouTube did not give out these subtitles: ${missing.join(', ')}` : null,
         missing: false,
         sounds: inputs
@@ -412,23 +414,22 @@ export class DownloadQueue {
         ...(await this.#keep(entry.id, info, inputs)),
       });
     } finally {
-      if (access.cookies) await rm(access.cookies, { force: true });
-      if (unfinished) await rm(unfinished, { force: true });
+      if (access.cookies) await files.remove(access.cookies);
+      if (place) await shelf.release(place);
     }
   }
 
-  /** Picks a free name and holds on to it, so two downloads never take the same one. */
-  async #reserve(entry: Entry, title: string, videoId: string): Promise<{ folder: string; file: string }> {
+  /** Holds on to a free name, so two downloads never take the same one. */
+  async #reserve(entry: Entry, title: string, videoId: string): Promise<Reserved> {
     const { subfolder, number } = entry.request;
-    const base = this.#options.settings().folder;
-    const folder = subfolder ? join(base, safeFileName(subfolder, 'Playlist')) : base;
     const place = number ? `${String(number.place).padStart(String(number.of).length, '0')} - ` : '';
     try {
-      await mkdir(folder, { recursive: true });
-      const taken = (name: string) => existsSync(join(folder, name)) || existsSync(join(folder, `${name}.part`));
-      const file = join(folder, distinctName(place + safeFileName(title, videoId), '.mkv', taken));
-      writeFileSync(`${file}.part`, '', { flag: 'wx' });
-      return { folder, file };
+      return await this.#options.host.shelf.reserve({
+        folder: this.#options.settings().folder,
+        subfolder: subfolder ? safeFileName(subfolder, 'Playlist') : null,
+        name: place + safeFileName(title, videoId),
+        ending: '.mkv',
+      });
     } catch (error) {
       const known = explainProblem(String(error));
       throw new DownloadProblem(known.kind === 'unknown' ? problem('folder', String(error)) : known);
@@ -436,31 +437,28 @@ export class DownloadQueue {
   }
 
   /** The parts and the finished file exist side by side for a moment. */
-  async #checkRoom(bytes: number | null, folder: string, work: string): Promise<void> {
+  async #checkRoom(bytes: number | null, place: Reserved, work: string): Promise<void> {
     if (bytes === null) return;
-    const free = this.#options.free ?? roomLeft;
+    const { files, shelf } = this.#options.host;
     // Some of them may be there already, from before SwayDown was closed.
-    const parts = Math.max(0, bytes - (await sizeOf(work)));
-    const [one, other] = await Promise.all([stat(folder), stat(work)]);
-    const needs = one.dev === other.dev ? [[folder, bytes + parts] as const] : [[folder, bytes] as const, [work, parts] as const];
-    for (const [place, needed] of needs) {
-      if ((await free(place)) < needed) throw new DownloadProblem(problem('disk-full', `${needed} bytes needed in ${place}`));
-    }
+    const parts = Math.max(0, bytes - (await files.size(work)));
+    const tight = await shelf.tooSmall({ place, bytes, work, parts });
+    if (tight) throw new DownloadProblem(problem('disk-full', tight));
   }
 
   /** Keeps the picture and the subtitles for watching without a connection. Nothing here is worth failing for. */
   async #keep(id: string, info: RawInfo, inputs: MkvInput[]): Promise<Pick<DownloadItem, 'picture' | 'subtitles'>> {
-    const { tools } = this.#options;
+    const { tools, host } = this.#options;
     const folder = this.#kept(id);
-    await mkdir(folder, { recursive: true });
+    await host.files.makeFolder(folder);
     const attempt = <T>(work: Promise<T>) => work.then(() => true, () => false);
 
-    const image = join(folder, 'picture');
+    const image = host.join(folder, 'picture');
     const picture = info.thumbnail && (await attempt(tools.picture(info.thumbnail, image))) ? image : null;
     const subtitles: DownloadItem['subtitles'] = [];
     for (const { kind, path, label, language } of inputs) {
       if (kind !== 'subtitle') continue;
-      const file = join(folder, `${subtitles.length}.vtt`);
+      const file = host.join(folder, `${subtitles.length}.vtt`);
       if (await attempt(tools.subtitle(path, file))) subtitles.push({ label: label ?? '', language: language ?? '', file });
     }
     return { picture, subtitles };
@@ -473,11 +471,11 @@ export class DownloadQueue {
   }
 
   #work(id: string): string {
-    return join(this.#options.folder, 'work', id);
+    return this.#options.host.join(this.#options.folder, 'work', id);
   }
 
   #kept(id: string): string {
-    return join(this.#options.folder, 'library', id);
+    return this.#options.host.join(this.#options.folder, 'library', id);
   }
 
   #set(entry: Entry, change: Partial<DownloadItem>): void {
@@ -486,7 +484,7 @@ export class DownloadQueue {
   }
 
   #changed(): void {
-    this.#saveLater ??= setTimeout(() => this.#saveNow(), SAVE_AFTER);
+    this.#saveSoon();
     this.#tell();
   }
 
@@ -494,45 +492,48 @@ export class DownloadQueue {
     for (const listener of this.#listeners) listener();
   }
 
-  #saveNow(): void {
-    clearTimeout(this.#saveLater);
-    this.#saveLater = undefined;
-    try {
-      const { root } = this.#options;
-      saveJson(
-        this.#file,
-        this.#entries.map((entry): Kept => ({
-          ...entry,
-          file: entry.file && remember(root, entry.file),
-          picture: entry.picture && remember(root, entry.picture),
-          subtitles: entry.subtitles.map((one) => ({ ...one, file: remember(root, one.file) })),
-        })),
-      );
-    } catch {
-      // A full disk is reported by the download itself. The list is written again at the next change.
-    }
+  #saveSoon(): void {
+    this.#saveLater ??= setTimeout(() => void this.#saveNow(), SAVE_AFTER);
   }
 
-  #load(): Entry[] {
-    try {
-      const { root } = this.#options;
-      const entries = JSON.parse(readFileSync(this.#file, 'utf8')) as Kept[];
-      return entries.map((entry): Entry => ({
+  #saveNow(): Promise<void> {
+    clearTimeout(this.#saveLater);
+    this.#saveLater = undefined;
+    const { host } = this.#options;
+    const text = asText(
+      this.#entries.map((entry): KeptEntry => ({
+        ...entry,
+        file: entry.file && host.remember(entry.file),
+        picture: entry.picture && host.remember(entry.picture),
+        subtitles: entry.subtitles.map((one) => ({ ...one, file: host.remember(one.file) })),
+      })),
+    );
+    // One after the other, or an older list could be the last one written. A full disk is reported by the
+    // download itself, and the list is written again at the next change.
+    return (this.#saving = this.#saving.then(() => host.files.save(this.#file, text)).catch(() => {}));
+  }
+}
+
+async function load(host: QueueOptions['host'], file: string): Promise<Entry[]> {
+  try {
+    const entries = JSON.parse((await host.files.read(file)) ?? '[]') as KeptEntry[];
+    return await Promise.all(
+      entries.map(async (entry): Promise<Entry> => ({
         ...entry,
         // Lists from before these existed.
         sounds: entry.sounds ?? [],
         playlist: entry.playlist ?? null,
         place: entry.place ?? null,
-        file: findAgain(root, entry.file),
-        picture: findAgain(root, entry.picture),
-        subtitles: entry.subtitles.map((one) => ({ ...one, file: findAgain(root, one.file) })),
+        file: entry.file && (await host.recall(entry.file)),
+        picture: entry.picture && (await host.recall(entry.picture)),
+        subtitles: await Promise.all(entry.subtitles.map(async (one) => ({ ...one, file: await host.recall(one.file) }))),
         missing: false,
         // After a crash nothing runs any more, whatever the list says.
         ...(BUSY.includes(entry.state) ? { state: 'cancelled', speed: null, interrupted: true } : {}),
-      }));
-    } catch {
-      return [];
-    }
+      })),
+    );
+  } catch {
+    return [];
   }
 }
 
@@ -551,22 +552,5 @@ export function refuseImpossible(options: VideoOptions): void {
   if (options.copyProtected) throw new DownloadProblem(problem('copy-protected', 'every version is copy-protected'));
   if (!options.qualities.length && !options.audio.length) {
     throw new DownloadProblem(problem('unavailable', 'no versions', 'YouTube offers nothing to download for this video.'));
-  }
-}
-
-/** What the files in a folder take up. */
-async function sizeOf(folder: string): Promise<number> {
-  const names = await readdir(folder);
-  const sizes = await Promise.all(names.map((name) => stat(join(folder, name)).then(({ size }) => size, () => 0)));
-  return sizes.reduce((sum, size) => sum + size, 0);
-}
-
-async function roomLeft(folder: string): Promise<number> {
-  try {
-    const { bavail, bsize } = await statfs(folder);
-    return bavail * bsize;
-  } catch {
-    // Some network drives do not say. Then it is up to the download to find out.
-    return Infinity;
   }
 }

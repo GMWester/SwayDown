@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { nodeHost } from '../../apps/desktop/src/main/downloads/node-host.ts';
 import { toolPaths } from '../../apps/desktop/src/main/downloads/processes.ts';
 
 export const temp = (name: string) => mkdtempSync(join(tmpdir(), `sway-${name}-`));
@@ -14,6 +15,9 @@ export const tools = toolPaths({
   project: resolve(import.meta.dirname, '../..'),
   engine: process.execPath,
 });
+
+export const host = nodeHost({ root: '/', tools });
+export const program = async () => tools.downloader;
 
 /** What is inside a finished file, read back by the media tool. */
 export function lookInside(file: string) {

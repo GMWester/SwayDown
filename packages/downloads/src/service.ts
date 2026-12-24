@@ -1,37 +1,42 @@
 // Everything about downloads in one place: the tools, the queue, and what the panel is looking at.
 
-import { mkdirSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { defaultChoice, isPossible, rememberChoice } from '../../../../../packages/core/src/choices.ts';
-import { netscapeCookies } from '../../../../../packages/core/src/cookies.ts';
-import { explainProblem, problem } from '../../../../../packages/core/src/problems.ts';
-import type { Preferences } from '../../../../../packages/core/src/settings.ts';
-import { readOptions, type Choice, type RawInfo } from '../../../../../packages/core/src/video-options.ts';
-import { isEndless, parseYouTubeUrl, playlistUrl, watchUrl } from '../../../../../packages/core/src/youtube-url.ts';
-import type { Subject } from '../../shared/contract.ts';
-import type { SettingsStore } from '../settings-store.ts';
-import { Downloader, DownloadProblem, type Access } from './downloader.ts';
-import { DownloaderUpdates } from './downloader-updates.ts';
-import { findAgain, remember, serveFile } from './media-files.ts';
+import { defaultChoice, isPossible, rememberChoice } from '../../core/src/choices.ts';
+import { netscapeCookies } from '../../core/src/cookies.ts';
+import { explainProblem, problem, type Problem } from '../../core/src/problems.ts';
+import type { Preferences, Settings, SettingsChange } from '../../core/src/settings.ts';
+import { readOptions, type Choice, type RawInfo, type VideoOptions } from '../../core/src/video-options.ts';
+import { isEndless, parseYouTubeUrl, playlistUrl, watchUrl } from '../../core/src/youtube-url.ts';
+import { Downloader, DownloadProblem, type Access, type Playlist } from './downloader.ts';
+import { DownloaderUpdates, type Packing, type Version } from './downloader-updates.ts';
+import type { Host } from './host.ts';
 import { toWebVtt, writeMkv } from './media-tool.ts';
-import { downloaderArchive, downloaderName, type ToolPaths } from './processes.ts';
 import { DownloadQueue, refuseImpossible, type DownloadItem } from './queue.ts';
 
 /** How long YouTube's answer about a video stays good. The links in it last a few hours. */
 const FRESH_FOR = 20 * 60_000;
 
+/** What the download window is about. */
+export type Subject =
+  | { state: 'none' }
+  | { state: 'looking'; at: 'video' | 'playlist' }
+  | { state: 'video'; options: VideoOptions; choice: Choice; usesAccount: boolean; playlistId: string | null }
+  | { state: 'playlist'; id: string; playlist: Playlist; wishes: Preferences; usesAccount: boolean }
+  | { state: 'problem'; at: 'video' | 'playlist'; problem: Problem };
+
 export interface DownloadsOptions {
+  host: Host;
+  /** The app's own folder for all but the videos. */
   dataFolder: string;
-  /** The tools that came with the app. */
-  tools: ToolPaths;
-  bundledVersion: string;
-  settings: SettingsStore;
+  /** The downloader that came with the app. */
+  bundled: Version;
+  packing: Packing;
+  settings: {
+    get(): Settings;
+    update(change: SettingsChange): unknown;
+    onChange(listener: () => void): unknown;
+  };
   /** Where videos go until somebody picks another place. */
   usualFolder: string;
-  fetch(url: string, init?: { signal: AbortSignal }): Promise<Response>;
-  /** The cookies YouTube has set. Asked for only when somebody chose to use their account. */
-  cookies(): Promise<Parameters<typeof netscapeCookies>[0]>;
   onChange(): void;
 }
 
@@ -41,51 +46,48 @@ export class Downloads {
   readonly #options: DownloadsOptions;
   readonly #downloader: Downloader;
   readonly #known = new Map<string, { info: RawInfo; at: number }>();
-  /** The app's own folder, which holds the data folder and, for a portable version, the videos. */
-  readonly #root: string;
   #folder: string;
   #subject: Subject = { state: 'none' };
   #url = '';
   #looking: AbortController | null = null;
 
-  constructor(options: DownloadsOptions) {
-    this.#options = options;
-    const { dataFolder, tools, settings } = options;
-    this.#root = dirname(dataFolder);
-    this.#folder = this.#findFolder();
-    settings.onChange(() => (this.#folder = this.#findFolder()));
-    this.updates = new DownloaderUpdates({
-      bundled: { path: tools.downloader, version: options.bundledVersion },
-      folder: join(dataFolder, 'downloader'),
-      archive: downloaderArchive(process.platform, process.arch),
-      program: downloaderName(process.platform, process.arch),
-      fetch: options.fetch,
-    });
-    const cache = join(dataFolder, 'downloader-cache');
-    mkdirSync(cache, { recursive: true });
-    this.#downloader = new Downloader({ tools: () => ({ ...tools, downloader: this.updates.current().path }), cache });
+  static async open(options: DownloadsOptions): Promise<Downloads> {
+    const { host, dataFolder, bundled, packing, settings, usualFolder } = options;
+    const updates = await DownloaderUpdates.open({ host, bundled, packing, folder: host.join(dataFolder, 'downloader') });
+    const cache = host.join(dataFolder, 'downloader-cache');
+    await host.files.makeFolder(cache);
+    const downloader = new Downloader({ host, program: async () => (await updates.current()).path, cache });
+    const known = settings.get().downloads;
+    const folder = known.folder ? await host.recall({ path: known.folder, near: known.folderNear }) : usualFolder;
 
-    this.queue = new DownloadQueue({
-      folder: join(dataFolder, 'downloads'),
-      root: this.#root,
-      settings: () => ({ ...settings.get().downloads, folder: this.folder }),
-      update: async () => (await this.updates.check(true)) === 'updated',
+    // The queue asks for things that only the whole can tell.
+    let whole: Downloads;
+    const queue = await DownloadQueue.open({
+      host,
+      folder: host.join(dataFolder, 'downloads'),
+      settings: () => ({ ...settings.get().downloads, folder: whole.folder }),
+      update: async () => (await updates.check(true)) === 'updated',
       tools: {
-        describe: (url, access) => this.#describe(url, access),
-        fetch: (job, progress, signal) => this.#downloader.fetch(job, progress, signal),
-        write: (inputs, about, chapters, output, work, signal) =>
-          writeMkv(tools.media, inputs, about, chapters, output, work, signal),
-        subtitle: (input, output) => toWebVtt(tools.media, input, output),
-        picture: async (url, file) => {
-          const response = await options.fetch(url);
-          if (!response.ok) throw new Error(`The picture answered ${response.status}`);
-          await writeFile(file, Buffer.from(await response.arrayBuffer()));
-        },
-        cookies: async () => netscapeCookies(await options.cookies()),
+        describe: (url, access) => whole.#describe(url, access),
+        fetch: (job, progress, signal) => downloader.fetch(job, progress, signal),
+        write: (inputs, about, chapters, output, work, signal) => writeMkv(host, inputs, about, chapters, output, work, signal),
+        subtitle: (input, output) => toWebVtt(host, input, output),
+        picture: (url, file) => host.fetch(url, file),
+        cookies: async () => netscapeCookies(await host.cookies()),
       },
     });
-    this.queue.onChange(options.onChange);
-    void this.updates.tidy();
+    whole = new Downloads(options, updates, downloader, queue, folder);
+    return whole;
+  }
+
+  private constructor(options: DownloadsOptions, updates: DownloaderUpdates, downloader: Downloader, queue: DownloadQueue, folder: string) {
+    this.#options = options;
+    this.updates = updates;
+    this.#downloader = downloader;
+    this.queue = queue;
+    this.#folder = folder;
+    queue.onChange(options.onChange);
+    void updates.tidy();
   }
 
   get subject(): Subject {
@@ -98,32 +100,13 @@ export class Downloads {
   }
 
   chooseFolder(path: string): void {
-    const { near } = remember(this.#root, path);
-    this.#options.settings.update({ downloads: { folder: path, folderNear: near } });
-  }
-
-  #findFolder(): string {
-    const { folder, folderNear } = this.#options.settings.get().downloads;
-    return folder ? findAgain(this.#root, { path: folder, near: folderNear }) : this.#options.usualFolder;
+    const kept = this.#options.host.remember(path);
+    this.#folder = path;
+    this.#options.settings.update({ downloads: { folder: path, folderNear: typeof kept === 'string' ? null : kept.near } });
   }
 
   find(id: string): DownloadItem | undefined {
     return this.queue.list().find((item) => item.id === id);
-  }
-
-  /** Hands out what belongs to a saved video, for "id/video", "id/picture" and "id/subtitle/0". */
-  async serve(what: string, request: Request): Promise<Response> {
-    const [id = '', part = '', number = ''] = what.split('/');
-    const item = this.find(id);
-    const [file, type] =
-      part === 'video'
-        ? [item?.file, 'video/x-matroska']
-        : part === 'picture'
-          ? [item?.picture, 'image/jpeg']
-          : part === 'subtitle'
-            ? [item?.subtitles[Number(number)]?.file, 'text/vtt; charset=utf-8']
-            : [];
-    return file && type ? serveFile(file, type, request) : new Response('Not found', { status: 404 });
   }
 
   /** Finds out what an address can be saved as, and shows it in the panel. */
@@ -233,7 +216,7 @@ export class Downloads {
 
   async #withAccess<T>(useAccount: boolean, signal: AbortSignal, run: (access: Access) => Promise<T>): Promise<T> {
     if (!useAccount) return run({ signal });
-    const cookies = await this.#downloader.lend(netscapeCookies(await this.#options.cookies()));
+    const cookies = await this.#downloader.lend(netscapeCookies(await this.#options.host.cookies()));
     try {
       return await run({ signal, cookies: cookies.file });
     } finally {

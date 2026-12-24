@@ -2,10 +2,14 @@
 
 import { renameSync, rmSync, writeFileSync } from 'node:fs';
 import { rename } from 'node:fs/promises';
+import { asText } from '../../../../packages/downloads/src/host.ts';
+
+export function saveJson(file: string, value: unknown, swap = renameSync): void {
+  saveText(file, asText(value), swap);
+}
 
 /** Writes beside the file and swaps it in, so a crash or a full disk never leaves half a file. */
-export function saveJson(file: string, value: unknown, swap = renameSync): void {
-  const text = `${JSON.stringify(value, null, 2)}\n`;
+export function saveText(file: string, text: string, swap = renameSync): void {
   const next = `${file}.next`;
   writeFileSync(next, text);
   try {

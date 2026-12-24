@@ -4,28 +4,28 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { Downloader } from '../../apps/desktop/src/main/downloads/downloader.ts';
-import { toWebVtt, writeMkv } from '../../apps/desktop/src/main/downloads/media-tool.ts';
-import { DownloadQueue } from '../../apps/desktop/src/main/downloads/queue.ts';
 import { defaultSettings } from '../../packages/core/src/settings.ts';
-import { lookInside, temp, tools, until } from './helpers.ts';
+import { Downloader } from '../../packages/downloads/src/downloader.ts';
+import { toWebVtt, writeMkv } from '../../packages/downloads/src/media-tool.ts';
+import { DownloadQueue } from '../../packages/downloads/src/queue.ts';
+import { host, lookInside, program, temp, until } from './helpers.ts';
 import { startVideoServer } from './video-server.ts';
 
 let server: Awaited<ReturnType<typeof startVideoServer>>;
 before(async () => void (server = await startVideoServer()));
 after(() => server.down());
 
-function make(folder = temp('queue'), save = temp('videos')) {
-  const downloader = new Downloader({ tools: () => tools, cache: temp('cache'), retries: 1 });
-  const queue = new DownloadQueue({
+async function make(folder = temp('queue'), save = temp('videos')) {
+  const downloader = new Downloader({ host, program, cache: temp('cache'), retries: 1 });
+  const queue = await DownloadQueue.open({
     folder,
-    root: folder,
+    host,
     settings: () => ({ folder: save, atOnce: 2, prefer: 'smallest' }),
     tools: {
       describe: async () => server.video(),
       fetch: (job, progress, signal) => downloader.fetch(job, progress, signal),
-      write: (inputs, about, chapters, output, work, signal) => writeMkv(tools.media, inputs, about, chapters, output, work, signal),
-      subtitle: (input, output) => toWebVtt(tools.media, input, output),
+      write: (inputs, about, chapters, output, work, signal) => writeMkv(host, inputs, about, chapters, output, work, signal),
+      subtitle: (input, output) => toWebVtt(host, input, output),
       picture: async (url, file) => writeFileSync(file, Buffer.from(await (await fetch(url)).arrayBuffer())),
       cookies: async () => '',
     },
@@ -36,7 +36,7 @@ function make(folder = temp('queue'), save = temp('videos')) {
 const wishes = { ...defaultSettings().downloads.last, audioLanguages: ['original', 'en'], subtitleLanguages: ['en', 'es'], automaticSubtitles: true };
 
 test('saves a dubbed video with subtitles, and all that is needed to watch it offline', { timeout: 30_000 }, async () => {
-  const { queue, folder, save } = make();
+  const { queue, folder, save } = await make();
   const id = queue.add({ url: 'x', title: 'x', wishes });
   const item = () => queue.list().find((one) => one.id === id)!;
   await until(() => ['done', 'failed'].includes(item().state), 'it to finish', 25_000);
@@ -55,7 +55,7 @@ test('saves a dubbed video with subtitles, and all that is needed to watch it of
 test('goes on after SwayDown was closed in the middle', { timeout: 40_000 }, async () => {
   server.moods.set('sound-es.webm', 'slow');
   server.asked.length = 0;
-  const first = make();
+  const first = await make();
   const id = first.queue.add({ url: 'x', title: 'x', wishes });
   const work = join(first.folder, 'work', id);
   const arrived = () => {
@@ -78,7 +78,7 @@ test('goes on after SwayDown was closed in the middle', { timeout: 40_000 }, asy
 
   server.moods.clear();
   server.asked.length = 0;
-  const second = make(first.folder, first.save);
+  const second = await make(first.folder, first.save);
   second.queue.retry(id);
   const item = () => second.queue.list().find((one) => one.id === id)!;
   await until(() => ['done', 'failed'].includes(item().state), 'it to finish', 20_000);

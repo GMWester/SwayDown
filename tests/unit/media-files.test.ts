@@ -82,5 +82,4 @@ test('a file that is gone keeps the name it had, so it can be named', () => {
   const kept = remember(root, join(root, 'downloads', 'gone.mkv'));
   assert.equal(findAgain(root, kept), join(root, 'downloads', 'gone.mkv'));
   assert.equal(findAgain(root, '/an/older/list/wrote/this.mkv'), '/an/older/list/wrote/this.mkv');
-  assert.equal(findAgain(root, null), null);
 });
