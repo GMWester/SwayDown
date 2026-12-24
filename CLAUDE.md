@@ -32,6 +32,11 @@ an account, background play, plain share links and themes. What it has to do, an
   scripts in `packages/page`. Its background runs `packages/downloads`; what those need, `Host.kt` does. `Addresses.kt` has the rules of the desktop's `navigation.ts`, and
   `tests/fixtures/addresses.json` holds both to them.
 - `tests/stand-in/internet.ts`: answers in place of the internet, for the desktop and the phone tests.
+- `apps/android/extension/appearance.ts`, `styles.ts`, `hidden.ts`, `daily.ts`: the theme on YouTube's pages,
+  what somebody has hidden there, and the daily look at YouTube's page for computers. `Look.kt` has the colours
+  of everything that is not a page.
+- `tools/android/make-key.html` and `sign.sh`: the real app's key, which only its owner has. GitHub builds the
+  real app (`-Preal`) once the secret `SWAYDOWN_KEY` is there.
 - `tools/android/programs.mjs`: Python with yt-dlp, QuickJS and ffmpeg for the Android app (`Tools.kt`).
 - `tools`: fetch or build what is bundled. `build/` holds the results and is not in git.
 
@@ -105,6 +110,13 @@ the last line of `look.yml` lets it look at the real YouTube in the app, with ph
   no calls for new frames, so `off-screen.ts` makes them.
 - Android: the engine puts a page to sleep and wakes it by the place it draws on. The upper page's stays when
   the window goes, so `tell` in `PageFrame.kt` says it by hand. Without that a paused video comes back black.
+- Android: the app keeps the theme and its colours (`Settings.look`, `Settings.colors`), because it needs them
+  before the extension runs. The extension works them out and tells it.
+- YouTube's phone page gets one style sheet, light or dark, by a cookie. Its colour names are the desktop
+  page's, whose sheet has both themes, so new names are learnt from there (`daily.ts`).
+- Custom feeds are only on YouTube's page for computers. Whoever has them gets a chip there with
+  `ATTRIBUTE_FILTER_TYPE_CUSTOM_FEED` in its name. That page's home fits a phone by itself.
+- Android has no picker for colours. `<input type="color">` does nothing there, so the window has sliders.
 - Android: programs only run from the folder with the app's libraries, and Android puts there only what is
   called `lib….so`. Python finds its parts under their own names through links (`Tools.prepare`).
 - Android: programs are built with Android's own NDK. Those built with others use system calls for which

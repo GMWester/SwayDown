@@ -53,7 +53,7 @@ SwayDown is not signed with a paid certificate, so each system warns you once.
 
 What works in it: signing in, watching without ads, sound that goes on when the phone is locked,
 downloads without an account, watching what you saved, plain links, your subscriptions in the bar at the
-bottom, and no "Open App" buttons. Themes and custom feeds come next.
+bottom, no "Open App" buttons, the same themes as on a computer, and the way to your custom feeds.
 
 | On the video | What happens |
 |---|---|
@@ -93,10 +93,15 @@ Google. The rest of the world follows in 2027. You can
 switch on the developer options in the phone's settings, allow apps from unverified developers there,
 restart, and confirm it a day later.
 
-**If something does not work**, hold your finger on SwayDown's icon, choose *Details and switches*, and
-then *Copy details*. They say what the app did and when, and nothing about what you watched.
+**Themes and switches** are behind the same arrow, under *Settings*. Every addition can be switched off
+there, and so can Shorts in the bar at the bottom. *Hide something on the page* lets you point at anything on
+YouTube that you never want to see again.
 
-Every addition has a switch on the same page, and so has Shorts in the bar at the bottom. There you also
+**Custom feeds** exist only on YouTube's page for computers. Once your account has them, a button beside
+*All* on the home page leads there, and videos still open in SwayDown's own player.
+
+**If something does not work**, hold your finger on SwayDown's icon, choose *Details and switches*, and
+then *Copy details*. They say what the app did and when, and nothing about what you watched. There you also
 find the way to let SwayDown open YouTube links from other apps.
 
 ## Good to know
@@ -156,6 +161,9 @@ npm ci
 npm run build:android
 cd apps/android && ./gradlew assembleRelease
 ```
+
+That makes the test app. With `-Preal` it is the real one, which `tools/android/sign.sh` signs with your own
+key. `tools/android/make-key.html` makes one, in your browser.
 
 ## Licence
 
