@@ -1,7 +1,7 @@
 {
   "name": "swaydown",
   "productName": "SwayDown",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "YouTube with built-in blocking, account-free downloads, background play and plain share links.",
   "license": "GPL-3.0-or-later",
   "author": "SwayDown contributors",

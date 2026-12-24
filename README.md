@@ -1,8 +1,7 @@
 # SwayDown
 
-YouTube as an app of its own, for Windows, macOS and Linux. It is YouTube itself, with your own
-account and YouTube's own features, custom feeds included. An app for Android is being built, and there
-is [a test version](#on-an-android-phone-test-version). SwayDown adds what is usually missing:
+YouTube as an app of its own, for Windows, Android, macOS and Linux. It is YouTube itself, with your own
+account and YouTube's own features, custom feeds included. SwayDown adds what is usually missing:
 
 - **No ads, no trackers.** It uses the same lists as uBlock Origin and keeps them up to date. Write
   your own rules, or point at anything on the page to hide it for good.
@@ -21,14 +20,21 @@ Everything can be switched off in Settings.
 
 ## Get it
 
-There is no release yet. The newest version is on the [Build page](https://github.com/GMWester/SwayDown/actions/workflows/build.yml):
-open the topmost run with a green tick, scroll down to Artifacts, and pick yours. GitHub asks you to
+**Windows and Android:** from the [releases page](https://github.com/GMWester/SwayDown/releases/latest).
+
+| You have | Take the file that ends in |
+|---|---|
+| A Windows PC | `win-x64-installer.exe` |
+| A Windows PC with a Snapdragon processor | `win-arm64-installer.exe` |
+| Windows, but you don't want to install anything | `portable.zip` |
+| An Android phone or tablet | `android.apk`, and see [below](#on-an-android-phone) |
+
+**Mac and Linux:** the newest version is on the [Build page](https://github.com/GMWester/SwayDown/actions/workflows/build.yml).
+Open the topmost run with a green tick, scroll down to Artifacts, and pick yours. GitHub asks you to
 sign in for that.
 
 | Your computer | Artifact | Inside |
 |---|---|---|
-| Windows | `SwayDown-win-x64` | an installer, and a portable version as `.zip` |
-| Windows on ARM (Snapdragon) | `SwayDown-win-arm64` | the same |
 | Mac with an M chip | `SwayDown-mac-arm64` | a `.dmg`, and a portable version |
 | Mac with an Intel chip | `SwayDown-mac-x64` | the same |
 | Linux | `SwayDown-linux-x64` | `.deb`, `.AppImage`, and a portable version |
@@ -49,11 +55,10 @@ SwayDown is not signed with a paid certificate, so each system warns you once.
   by itself. In the portable folder, run `sudo ./allow-protection.sh` once. SwayDown tells you if this
   protection is missing.
 
-## On an Android phone (test version)
+## On an Android phone
 
-What works in it: signing in, watching without ads, sound that goes on when the phone is locked,
-downloads without an account, watching what you saved, plain links, your subscriptions in the bar at the
-bottom, no "Open App" buttons, the same themes as on a computer, and the way to your custom feeds.
+It does what it does on a computer, and the sound goes on when the phone is locked. Your subscriptions are
+in the bar at the bottom, and YouTube's "Open App" buttons are gone.
 
 | On the video | What happens |
 |---|---|
@@ -77,15 +82,16 @@ locked. Android allows that for six hours a day; what is left goes on when you o
 **To watch what you saved**, press the arrow beside YouTube's search. Without internet your videos are there
 in YouTube's place. They know the same movements, and remember where you were.
 
-You need Android 8 or newer and a 64-bit processor, which nearly every phone has. The test version is
-an app of its own, "SwayDown test". Remove it when the real one is there.
+You need Android 8 or newer and a 64-bit processor, which nearly every phone has.
 
-1. On the phone, open the [Android page](https://github.com/GMWester/SwayDown/actions/workflows/android.yml),
-   then the topmost run with a green tick. Under Artifacts, download `SwayDown-test-android`. GitHub asks
-   you to sign in for that. Unpack the file in your phone's Files app.
-2. Open the `.apk` in it. Android asks once whether the app you opened it with may install others.
+1. On the phone, open the [releases page](https://github.com/GMWester/SwayDown/releases/latest) and download
+   the file that ends in `android.apk`.
+2. Open it. Android asks once whether the app you opened it with may install others.
 3. Android warns that it does not know who made this. Choose *Install anyway*, which may be behind
    *More details*.
+
+If you had "SwayDown test", this is the real one. Sign in once more, and remove the test app when you like.
+The videos you saved stay in your phone's folder.
 
 In Brazil, Indonesia, Singapore and Thailand, Android refuses apps whose maker is not registered with
 Google. The rest of the world follows in 2027. You can
