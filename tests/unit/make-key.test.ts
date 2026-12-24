@@ -20,3 +20,17 @@ test('it can reach nobody', () => {
   assert.match(page, /default-src 'none'/);
   assert.doesNotMatch(page, /fetch\(|XMLHttpRequest|src=/);
 });
+
+test('GitHub shows the key to nothing but the step that signs, and that runs nobody else\'s code', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/android.yml', import.meta.url), 'utf8');
+  const steps = workflow.split(/\n {6}- /);
+  const given = steps.filter((step) => /\$\{\{ *secrets\.SWAYDOWN_KEY *\}\}/.test(step));
+  assert.equal(given.length, 1);
+  const commands = given[0]!.split(/run: \|\n/)[1]!;
+  assert.match(commands, /tools\/android\/sign\.sh/);
+  assert.doesNotMatch(commands, /gradle|npm|npx|node |curl|echo/);
+  // Everybody else may only know whether there is one.
+  assert.deepEqual([...workflow.matchAll(/secrets\.SWAYDOWN_KEY[^}]*/g)].map(([use]) => use.trim()).sort(), ["secrets.SWAYDOWN_KEY != ''", 'secrets.SWAYDOWN_KEY'].sort());
+  // Only what this repository itself pushes gets that far.
+  assert.doesNotMatch(workflow, /pull_request/);
+});
