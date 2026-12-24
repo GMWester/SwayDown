@@ -69,7 +69,7 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
     private val unhint = Runnable { hint.isVisible = false }
 
     init {
-        setBackgroundColor(activity.getColor(R.color.background))
+        setBackgroundColor((activity.application as SwayDown).look.page)
         stage.addView(video, MATCH_PARENT, MATCH_PARENT)
         stage.addView(hint, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
         addView(list, MATCH_PARENT, MATCH_PARENT)
@@ -127,8 +127,8 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
     }
 
     fun look() {
-        setBackgroundColor(activity.getColor(R.color.background))
-        for (one in listOf(title, facts, more)) one.setTextColor(activity.getColor(R.color.text))
+        setBackgroundColor((activity.application as SwayDown).look.page)
+        for (one in listOf(title, facts, more)) one.setTextColor((activity.application as SwayDown).look.ink)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

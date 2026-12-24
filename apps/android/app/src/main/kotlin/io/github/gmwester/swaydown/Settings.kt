@@ -43,6 +43,14 @@ class Settings(private val app: SwayDown) {
         get() = kept.getBoolean("askedToTell", false)
         set(yes) = kept.edit { putBoolean("askedToTell", yes) }
 
+    /** The theme somebody picked and its colours, as SwayDown's part beside the pages tells them. */
+    var look: String?
+        get() = kept.getString("look", null)
+        set(new) = kept.edit { putString("look", new) }
+    var colors: String?
+        get() = kept.getString("colors", null)
+        set(new) = kept.edit { putString("colors", new) }
+
     operator fun get(switch: Switch): Boolean = kept.getBoolean(switch.key, true)
 
     operator fun set(switch: Switch, on: Boolean) {

@@ -75,12 +75,12 @@ class SavedList(private val activity: Activity, private val head: View, private 
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
                 // How much of it has been watched.
-                seen.color = context.getColor(R.color.accent)
+                seen.color = app.look.accent
                 canvas.drawRect(0f, height - dp(4).toFloat(), width * share, height.toFloat(), seen)
             }
         }.apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            setBackgroundColor(activity.getColor(R.color.raised))
+            setBackgroundColor(app.look.box)
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, dp(8).toFloat())
@@ -111,8 +111,9 @@ class SavedList(private val activity: Activity, private val head: View, private 
         fun show(saved: Saved) {
             now = saved
             title.text = saved.title
-            title.setTextColor(context.getColor(R.color.text))
-            facts.setTextColor(context.getColor(R.color.text))
+            title.setTextColor(app.look.ink)
+            facts.setTextColor(app.look.ink)
+            picture.setBackgroundColor(app.look.box)
             facts.text = listOfNotNull(saved.channel, saved.seconds?.let(::clock), saved.playlist).joinToString(", ")
             contentDescription = "${saved.title}, ${facts.text}"
             picture.share = (saved.position / (saved.seconds ?: Double.MAX_VALUE)).toFloat().coerceIn(0f, 1f)

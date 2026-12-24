@@ -1,6 +1,7 @@
 // What SwayDown's part beside the page and the app tell each other. Each page has a line of its own to
 // the app, which so knows which of its two pages is speaking.
 
+import type { Look } from '../../../packages/core/src/themes.ts';
 import type { About, Order } from '../../../packages/page/src/main-world/media.ts';
 
 /** From a page to the app. */
@@ -53,8 +54,10 @@ export type ToPage =
 export type FromBackground =
   /** The page scripts are as the switches say. */
   | { kind: 'ready' }
-  /** The window for downloads is to open or close. */
-  | { kind: 'window'; open: boolean };
+  /** SwayDown's window is to open or close. */
+  | { kind: 'window'; open: boolean }
+  /** Somebody picked another look. The app keeps it, and wears its colours. */
+  | { kind: 'look'; look: Look; own: { dark: boolean; colors: Record<string, string> } | null };
 
 /** To the part in the background. */
 export type ToBackground =
@@ -92,4 +95,6 @@ export interface Switches {
   /** In YouTube's bar at the bottom. */
   shorts: boolean;
   subscriptions: boolean;
+  /** The theme somebody picked, as it was told. Null until then. */
+  look: Look | null;
 }

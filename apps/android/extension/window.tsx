@@ -6,6 +6,7 @@ import '../../../packages/window/src/panel.css';
 import './window.css';
 import { DownloaderVersion, DownloadSettings } from '../../../packages/window/src/sections/download-settings.tsx';
 import { DownloadsSection } from '../../../packages/window/src/sections/downloads.tsx';
+import { LookSettings } from '../../../packages/window/src/sections/look.tsx';
 import { isAboutPlaylist, SubjectSection } from '../../../packages/window/src/sections/subject.tsx';
 import { sway as asked, useAppState, type Answered } from '../../../packages/window/src/sway.ts';
 import type { WindowState } from '../../../packages/window/src/contract.ts';
@@ -52,6 +53,9 @@ const SECTIONS: { id: Section; name: string; show: (props: { state: PhoneState }
 function SettingsSection({ state }: { state: PhoneState }) {
   return (
     <div class="section" role="tabpanel" aria-labelledby="tab-settings">
+      <LookSettings look={state.settings.look} />
+
+      <h2>Downloads</h2>
       <DownloadSettings state={state} />
       <DownloaderVersion version={state.versions.downloader} />
     </div>

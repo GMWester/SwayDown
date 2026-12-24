@@ -3,8 +3,8 @@
 import type { AppState } from '../../shared/contract.ts';
 import { Switch } from '../../../../../packages/window/src/parts.tsx';
 import { DownloaderVersion, DownloadSettings } from '../../../../../packages/window/src/sections/download-settings.tsx';
+import { LookSettings } from '../../../../../packages/window/src/sections/look.tsx';
 import { sway } from '../sway.ts';
-import { LookSettings } from './look.tsx';
 
 export function SettingsSection({ state }: { state: AppState }) {
   const { settings, places, versions } = state;

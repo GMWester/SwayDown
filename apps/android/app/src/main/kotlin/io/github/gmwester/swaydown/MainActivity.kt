@@ -155,6 +155,8 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         saved.attach(true)
         pages.window = this
         (application as SwayDown).downloads.window = this
+        (application as SwayDown).look.listen(looks)
+        look()
     }
 
     override fun onStop() {
@@ -163,6 +165,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         sensor.disable()
         pages.window = null
         (application as SwayDown).downloads.window = null
+        (application as SwayDown).look.forget(looks)
         below.leave()
         above.leave()
         saved.attach(false)
@@ -334,7 +337,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     }
 
     private fun bars() {
-        val light = resources.getBoolean(R.bool.light)
+        val light = (application as SwayDown).look.light
         val short = below.darkAbove
         // Above a large video, around a Short and around the window for downloads it is dark in any case.
         val window = (application as SwayDown).downloads.open
@@ -347,12 +350,14 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     /** Light or dark, as the phone is and YouTube with it. */
     private fun look() {
         bars()
-        window.decorView.setBackgroundColor(getColor(R.color.background))
+        window.decorView.setBackgroundColor((application as SwayDown).look.page)
         below.look()
         above.look()
         saved.look()
         layer.bar.look()
+        sheet.look()
     }
+    private val looks: () -> Unit = ::look
 
     companion object {
         const val DOWNLOADS = "io.github.gmwester.swaydown.DOWNLOADS"

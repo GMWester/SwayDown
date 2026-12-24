@@ -30,6 +30,7 @@ import kotlin.math.min
 @SuppressLint("ViewConstructor")
 class Sheet(activity: Activity, private val page: DownloadPage) : FrameLayout(activity) {
     private val dot = resources.displayMetrics.density
+    private val look = (activity.application as SwayDown).look
     private val shade = View(activity).apply {
         setBackgroundColor(Color.BLACK)
         contentDescription = activity.getString(R.string.close)
@@ -38,7 +39,7 @@ class Sheet(activity: Activity, private val page: DownloadPage) : FrameLayout(ac
     private val view = GeckoView(activity).apply {
         // It moves and has round corners, which the faster way to draw cannot do.
         setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
-        coverUntilFirstPaint(GROUND)
+        coverUntilFirstPaint(look.window)
     }
     private val box = Box(activity)
 
@@ -108,15 +109,22 @@ class Sheet(activity: Activity, private val page: DownloadPage) : FrameLayout(ac
         view.releaseSession()
     }
 
+    fun look() {
+        box.setBackgroundColor(look.window)
+        box.pen.color = look.handle
+        view.coverUntilFirstPaint(look.window)
+        box.invalidate()
+    }
+
     /** The sheet itself: a handle on top, and the page below it. */
     private inner class Box(activity: Activity) : FrameLayout(activity) {
         private val slop = ViewConfiguration.get(activity).scaledTouchSlop
-        private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HANDLE }
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.handle }
         private var from = 0f
         private var speed: VelocityTracker? = null
 
         init {
-            setBackgroundColor(GROUND)
+            setBackgroundColor(look.window)
             setPadding(0, (TOP * dot).toInt(), 0, 0)
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
@@ -172,9 +180,6 @@ class Sheet(activity: Activity, private val page: DownloadPage) : FrameLayout(ac
     }
 
     private companion object {
-        /** SwayDown's own green, as in the page. */
-        val GROUND = Color.rgb(13, 59, 54)
-        val HANDLE = Color.rgb(168, 207, 195)
         const val DARKEST = 0.5f
         const val TIME = 220L
 

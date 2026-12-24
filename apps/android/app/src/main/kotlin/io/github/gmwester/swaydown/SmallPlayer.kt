@@ -89,13 +89,13 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
     }
 
     fun look() {
-        setBackgroundColor(context.getColor(R.color.raised))
-        val text = context.getColor(R.color.text)
+        setBackgroundColor(app.look.box)
+        val text = app.look.text
         title.setTextColor(text)
         channel.setTextColor(text)
         for (one in listOf(pause, close)) one.imageTintList = ColorStateList.valueOf(text)
-        edge.color = context.getColor(R.color.edge)
-        done.color = context.getColor(R.color.accent)
+        edge.color = app.look.line
+        done.color = app.look.accent
     }
 
     override fun onDraw(canvas: Canvas) {

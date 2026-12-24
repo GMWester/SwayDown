@@ -1,6 +1,7 @@
 // Puts SwayDown's page scripts beside YouTube, as the app's switches say. The app waits for the answer
 // before it opens a page, so that they are there before YouTube's own scripts.
 
+import { PhoneAppearance } from './appearance.ts';
 import browser, { type Script } from './browser.ts';
 import { DownloadWindow } from './download-window.ts';
 import type { FromBackground, Switches, ToBackground, Wanted } from './messages.ts';
@@ -8,7 +9,14 @@ import { EXCLUDE_MATCHES, MATCHES } from './where.ts';
 
 const app = browser.runtime.connectNative<FromBackground, ToBackground>('swaydown');
 
-const downloads = new DownloadWindow((open) => app.postMessage({ kind: 'window', open }));
+const appearance = PhoneAppearance.open();
+/** Wears a look on every page, and lets the app know. */
+async function wear(look: unknown): Promise<void> {
+  const it = await appearance;
+  await it.use(look);
+  app.postMessage({ kind: 'look', look: it.look, own: it.own });
+}
+const downloads = new DownloadWindow({ show: (open) => app.postMessage({ kind: 'window', open }), appearance, wear });
 browser.runtime.onConnect.addListener((line) => {
   if (line.name === 'window') downloads.connect(line);
 });
@@ -33,7 +41,9 @@ app.onMessage.addListener((message) => {
   last = last.then(() => use(message)).catch((error) => console.error('SwayDown could not set up its page scripts', error));
 });
 
-async function use({ plainLinks, background, noOpenApp, downloads: buttons, layer, shorts, subscriptions }: Switches): Promise<void> {
+async function use({ plainLinks, background, noOpenApp, downloads: buttons, layer, shorts, subscriptions, look }: Switches): Promise<void> {
+  // Before anything of YouTube opens. Whatever goes wrong with it is no reason to do without the rest.
+  await wear(look).catch((error) => console.error('SwayDown could not put on its theme', error));
   const inPage = [
     // Before everything else, so that it hears first where the page wants to go.
     ...(layer ? ['layers'] : []),

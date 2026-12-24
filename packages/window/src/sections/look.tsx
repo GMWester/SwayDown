@@ -1,7 +1,7 @@
 // How SwayDown and YouTube look: four themes, one of them made by the person.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { contrast, FIRST_OWN_COLORS, PREVIEWS, type Look, type OwnColors } from '../../../../../packages/core/src/themes.ts';
+import { contrast, FIRST_OWN_COLORS, PREVIEWS, type Look, type OwnColors } from '../../../core/src/themes.ts';
 import { sway, usePicked } from '../sway.ts';
 
 /** Below this, small print gets hard to read. */

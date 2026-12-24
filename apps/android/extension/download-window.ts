@@ -2,8 +2,10 @@
 // pressed. The downloads go on whether it is open or not.
 
 import type { Port } from './browser.ts';
+import type { Look } from '../../../packages/core/src/themes.ts';
 import { neighbours } from '../../../packages/downloads/src/shelves.ts';
 import { openDownloads, type PhoneDownloads } from './downloads.ts';
+import type { PhoneAppearance } from './appearance.ts';
 import type { SavedVideo } from './host.ts';
 import type { FromWindow, PhoneActions, PhoneState, Section, ToWindow } from './window-messages.ts';
 
@@ -14,8 +16,17 @@ const NOTE_AT_MOST_EVERY = 1000;
 const A_MOMENT = 3000;
 const BUSY = ['waiting', 'preparing', 'downloading', 'saving'];
 
+export interface DownloadWindowOptions {
+  /** Opens or closes it. */
+  show(open: boolean): void;
+  appearance: Promise<PhoneAppearance>;
+  /** Puts another look on everything. */
+  wear(look: Look): Promise<void>;
+}
+
 export class DownloadWindow {
-  readonly #show: (open: boolean) => void;
+  readonly #options: DownloadWindowOptions;
+  #appearance: PhoneAppearance | null = null;
   readonly #lines = new Set<Port<ToWindow, FromWindow>>();
   #phone: Promise<PhoneDownloads> | null = null;
   #ready: PhoneDownloads | null = null;
@@ -30,8 +41,12 @@ export class DownloadWindow {
   /** Since when a row of downloads is going on. */
   #since = Date.now();
 
-  constructor(show: (open: boolean) => void) {
-    this.#show = show;
+  constructor(options: DownloadWindowOptions) {
+    this.#options = options;
+  }
+
+  #show(open: boolean): void {
+    this.#options.show(open);
   }
 
   /** Reads the list from before. Anything that comes earlier waits for it. */
@@ -40,6 +55,7 @@ export class DownloadWindow {
       this.#tell();
       this.#note();
     }).then(async (phone) => {
+      this.#appearance = await this.#options.appearance;
       this.#ready = phone;
       this.#folder = await phone.host.nameOf(phone.downloads.folder);
       await phone.downloads.queue.checkFiles();
@@ -145,7 +161,13 @@ export class DownloadWindow {
         const path = downloads.find(id)?.picture;
         return path ? host.picture(path) : null;
       },
-      changeSettings: (change) => settings.update(change),
+      changeSettings: async ({ look, ...change }) => {
+        settings.update(change);
+        if (!look) return;
+        const { look: before } = this.#appearance!;
+        await this.#options.wear({ ...before, ...look, colors: { ...before.colors, ...look.colors } });
+        this.#tell();
+      },
       chooseDownloadFolder: async () => {
         const folder = await host.pickFolder();
         if (folder === null) return;
@@ -163,16 +185,17 @@ export class DownloadWindow {
 
   #state({ downloads, settings }: PhoneDownloads): PhoneState {
     const { queue, subject, updates } = downloads;
+    const { own, look } = this.#appearance!;
     return {
       platform: 'android',
-      dark: true,
-      colors: null,
+      dark: own?.dark ?? true,
+      colors: own?.colors ?? null,
       onScreen: null,
       subject,
       downloads: queue.list(),
       paused: queue.paused,
       heldUp: queue.heldUp,
-      settings: settings.get(),
+      settings: { ...settings.get(), look },
       places: { downloads: this.#folder },
       section: this.#section,
       versions: { downloader: updates.version },

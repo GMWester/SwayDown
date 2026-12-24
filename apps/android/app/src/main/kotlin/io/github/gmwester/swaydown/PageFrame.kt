@@ -222,9 +222,10 @@ class PageFrame(override val activity: Activity, private val page: Page, private
 
     /** Light or dark, as the phone is and YouTube with it. */
     fun look() {
-        val background = context.getColor(R.color.background)
+        val look = (activity.application as SwayDown).look
+        val background = look.page
         for (part in listOf(this, cover, trouble)) part.setBackgroundColor(background)
-        for (text in listOf(R.id.title, R.id.why, R.id.saved)) message.findViewById<TextView>(text).setTextColor(context.getColor(R.color.text))
+        for (text in listOf(R.id.title, R.id.why, R.id.saved)) message.findViewById<TextView>(text).setTextColor(look.ink)
     }
 
     private fun makeMessage(): View {

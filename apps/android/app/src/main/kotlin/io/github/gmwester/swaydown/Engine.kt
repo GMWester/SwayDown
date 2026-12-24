@@ -35,7 +35,7 @@ class Engine(private val app: SwayDown) {
                     .build(),
             )
             .extensionsProcessEnabled(true)
-            .preferredColorScheme(GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM)
+            .preferredColorScheme(scheme())
             .build(),
     )
 
@@ -254,6 +254,13 @@ class Engine(private val app: SwayDown) {
     /** Something the part in the background should know or do. */
     fun tell(kind: String) = whenReady { beside?.postMessage(JSONObject().put("kind", kind)) }
 
+    /** Which of its two themes YouTube is to show below SwayDown's. */
+    private fun scheme() = when (app.look.dark) {
+        null -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
+        true -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
+        false -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
+    }
+
     private fun switches() = JSONObject()
         .put("kind", "switches")
         .put("plainLinks", app.settings[Switch.PLAIN_LINKS])
@@ -263,6 +270,7 @@ class Engine(private val app: SwayDown) {
         .put("downloads", app.settings[Switch.DOWNLOADS])
         .put("shorts", app.settings[Switch.SHORTS])
         .put("subscriptions", app.settings[Switch.SUBSCRIPTIONS])
+        .put("look", app.settings.look?.let(::JSONObject) ?: JSONObject.NULL)
 
     private inner class Beside : WebExtension.MessageDelegate, WebExtension.PortDelegate {
         override fun onConnect(port: WebExtension.Port) {
@@ -278,6 +286,11 @@ class Engine(private val app: SwayDown) {
             when (message.optString("kind")) {
                 "ready" -> placed(BESIDE)
                 "window" -> app.downloads.show(message.optBoolean("open"))
+                "look" -> {
+                    app.settings.look = message.optJSONObject("look")?.toString()
+                    app.look.use(message.optJSONObject("own"))
+                    runtime.settings.preferredColorScheme = scheme()
+                }
             }
         }
 
