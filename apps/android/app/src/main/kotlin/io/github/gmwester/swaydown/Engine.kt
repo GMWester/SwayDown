@@ -87,6 +87,7 @@ class Engine(private val app: SwayDown) {
             { extension ->
                 if (extension != null) {
                     extension.setMessageDelegate(Beside(), "swaydown")
+                    extension.setMessageDelegate(app.host, "downloads")
                     for (page in app.pages.all) page.session.webExtensionController.setMessageDelegate(extension, page, "page")
                 }
             },
@@ -132,9 +133,21 @@ class Engine(private val app: SwayDown) {
             // What runs has an address of its own.
             if (extension == null || !extension.metaData.enabled || extension.metaData.baseUrl.isNotEmpty()) return@then GeckoResult.fromValue(extension)
             app.diary.note("$part was there but did not run, and is put in its place again")
-            extensions.installBuiltIn(place)
+            putAgain(place)
         }
     }
+
+    /**
+     * The engine hears such a request for the first time then, and while it gets ready for more of them it hears
+     * none for an instant. The one for the other part may come just then.
+     */
+    private fun putAgain(place: String, tries: Int = 5): GeckoResult<WebExtension> = extensions.installBuiltIn(place).then(
+        { GeckoResult.fromValue(it) },
+        { problem ->
+            if (tries == 0) return@then GeckoResult.fromException(problem)
+            GeckoResult<WebExtension>().also { later -> main.postDelayed({ later.completeFrom(putAgain(place, tries - 1)) }, A_MOMENT) }
+        },
+    )
 
     /** A picture from YouTube, by the engine's own ways, so that it goes where YouTube's pictures go. */
     fun picture(address: String, then: (Bitmap) -> Unit) = GeckoWebExecutor(runtime).fetch(WebRequest(address)).accept({ answer ->
