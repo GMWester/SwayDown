@@ -18,9 +18,9 @@ async function doing() {
 }
 const plays = () => until(async () => ((await doing()).playing ? true : Promise.reject(new Error((await doing()).text))), 'the saved video to play', 20_000);
 
-/** Saves a video and makes it twenty times as long, so that there is time to do something with it. */
+/** Saves a video and makes ten minutes of it, so that there is time to do something with it. */
 async function save(phone: Phone): Promise<void> {
-  await answer({ any: { ...server.video(), duration: 120 } });
+  await answer({ any: { ...server.video(), duration: 600 } });
   await choose(phone);
   await says(phone, 'Un vídeo doblado');
   await press(phone, 'English (United States)');
@@ -30,7 +30,7 @@ async function save(phone: Phone): Promise<void> {
   await says(phone, /1080p, Spanish and English[^\n]*, \d/);
   await phone.keep('saved-in-the-list');
   const file = `${MOVIES}/Un vídeo doblado.mkv`;
-  await shell(`"$(dirname "$(pm path ${PACKAGE} | head -1 | cut -d: -f2)")"/lib/*/libffmpeg.so -loglevel error -y -stream_loop 19 -i "${file}" -map 0 -c copy /data/local/tmp/long.mkv < /dev/null && cat /data/local/tmp/long.mkv > "${file}"`);
+  await shell(`"$(dirname "$(pm path ${PACKAGE} | head -1 | cut -d: -f2)")"/lib/*/libffmpeg.so -loglevel error -y -stream_loop 99 -i "${file}" -map 0 -c copy /data/local/tmp/long.mkv < /dev/null && cat /data/local/tmp/long.mkv > "${file}"`);
 }
 
 phoneTest('a saved video plays in the app with the same movements, in every language, and goes on where it was', async (phone) => {
