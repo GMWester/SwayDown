@@ -46,6 +46,8 @@ export async function answer(answers: Record<string, unknown> = {}, { asks = fal
   await adb('push', folder, '/data/local/tmp/downloader');
   const to = `${OWN}/downloads/downloader/2099.1.1`;
   await shell(`mkdir -p ${to} && cp /data/local/tmp/downloader/* ${to}/ && chown -R $(stat -c %u:%g ${OWN}) ${OWN}/downloads && restorecon -R ${OWN}/downloads; content delete --uri content://media/external/video/media --where "_data LIKE '%/SwayDown/%'"; rm -rf ${MOVIES}`);
+  // Before Android 10 every app has a view of its own of the person's files, and does not see at once what is gone.
+  if (API < 29) await shell('echo 2 > /proc/sys/vm/drop_caches');
   const right = API >= 33 ? 'POST_NOTIFICATIONS' : API < 29 ? 'WRITE_EXTERNAL_STORAGE' : null;
   if (right && !asks) await shell(`pm grant ${PACKAGE} android.permission.${right}`);
 }
