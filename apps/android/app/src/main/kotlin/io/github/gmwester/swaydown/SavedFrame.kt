@@ -129,6 +129,7 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
     fun look() {
         setBackgroundColor((activity.application as SwayDown).look.page)
         for (one in listOf(title, facts, more)) one.setTextColor((activity.application as SwayDown).look.ink)
+        list.look()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

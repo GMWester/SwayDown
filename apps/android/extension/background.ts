@@ -55,16 +55,21 @@ app.onMessage.addListener((message) => {
 let latest: Switches | null = null;
 /** Looks once a day whether there are custom feeds, after YouTube itself has had its turn. */
 async function lookDaily(): Promise<void> {
-  if (await (await daily).look(latest?.feeds ?? false)) await use(latest!);
+  if (await (await daily).look(latest?.feeds ?? false)) await setUp(latest!);
 }
 
 async function use(switches: Switches): Promise<void> {
-  const { plainLinks, background, noOpenApp, downloads: buttons, feeds, layer, shorts, subscriptions, look, all, versions } = switches;
   latest = switches;
-  downloads.know({ switches: all, versions });
+  downloads.know({ switches: switches.all, versions: switches.versions });
   // Before anything of YouTube opens. Whatever goes wrong with it is no reason to do without the rest.
-  await wear(look).catch((error) => console.error('SwayDown could not put on its theme', error));
+  await wear(switches.look).catch((error) => console.error('SwayDown could not put on its theme', error));
   await hidden.then((it) => it.use()).catch((error) => console.error('SwayDown could not hide what is to be hidden', error));
+  await setUp(switches);
+  app.postMessage({ kind: 'ready' });
+}
+
+/** Puts the page scripts beside every page that opens from now on. */
+async function setUp({ plainLinks, background, noOpenApp, downloads: buttons, feeds, layer, shorts, subscriptions }: Switches): Promise<void> {
   const inPage = [
     // Before everything else, so that it hears first where the page wants to go.
     ...(layer ? ['layers'] : []),
@@ -93,5 +98,4 @@ async function use(switches: Switches): Promise<void> {
     ...(layer ? [beside('layers-look', 'ISOLATED', { css: ['layers-look.css'] })] : []),
     ...(shorts ? [] : [beside('no-shorts-in-bar', 'ISOLATED', { css: ['no-shorts-in-bar.css'] })]),
   ]);
-  app.postMessage({ kind: 'ready' });
 }

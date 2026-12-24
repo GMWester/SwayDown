@@ -30,6 +30,7 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         }
     }
     private val message = makeMessage()
+    private val list = if (page.role == Role.WATCH) null else SavedList(activity, message) { message.findViewById<View>(R.id.saved).isVisible = it > 0 }
     private val trouble = makeTrouble()
 
     /** The app's arrow, or the picture of the video that was tapped. */
@@ -223,6 +224,7 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         val background = look.page
         for (part in listOf(this, cover, trouble)) part.setBackgroundColor(background)
         for (text in listOf(R.id.title, R.id.why, R.id.saved)) message.findViewById<TextView>(text).setTextColor(look.ink)
+        list?.look()
     }
 
     private fun makeMessage(): View {
@@ -249,8 +251,7 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         // Nothing below it can be touched.
         isClickable = true
         isVisible = false
-        val inside = if (page.role == Role.WATCH) message else SavedList(activity, message) { message.findViewById<View>(R.id.saved).isVisible = it > 0 }
-        addView(inside, MATCH_PARENT, MATCH_PARENT)
+        addView(list ?: message, MATCH_PARENT, MATCH_PARENT)
     }
 
     private companion object {

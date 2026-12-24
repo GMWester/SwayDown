@@ -55,6 +55,9 @@ class SavedList(private val activity: Activity, private val head: View, private 
         clipToPadding = false
     }
 
+    /** Its rows in the colours of now. */
+    fun look() = news()
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         app.saved.listen(news)
