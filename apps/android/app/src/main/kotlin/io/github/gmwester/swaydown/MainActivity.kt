@@ -226,7 +226,10 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     override val activity: Activity get() = this
 
-    override fun open(yes: Boolean) = sheet.open(yes)
+    override fun open(yes: Boolean) {
+        sheet.open(yes)
+        bars()
+    }
 
     override fun pickFolder(then: (Uri?) -> Unit) {
         picked = then
@@ -332,8 +335,9 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     private fun bars() {
         val light = resources.getBoolean(R.bool.light)
         val short = below.darkAbove
-        // Above a large video and around a Short it is dark in any case.
-        val now = (light && !layer.covers && !short) to (light && (!short || pages.shown == Shown.LARGE))
+        // Above a large video, around a Short and around the window for downloads it is dark in any case.
+        val window = (application as SwayDown).downloads.open
+        val now = (light && !layer.covers && !short && !window) to (light && (!short || pages.shown == Shown.LARGE) && !window)
         if (now == signs) return
         signs = now
         drawBehindBars(darkClock = now.first, darkButtons = now.second)

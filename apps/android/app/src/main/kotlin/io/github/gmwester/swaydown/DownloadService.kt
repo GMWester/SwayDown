@@ -36,7 +36,13 @@ class DownloadService : Service() {
         @Suppress("DEPRECATION")
         online = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "SwayDown:downloading").apply { setReferenceCounted(false) }
         // Android ends an app whose service does not show itself, also when there is nothing left to do by now.
-        ServiceCompat.startForeground(this, ON_THEIR_WAY, about(this, latest), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
+        try {
+            ServiceCompat.startForeground(this, ON_THEIR_WAY, about(this, latest), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0)
+        } catch (problem: IllegalStateException) {
+            // The six hours are over, and nobody has opened the app since.
+            refused(app, problem)
+            return stopSelf()
+        }
         running = this
         if (latest.active == 0) return stopSelf()
         awake.acquire(A_DAY)
@@ -84,8 +90,7 @@ class DownloadService : Service() {
                         app.startForegroundService(Intent(app, DownloadService::class.java))
                     } catch (problem: IllegalStateException) {
                         // Only while the app is on the display. They go on for as long as Android lets them.
-                        if (Build.VERSION.SDK_INT < 31 || problem !is ForegroundServiceStartNotAllowedException) throw problem
-                        app.diary.note("Android did not allow the downloads to go on in the background")
+                        refused(app, problem)
                     }
                 }
                 busy.active > 0 -> notes.notify(ON_THEIR_WAY, about(app, busy))
@@ -96,6 +101,11 @@ class DownloadService : Service() {
                     if (busy.saved > 0 && app.pages.window == null) notes.notify(SAVED, saved(app, busy))
                 }
             }
+        }
+
+        private fun refused(app: SwayDown, problem: IllegalStateException) {
+            if (Build.VERSION.SDK_INT < 31 || problem !is ForegroundServiceStartNotAllowedException) throw problem
+            app.diary.note("Android did not allow the downloads to go on in the background")
         }
 
         private const val CHANNEL = "downloads"

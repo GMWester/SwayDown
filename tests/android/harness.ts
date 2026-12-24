@@ -161,9 +161,10 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   // PHONE_LOG=MediaControl:5 lets the engine write what it does into Android's log, and
   // PHONE_SETTING="dom.audio_session.enabled: false" tries one of its settings.
   const [log, setting] = [process.env['PHONE_LOG'], process.env['PHONE_SETTING']];
+  // Without that word the engine lets nobody look into SwayDown's own window.
   writeFileSync(
     join(folder, 'config.yaml'),
-    `args:\n  - --remote-debugging-port\n  - "9222"\n${settings || (setting ? 'prefs:\n' : '')}${setting ? `  ${setting}\n` : ''}${log ? `env:\n  MOZ_LOG: "${log}"\n` : ''}`,
+    `args:\n  - --remote-debugging-port\n  - "9222"\n${settings || (setting ? 'prefs:\n' : '')}${setting ? `  ${setting}\n` : ''}env:\n  MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1"\n${log ? `  MOZ_LOG: "${log}"\n` : ''}`,
   );
   const ready = [
     `am force-stop ${PACKAGE}`,
