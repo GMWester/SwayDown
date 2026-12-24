@@ -20,6 +20,9 @@ enum class Switch(val key: String, @StringRes val title: Int, @StringRes val why
     /** SwayDown's button below a video. */
     DOWNLOADS("downloads", R.string.download_button, R.string.download_button_why),
 
+    /** The way to custom feeds, for those who have them. */
+    FEEDS("feeds", R.string.feeds, R.string.feeds_why),
+
     /** Without the site's buttons for YouTube's own app. */
     NO_OPEN_APP("noOpenApp", R.string.no_open_app, R.string.no_open_app_why),
 

@@ -273,6 +273,7 @@ class Engine(private val app: SwayDown) {
         .put("layer", app.settings[Switch.LAYER])
         .put("noOpenApp", app.settings[Switch.NO_OPEN_APP])
         .put("downloads", app.settings[Switch.DOWNLOADS])
+        .put("feeds", app.settings[Switch.FEEDS])
         .put("shorts", app.settings[Switch.SHORTS])
         .put("subscriptions", app.settings[Switch.SUBSCRIPTIONS])
         .put("look", app.settings.look?.let(::JSONObject) ?: JSONObject.NULL)

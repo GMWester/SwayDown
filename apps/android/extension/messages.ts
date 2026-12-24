@@ -116,6 +116,8 @@ export interface Switches {
   noOpenApp: boolean;
   /** SwayDown's button below a video. */
   downloads: boolean;
+  /** The way to custom feeds, for those who have them. */
+  feeds: boolean;
   /** Whether a video has a page of its own. */
   layer: boolean;
   /** In YouTube's bar at the bottom. */

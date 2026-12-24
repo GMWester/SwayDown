@@ -27,6 +27,7 @@ const pages = await build({
     background: 'apps/android/extension/background.ts',
     page: 'apps/android/extension/page.ts',
     'download-buttons': 'apps/android/extension/download-buttons.ts',
+    feeds: 'apps/android/extension/feeds.ts',
     'clean-share': 'packages/page/src/main-world/clean-share.ts',
     'keep-playing': 'packages/page/src/main-world/keep-playing.ts',
     layers: 'packages/page/src/main-world/layers.ts',

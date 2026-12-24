@@ -35,6 +35,8 @@
     <string name="share">Share</string>
     <string name="hide_this">Hide this</string>
     <string name="no_player">This phone has no other app that can open it</string>
+    <string name="feeds">Custom feeds</string>
+    <string name="feeds_why">A button on YouTube\'s home page, once your account has them. YouTube shows them only on its page for computers</string>
     <string name="no_open_app">No \"Open App\" buttons</string>
     <string name="no_open_app_why">YouTube\'s ways into its own app are not shown</string>
     <string name="links">YouTube links from other apps</string>

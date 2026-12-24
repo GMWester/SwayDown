@@ -3,6 +3,7 @@
 
 import { PhoneAppearance } from './appearance.ts';
 import browser, { type Script } from './browser.ts';
+import { Daily } from './daily.ts';
 import { DownloadWindow } from './download-window.ts';
 import { Hidden } from './hidden.ts';
 import type { FromBackground, Switches, ToBackground, Wanted } from './messages.ts';
@@ -18,6 +19,9 @@ async function wear(look: unknown): Promise<void> {
   app.postMessage({ kind: 'look', look: it.look, own: it.own });
 }
 const hidden = Hidden.open();
+const daily = appearance.then((it) => Daily.open(it));
+/** After the app was opened, in milliseconds. */
+const LATER = 8000;
 const downloads = new DownloadWindow({ tell: (message) => app.postMessage(message), appearance, wear, hidden });
 browser.runtime.onConnect.addListener((line) => {
   if (line.name === 'window') downloads.connect(line);
@@ -36,7 +40,9 @@ app.onMessage.addListener((message) => {
   switch (message.kind) {
     case 'switched': return downloads.know({ switches: message.all });
     case 'look': return void downloads.look(message.address);
-    case 'goOnDownloading': return downloads.goOnSoon();
+    case 'goOnDownloading':
+      setTimeout(() => void lookDaily(), LATER);
+      return downloads.goOnSoon();
     case 'stopDownloads': return void downloads.open().then(({ downloads: { queue } }) => queue.cancelAll());
     case 'pauseDownloads': return void downloads.open().then(({ downloads: { queue } }) => queue.rest());
     case 'showDownloads': return void downloads.showDownloads();
@@ -46,7 +52,15 @@ app.onMessage.addListener((message) => {
   last = last.then(() => use(message)).catch((error) => console.error('SwayDown could not set up its page scripts', error));
 });
 
-async function use({ plainLinks, background, noOpenApp, downloads: buttons, layer, shorts, subscriptions, look, all, versions }: Switches): Promise<void> {
+let latest: Switches | null = null;
+/** Looks once a day whether there are custom feeds, after YouTube itself has had its turn. */
+async function lookDaily(): Promise<void> {
+  if (await (await daily).look(latest?.feeds ?? false)) await use(latest!);
+}
+
+async function use(switches: Switches): Promise<void> {
+  const { plainLinks, background, noOpenApp, downloads: buttons, feeds, layer, shorts, subscriptions, look, all, versions } = switches;
+  latest = switches;
   downloads.know({ switches: all, versions });
   // Before anything of YouTube opens. Whatever goes wrong with it is no reason to do without the rest.
   await wear(look).catch((error) => console.error('SwayDown could not put on its theme', error));
@@ -74,6 +88,7 @@ async function use({ plainLinks, background, noOpenApp, downloads: buttons, laye
   await browser.scripting.registerContentScripts([
     beside('page', 'ISOLATED', { js: ['page.js'] }),
     ...(buttons ? [beside('download-buttons', 'ISOLATED', { js: ['download-buttons.js'] })] : []),
+    ...(feeds && (await daily).feeds ? [beside('feeds', 'ISOLATED', { js: ['feeds.js'] })] : []),
     ...inPage.map((id) => beside(id, 'MAIN', { js: [`${id}.js`] })),
     ...(layer ? [beside('layers-look', 'ISOLATED', { css: ['layers-look.css'] })] : []),
     ...(shorts ? [] : [beside('no-shorts-in-bar', 'ISOLATED', { css: ['no-shorts-in-bar.css'] })]),
