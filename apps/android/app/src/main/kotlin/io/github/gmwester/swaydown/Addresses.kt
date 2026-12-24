@@ -66,6 +66,9 @@ fun webAddress(link: String): String? {
     }
 }
 
+/** Shorts fill the whole display with black around them, and YouTube has no bar at the bottom there. */
+fun isShort(link: String): Boolean = Address.of(link)?.let { it.isYouTube && it.path.startsWith("/shorts/") } ?: false
+
 /** A page of YouTube's site for phones, and no step of signing in. */
 fun isPlainPage(link: String): Boolean {
     val address = Address.of(link) ?: return false

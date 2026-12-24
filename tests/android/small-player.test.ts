@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { isLarge, large, showsVideo, shrink, small, swipe } from './fingers.ts';
 import { html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+import { readPng } from '../packaging/picture.ts';
 import { player, playing, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
 
@@ -97,6 +98,24 @@ phoneTest('pause, play and close in the small player', async (phone) => {
   // The next one comes as usual.
   await watch(phone, '/watch?v=two&loop');
   assert.ok(await isLarge(phone));
+}, { site });
+
+phoneTest('a Short makes room for it, with its title and buttons at the edge', async (phone) => {
+  const height = () => phone.page.evaluate<number>('innerHeight');
+  await phone.page.evaluate(`document.querySelector('ytm-pivot-bar-renderer').remove()`);
+  await phone.page.evaluate(`history.pushState(null, '', '/shorts/abc')`);
+  await pause(800);
+  const before = await height();
+  await watch(phone, '/watch?v=one&loop');
+  await shrink(phone);
+  await until(async () => Math.abs((await height()) - (before - 64)) < 2, 'the Short to make room');
+  if (!NO_PHOTOS) {
+    // Black goes on behind the phone's clock.
+    const [red, green, blue] = readPng(await phone.photo()).at(4, 4);
+    assert.ok(red + green + blue < 30, `the strip above is ${red} ${green} ${blue}`);
+  }
+  await phone.page.evaluate(`history.pushState(null, '', '/')`);
+  await until(async () => (await height()) === before, 'any other page to have all of it');
 }, { site });
 
 phoneTest('swiped away sideways it ends, and a little to the side it stays', async (phone) => {

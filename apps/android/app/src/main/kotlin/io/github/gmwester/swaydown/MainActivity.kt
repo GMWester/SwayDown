@@ -19,6 +19,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.Insets
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -41,14 +42,20 @@ class MainActivity : ComponentActivity(), Pages.Window {
     private lateinit var sensor: OrientationEventListener
     private val turning = Turning { Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1 }
 
+    /** Whether the phone's clock and its buttons are dark. */
+    private var signs: Pair<Boolean, Boolean>? = null
+
+    /** What the phone's bars, its camera and the keyboard take from the pages. */
+    private var edges = Insets.NONE
+
     /** How high the phone's own bar at the bottom is. The keyboard does not count: it lies above everything. */
-    private var bars = 0
+    private var floor = 0
 
     override fun onCreate(before: Bundle?) {
         super.onCreate(before)
         below = PageFrame(this, pages.browse, fills = { fill(it, pages.browse) }, moves = ::stand, drawable = pages::wakeSeen)
         above = PageFrame(this, pages.watch, fills = { fill(it, pages.watch) }, moves = ::stand, touches = { layer.answered(it) })
-        layer = WatchLayer(above, pages)
+        layer = WatchLayer(above, pages, uncovers = ::bars)
         root = FrameLayout(this).apply {
             addView(below, MATCH_PARENT, MATCH_PARENT)
             addView(layer.bar, FrameLayout.LayoutParams(MATCH_PARENT, layer.bar.size.toInt()))
@@ -64,12 +71,11 @@ class MainActivity : ComponentActivity(), Pages.Window {
             // The page keeps its size while it floats, and with it its edges.
             if (isInPictureInPictureMode) return@setOnApplyWindowInsetsListener WindowInsetsCompat.CONSUMED
             val taken = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
-            for (frame in listOf(below, above)) {
-                if (fullScreen) frame.updatePadding(0, 0, 0, 0) else frame.updatePadding(taken.left, taken.top, taken.right, taken.bottom)
-            }
+            edges = if (fullScreen) Insets.NONE else taken
+            above.updatePadding(edges.left, edges.top, edges.right, edges.bottom)
             // Sideways, the camera and the phone's buttons are at its ends.
             layer.bar.updatePadding(left = taken.left, right = taken.right)
-            bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+            floor = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
             stand()
             WindowInsetsCompat.CONSUMED
         }
@@ -165,6 +171,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
         if (picture != null) above.coverWith(picture)
         layer.rest(now)
         look()
+        stand()
         // Keys go to what is to be seen, and only that is read out.
         val (seen, covered) = if (now == Shown.LARGE) above to below else below to above
         seen.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
@@ -225,7 +232,14 @@ class MainActivity : ComponentActivity(), Pages.Window {
 
     /** The small player stands on YouTube's bar at the bottom, or on the phone's own when YouTube shows none. */
     private fun stand() {
-        layer.floor = bars + pages.browse.bar * resources.displayMetrics.density
+        // A Short reaches down to the edge, with its title and buttons there. It gets a smaller page instead.
+        val short = isShort(pages.browse.address)
+        val taken = if (short && pages.shown == Shown.SMALL) layer.bar.size.toInt() else 0
+        below.updatePadding(edges.left, edges.top, edges.right, edges.bottom + taken)
+        below.darkAbove = short
+        below.darkBelow = short
+        bars()
+        layer.floor = floor + pages.browse.bar * resources.displayMetrics.density
         layer.place()
         describe()
     }
@@ -246,11 +260,19 @@ class MainActivity : ComponentActivity(), Pages.Window {
         ViewCompat.requestApplyInsets(root)
     }
 
+    private fun bars() {
+        val light = resources.getBoolean(R.bool.light)
+        val short = below.darkAbove
+        // Above a large video and around a Short it is dark in any case.
+        val now = (light && !layer.covers && !short) to (light && (!short || pages.shown == Shown.LARGE))
+        if (now == signs) return
+        signs = now
+        drawBehindBars(darkClock = now.first, darkButtons = now.second)
+    }
+
     /** Light or dark, as the phone is and YouTube with it. */
     private fun look() {
-        val light = resources.getBoolean(R.bool.light)
-        // Above a large video it is dark in any case.
-        drawBehindBars(darkClock = light && pages.shown != Shown.LARGE, darkButtons = light)
+        bars()
         window.decorView.setBackgroundColor(getColor(R.color.background))
         below.look()
         above.look()

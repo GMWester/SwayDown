@@ -289,6 +289,7 @@ class Page(private val app: SwayDown, val role: Role) :
 
     override fun onLocationChange(session: GeckoSession, url: String?, perms: List<ContentPermission>, hasUserGesture: Boolean) {
         address = url ?: "about:blank"
+        window?.moved()
         if (signs) app.pages.signedIn(this)
         signs = false
         // The page's own scripts hand over what belongs to the other one. Should YouTube find a way past them:

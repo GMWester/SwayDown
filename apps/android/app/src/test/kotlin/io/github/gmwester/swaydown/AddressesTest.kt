@@ -42,6 +42,14 @@ class AddressesTest {
     }
 
     @Test
+    fun `a Short is told from other pages`() {
+        for (link in listOf("https://m.youtube.com/shorts/abc", "https://www.youtube.com/shorts/abc?feature=share")) assertEquals(link, true, isShort(link))
+        for (link in listOf("https://m.youtube.com/", "https://m.youtube.com/@name/shorts", "https://m.youtube.com/watch?v=shorts", "https://example.com/shorts/abc", "about:blank")) {
+            assertEquals(link, false, isShort(link))
+        }
+    }
+
+    @Test
     fun `steps of signing in are no pages for the other layer`() {
         assertTrue(isPlainPage("https://m.youtube.com/@name") && isPlainPage("https://www.youtube.com/"))
         for (address in listOf("https://m.youtube.com/signin?next=%2F", "https://accounts.google.com/", "https://consent.youtube.com/m", "https://www.youtube.com/redirect?q=https%3A%2F%2Fexample.com", "about:blank")) {

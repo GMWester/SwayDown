@@ -5,17 +5,14 @@
 //
 // It needs Chrome: the one that is installed, or the one CHROMIUM names. Firefox's engine is tried on phones.
 
-import { readdirSync, readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
+import { own, START, startPage, videoPage } from '../../tests/stand-in/own-video.ts';
 
 const root = resolve(import.meta.dirname, '../..');
 const photos = process.argv[2];
 const extension = join(root, 'apps/android/app/src/main/assets/extensions/swaydown');
-const film = readFileSync(join(root, 'tests/fixtures/media/wide.webm'));
-const bar = readFileSync(join(root, 'tests/fixtures/phone-guide.json'), 'utf8');
-const LENGTH = 12;
 
 // The page in a phone's Firefox, as the app has it.
 const PHONE = {
@@ -24,55 +21,6 @@ const PHONE = {
   hasTouch: true,
   userAgent: 'Mozilla/5.0 (Android 14; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0',
 };
-const START = 'https://m.youtube.com/';
-
-const words = (text) => ({ runs: [{ text }] });
-const toVideo = (id) => ({ watchEndpoint: { videoId: id }, commandMetadata: { webCommandMetadata: { url: `/watch?v=${id}`, webPageType: 'WEB_PAGE_TYPE_WATCH', rootVe: 3832 } } });
-const toChannel = { browseEndpoint: { browseId: 'UCours', canonicalBaseUrl: '/@ours' }, commandMetadata: { webCommandMetadata: { url: '/@ours', webPageType: 'WEB_PAGE_TYPE_CHANNEL', rootVe: 3611 } } };
-
-const player = (id) => ({
-  responseContext: {},
-  playabilityStatus: { status: 'OK', playableInEmbed: true },
-  videoDetails: { videoId: id, title: `Video ${id}`, lengthSeconds: String(LENGTH), channelId: 'UCours', shortDescription: 'Ours', thumbnail: { thumbnails: [] }, allowRatings: true, viewCount: '1', author: 'A channel', isPrivate: false, isLiveContent: false },
-  streamingData: {
-    expiresInSeconds: '21540',
-    formats: [{ itag: 43, url: `${START}film.webm`, mimeType: 'video/webm; codecs="vp9, opus"', bitrate: 250000, width: 320, height: 180, lastModified: '1', contentLength: String(film.length), quality: 'medium', fps: 30, qualityLabel: '360p', projectionType: 'RECTANGULAR', averageBitrate: 250000, audioQuality: 'AUDIO_QUALITY_LOW', approxDurationMs: String(LENGTH * 1000), audioSampleRate: '48000', audioChannels: 1 }],
-  },
-});
-
-const beside = (id) => ({
-  responseContext: {},
-  currentVideoEndpoint: toVideo(id),
-  contents: {
-    singleColumnWatchNextResults: {
-      results: {
-        results: {
-          contents: [
-            { slimVideoMetadataSectionRenderer: { videoId: id, contents: [{ slimVideoInformationRenderer: { title: words(`Video ${id}`), expandedSubtitle: words('1 view') } }, { slimOwnerRenderer: { title: words('A channel'), navigationEndpoint: toChannel, thumbnail: { thumbnails: [] } } }] } },
-            { itemSectionRenderer: { sectionIdentifier: 'related-items', contents: Array.from({ length: 8 }, (_, at) => ({ videoWithContextRenderer: { videoId: `related000${at}`, headline: words(`Related ${at}`), lengthText: words('5:00'), navigationEndpoint: toVideo(`related000${at}`), thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/none.jpg', width: 320, height: 180 }] }, shortBylineText: words('A channel') } })) } },
-          ],
-        },
-      },
-    },
-  },
-  playerOverlays: { playerOverlayRenderer: { decoratedPlayerBarRenderer: { decoratedPlayerBarRenderer: { playerBar: { multiMarkersPlayerBarRenderer: { markersMap: [{ key: 'DESCRIPTION_CHAPTERS', value: { chapters: [0, 5, 9].map((start) => ({ chapterRenderer: { title: { simpleText: `At ${start}` }, timeRangeStartMillis: start * 1000 } })) } }] } } } } } },
-});
-
-/** The start page turned into the page of a video. */
-function videoPage(home, id) {
-  const change = (what, from, to) => {
-    if (!from.test(page)) throw new Error(`YouTube's page is built differently now: ${what} was not found`);
-    page = page.replace(from, () => to);
-  };
-  let page = home;
-  change('its data', /var ytInitialData = '.*?';/s, `var ytInitialData = ${JSON.stringify(JSON.stringify(beside(id))).replaceAll('<', '\\u003c')};`);
-  change('its video', /var ytInitialPlayerResponse = null;/, `var ytInitialPlayerResponse = ${JSON.stringify(player(id))};`);
-  change('its kind', /window\['ytPageType'\] = "browse";/, 'window["ytPageType"] = "watch";');
-  change('its command', /window\['ytCommand'\] = \{.*?\};window/s, `window['ytCommand'] = ${JSON.stringify(toVideo(id))};window`);
-  change('its address', /window\['ytUrl'\] = [^;]*;/, `window['ytUrl'] = ${JSON.stringify(`/watch?v=${id}`)};`);
-  // As phones with Firefox are told.
-  return page.replace('ytcfg.set({', 'ytcfg.set({"MWEB_CUSTOM_CONTROL":true,');
-}
 
 const browser = await chromium.launch({
   ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: 'chrome' }),
@@ -90,7 +38,7 @@ function check(what, fine, seen) {
 async function open(address, scripts) {
   const context = await browser.newContext(PHONE);
   for (const name of scripts) await context.addInitScript(readFileSync(join(extension, `${name}.js`), 'utf8'));
-  const styles = readdirSync(extension).filter((name) => name === 'layers-look.css').map((name) => readFileSync(join(extension, name), 'utf8')).join('');
+  const styles = readFileSync(join(extension, 'layers-look.css'), 'utf8');
   await context.addInitScript(`{
     window.told = {};
     for (const what of ['open', 'about']) document.addEventListener('sway-' + what, ({ detail }) => { told[what] = JSON.parse(detail); });
@@ -101,24 +49,13 @@ async function open(address, scripts) {
     }).observe(document, { childList: true, subtree: true });
   }`);
   const page = await context.newPage();
-  await page.route('**/*', async (route) => {
-    const url = new URL(route.request().url());
-    const youTube = /(^|\.)youtube\.com$/.test(url.hostname);
-    if (youTube && url.pathname.startsWith('/s/')) return route.continue();
-    if (youTube && url.pathname === '/film.webm') {
-      const [, from = '0', to] = /bytes=(\d+)-(\d*)/.exec(route.request().headers()['range'] ?? '') ?? [];
-      const end = to ? Number(to) : film.length - 1;
-      return route.fulfill({ status: 206, headers: { 'content-type': 'video/webm', 'accept-ranges': 'bytes', 'access-control-allow-origin': '*', 'content-range': `bytes ${from}-${end}/${film.length}` }, body: film.subarray(Number(from), end + 1) });
-    }
-    if (youTube && url.pathname.startsWith('/youtubei/')) {
-      const raw = route.request().postDataBuffer();
-      const asked = raw ? JSON.parse(raw[0] === 0x1f ? gunzipSync(raw) : raw) : {};
-      if (url.pathname.endsWith('/guide')) return route.fulfill({ contentType: 'application/json', body: bar });
-      if (url.pathname.endsWith('/player')) return route.fulfill({ json: player(asked.videoId) });
-      if (url.pathname.endsWith('/next')) return route.fulfill({ json: beside(asked.videoId) });
-      return route.fulfill({ json: { responseContext: {} } });
-    }
-    if (route.request().isNavigationRequest() && url.hostname === 'm.youtube.com') {
+  await page.route('**/*', (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (/(^|\.)youtube\.com$/.test(url.hostname) && url.pathname.startsWith('/s/')) return route.continue();
+    const answer = own({ url, headers: request.headers(), body: request.postDataBuffer() });
+    if (answer) return route.fulfill(answer);
+    if (request.isNavigationRequest() && url.hostname === 'm.youtube.com') {
       return route.fulfill({ contentType: 'text/html; charset=utf-8', body: url.pathname === '/watch' ? videoPage(home, url.searchParams.get('v')) : home });
     }
     return route.abort();
@@ -142,7 +79,7 @@ async function open(address, scripts) {
   };
 }
 
-const home = await (await fetch(START, { headers: { 'user-agent': PHONE.userAgent, 'accept-language': 'en' } })).text();
+const home = await startPage();
 try {
   // The page of a video
   {

@@ -69,7 +69,9 @@ phoneTest('turning the phone fills the display with the video, and turning it ba
   assert.ok(await upright());
   assert.deepEqual(await phone.video.evaluate('[seen.length, gap < 1.5]'), [0, true]);
 
-  // The small player stays on YouTube's bar, whichever way the phone is held.
+  // The small player stays on YouTube's bar, whichever way the phone is held. While it turns the
+  // display, Android listens to nobody.
+  await pause(2000);
   await shrink(phone);
   await shell('settings put system user_rotation 1');
   await until(async () => !(await upright()), 'the display to turn');
@@ -85,6 +87,7 @@ phoneTest('a swipe up on the video fills the display', async (phone) => {
   await swipe({ x: x * 0.5, y: y + height * 0.35 }, { x: x * 0.5, y: y - height * 0.35 });
   await until(async () => !(await upright()), 'the display to turn');
   await fillsDisplay(phone);
+  console.log(await phone.video.evaluate('touched.join()'));
 }, { site, unless: NO_TURNING });
 
 phoneTest('pulled down on the description, the video fills the display upright', async (phone) => {

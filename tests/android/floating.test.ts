@@ -124,6 +124,8 @@ phoneTest('a tall video floats tall, and one without sound floats, too', async (
 
 phoneTest('the switches can be reached while a video floats', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
+  // Android has to know that something plays before it lets it float.
+  await pause(1000);
   await phone.key('HOME');
   await settled();
   // As from the app's icon.

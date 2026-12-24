@@ -291,8 +291,8 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
 
 /** Lets every page note whether uBlock Origin's fixes were there before anything of its own. */
 function noting(site: Site): Site {
-  return (request) => {
-    const given = site(request);
+  return async (request) => {
+    const given = await site(request);
     const answer = typeof given === 'string' ? html(given) : given;
     if (typeof answer?.body !== 'string') return answer;
     return { ...answer, body: answer.body.replace('<head>', `<head><script>window.early = Boolean(Object.getOwnPropertyDescriptor(window, 'ytInitialPlayerResponse')?.get)</script>`) };
@@ -305,7 +305,9 @@ async function words(): Promise<{ text: string; x: number; y: number }[]> {
   // Only what would be read out. Below the small player lies a whole page with a Play button of its own.
   const xml = await shell(`rm -f ${file}; uiautomator dump --compressed ${file} > /dev/null; cat ${file}`);
   return [...xml.matchAll(/<node [^>]*>/g)].flatMap(([node]) => {
-    const text = /(?<= text=")[^"]+/.exec(node)?.[0] ?? /(?<= content-desc=")[^"]+/.exec(node)?.[0];
+    // A text with quotation marks in it stands between single ones.
+    const part = (name: string) => new RegExp(` ${name}=(?:"([^"]+)"|'([^']+)')`).exec(node)?.slice(1).find(Boolean);
+    const text = part('text') ?? part('content-desc');
     const [left, top, right, bottom] = (/(?<= bounds=")[^"]+/.exec(node)?.[0].match(/\d+/g) ?? []).map(Number);
     if (!text) return [];
     const plain = text.replaceAll('&#10;', '\n').replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');

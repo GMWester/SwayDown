@@ -26,7 +26,7 @@ import kotlin.math.hypot
  * itself never learns of any movement. It keeps its size, and this draws what is to be seen of it.
  */
 @SuppressLint("ViewConstructor")
-class WatchLayer(private val frame: PageFrame, private val pages: Pages) : FrameLayout(frame.activity) {
+class WatchLayer(private val frame: PageFrame, private val pages: Pages, private val uncovers: () -> Unit) : FrameLayout(frame.activity) {
     /** The bar the small video stands on. */
     val bar = SmallPlayer(frame.activity, pages, this)
 
@@ -64,9 +64,14 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
     /** From large (0) to small (1). */
     var progress = 1f
         private set(new) {
+            val before = covers
             field = new.coerceIn(0f, 1f)
+            if (covers != before) uncovers()
             place()
         }
+
+    /** Whether it lies behind the phone's clock. On its way the page below comes to light there. */
+    val covers get() = isVisible && progress < 0.1f
 
     /** From where it is on its page (0) to the middle of the display (1). */
     private var pulled = 0f
@@ -340,12 +345,24 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
     }
 
     /** Where everything is, in words. */
-    fun told() = "large $large, small $small, progress $progress, pulled $pulled, aside $aside, on its way ${way != null}, the last finger ${fingers.told()}"
+    fun told() = "large $large, small $small, progress $progress, pulled $pulled, aside $aside, on its way ${way != null}, the last finger ${fingers.told()}, $course"
+
+    /** The course of the last touch, for the same purpose. */
+    private var course = ""
+    private var moves = 0
+    private fun note(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { course = "down"; moves = 0 }
+            MotionEvent.ACTION_MOVE -> { moves++; return }
+            else -> course += ", $moves moves, ${MotionEvent.actionToString(event.action)} after ${event.eventTime - event.downTime} ms"
+        }
+    }
 
     // Touching
 
     /** Small, it is only a picture on its bar, and the page below is as if it were not there. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        note(event)
         if (event.actionMasked != MotionEvent.ACTION_DOWN || (progress == 0f && way == null)) return super.dispatchTouchEvent(event)
         // On its way up it already covers what is below, but it is no use touching it yet.
         fingers.down(0f, 0f, Spot.ELSEWHERE)

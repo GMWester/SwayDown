@@ -112,9 +112,21 @@ class PageFrame(override val activity: Activity, private val page: Page, private
 
     override fun touched(free: Boolean) = touches(free)
 
-    /** Above a video it is dark, as the video is, and the phone's clock is light. */
+    /** Whether the strips behind the phone's clock and its buttons are dark, as the page there is. */
+    var darkAbove = page.role == Role.WATCH
+        set(yes) {
+            if (field != yes) invalidate()
+            field = yes
+        }
+    var darkBelow = false
+        set(yes) {
+            if (field != yes) invalidate()
+            field = yes
+        }
+
     override fun dispatchDraw(canvas: Canvas) {
-        if (page.role == Role.WATCH) canvas.drawRect(0f, 0f, width.toFloat(), paddingTop.toFloat(), dark)
+        if (darkAbove) canvas.drawRect(0f, 0f, width.toFloat(), paddingTop.toFloat(), dark)
+        if (darkBelow) canvas.drawRect(0f, (height - paddingBottom).toFloat(), width.toFloat(), height.toFloat(), dark)
         super.dispatchDraw(canvas)
     }
 

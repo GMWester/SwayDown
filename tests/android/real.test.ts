@@ -17,6 +17,20 @@ async function look(phone: Phone, name: string, code: string, part: 'page' | 'vi
 
 const PAGE = '[location.href, document.title, innerWidth, innerHeight, document.body.innerText.slice(0, 300)]';
 
+/** Notes where in YouTube's data its own app is named. */
+const RECORD = `(() => {
+  window.told = [];
+  const words = /youtube app|open app|get the app/i;
+  const find = (value, path) => {
+    if (typeof value === 'string') { if (words.test(value)) told.push(path + ' = ' + value.slice(0, 80)); }
+    else if (value && typeof value === 'object') for (const key in value) if (told.length < 40) find(value[key], path + '.' + key);
+  };
+  const parse = JSON.parse;
+  JSON.parse = function (...given) { const answer = Reflect.apply(parse, this, given); find(answer, ''); return answer; };
+})()`;
+/** What it noted, and what is to be seen of the app on the page. */
+const SEEN = `[location.href, told, [...document.querySelectorAll('*')].filter((one) => !one.children.length && /youtube app|open app|get the app/i.test(one.textContent) && one.checkVisibility()).map((one) => { let up = one; const path = []; for (; up && up !== document.body; up = up.parentElement) path.push(up.tagName.toLowerCase() + (up.id ? '#' + up.id : '') + (typeof up.className === 'string' && up.className ? '.' + up.className.trim().split(/\\s+/).slice(0, 2).join('.') : '')); return one.textContent.slice(0, 60) + ' < ' + path.join(' < '); })]`;
+
 phoneTest('the real YouTube', async (phone) => {
   const step = async (name: string, run: () => Promise<unknown>, code = PAGE, part?: 'page' | 'video', time?: number) => {
     await run().catch((error: Error) => console.log(`STEP ${name}: ${error.message}`));
@@ -46,18 +60,18 @@ phoneTest('the real YouTube', async (phone) => {
   await step('pulled', () => swipe(500, 1000), '[Boolean(document.fullscreenElement), innerWidth, innerHeight]', 'video', 2500);
   await step('back', () => shell('input keyevent KEYCODE_BACK; sleep 1; input keyevent KEYCODE_BACK'));
   // What YouTube's page shows about its own app, and where its data has that from.
-  await phone.page.evaluate(`(() => {
-    window.told = [];
-    const words = /youtube app|open app|get the app/i;
-    const find = (value, path) => {
-      if (typeof value === 'string') { if (words.test(value)) told.push(path + ' = ' + value.slice(0, 80)); }
-      else if (value && typeof value === 'object') for (const key in value) if (told.length < 40) find(value[key], path + '.' + key);
-    };
-    const parse = JSON.parse;
-    JSON.parse = function (...given) { const answer = Reflect.apply(parse, this, given); find(answer, ''); return answer; };
-  })()`);
-  await step('shorts', () => phone.page.touch('.pivot-shorts'), `[location.href, told, [...document.querySelectorAll('*')].filter((one) => !one.children.length && /youtube app|open app|get the app/i.test(one.textContent) && one.checkVisibility()).map((one) => { let up = one; const path = []; for (; up && up !== document.body; up = up.parentElement) path.push(up.tagName.toLowerCase() + (up.id ? '#' + up.id : '') + (typeof up.className === 'string' && up.className ? '.' + up.className.trim().split(/\\s+/).slice(0, 2).join('.') : '')); return one.textContent.slice(0, 60) + ' < ' + path.join(' < '); })]`);
-  await step('shorts-later', () => shell('input swipe 270 800 270 200 200; sleep 2; input swipe 270 800 270 200 200'), 'told');
+  await phone.page.evaluate(RECORD);
+  await step('shorts', () => phone.page.touch('.pivot-shorts'), SEEN);
+  await step('shorts-later', () => shell('input swipe 270 800 270 200 200; sleep 4; input swipe 270 800 270 200 200'), SEEN);
+  // The same with YouTube's buttons for its app, to know what is gone without them.
+  await phone.key('BACK');
+  await phone.turn('No "Open App" buttons');
+  await pause(6000);
+  await phone.page.evaluate(RECORD);
+  await step('shorts-as-they-come', () => phone.page.touch('.pivot-shorts'), SEEN);
+  await step('shorts-as-they-come-later', () => shell('input swipe 270 800 270 200 200; sleep 4; input swipe 270 800 270 200 200'), SEEN);
+  await phone.key('BACK');
+  await pause(2000);
   // Without an account this leads to Google's sign-in page.
   await step('subscriptions', () => phone.page.touch('.pivot-subs'));
   console.log(`DIARY\n${await shell(`cat /data/data/${PACKAGE}/files/diary.txt`)}`);

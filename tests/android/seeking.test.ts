@@ -1,7 +1,7 @@
 // Sideways through a video, and from chapter to chapter.
 
 import assert from 'node:assert/strict';
-import { large, swipe, touch } from './fingers.ts';
+import { large, NO_GLASS, swipe, touch } from './fingers.ts';
 import { html, NO_TURNING, pause, phoneTest, until, type Phone } from './harness.ts';
 import { player, playing, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
@@ -62,4 +62,4 @@ phoneTest('a double tap with two fingers goes from chapter to chapter', async (p
   await until(async () => Math.abs((await now(phone)) - 5) < 0.2, 'the second again');
   // For the page none of it was a tap.
   assert.equal(await phone.video.evaluate('taps'), 0);
-}, { site });
+}, { site, unless: NO_GLASS });

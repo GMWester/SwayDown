@@ -54,15 +54,14 @@ interface Glass {
   pressure: boolean;
 }
 
-let glass: Glass | undefined;
-async function findGlass(): Promise<Glass> {
+async function findGlass(): Promise<Glass | undefined> {
   const devices = (await shell('getevent -p')).split(/(?=add device)/);
   // A virtual phone has several of them, for further displays.
   // Places of several fingers, and not keys with the same numbers.
   const touching = devices.filter((one) => /\b0035 +: value/.test(one) && /\b002f +: value/.test(one));
   const order = (one: string) => Number(/name: .*?(\d+)"/.exec(one)?.[1] ?? 0);
   const [found] = touching.sort((one, other) => order(one) - order(other));
-  if (!found) throw new Error(`There is no glass for several fingers among\n${devices.join('')}`);
+  if (!found) return undefined;
   const reach = (axis: string) => {
     const most = new RegExp(`\\b${axis} +: value.*?max (\\d+)`).exec(found)?.[1];
     if (!most) throw new Error(`How far ${axis} goes is not to be found in\n${found}`);
@@ -70,6 +69,10 @@ async function findGlass(): Promise<Glass> {
   };
   return { device: /\/dev\/input\/event\d+/.exec(found)![0], across: reach('0035'), down: reach('0036'), pressure: /\b003a +: value/.test(found) };
 }
+
+const GLASS = await findGlass();
+/** The slim phone with Android 17 has none. */
+export const NO_GLASS = !GLASS && 'this phone takes no fingers';
 
 const [SYNC, KEY, ABSOLUTE] = [0, 1, 3];
 const event = (type: number, code: number, value: number) => {
@@ -85,8 +88,7 @@ const event = (type: number, code: number, value: number) => {
  * of them are, and none of them for lifting them all.
  */
 export async function touch(steps: Spot[][], pace = 0.016): Promise<void> {
-  glass ??= await findGlass();
-  const { device, across, down, pressure } = glass;
+  const { device, across, down, pressure } = GLASS!;
   const [width, height] = await displaySize();
   const turned = Number(/mRotation=(?:ROTATION_)?(\d+)/.exec(await shell('dumpsys window'))?.[1] ?? 0);
   // The glass does not turn with the display.

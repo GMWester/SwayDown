@@ -13,6 +13,8 @@ export interface Request {
   url: URL;
   method: string;
   headers: IncomingHttpHeaders;
+  /** What was sent along. */
+  body: Buffer;
 }
 
 export interface Answer {
@@ -24,7 +26,7 @@ export interface Answer {
 }
 
 /** Answers one request, or returns nothing for an empty page. */
-export type Site = (request: Request) => Answer | string | void;
+export type Site = (request: Request) => Answer | string | void | Promise<Answer | string | void>;
 
 /** What a server proves with that it is who it says. */
 export interface Proof {
@@ -42,11 +44,17 @@ export function html(body: string, head = ''): Answer {
 /** Every address on the internet, answered by the test. Notes down what was asked for. */
 export async function startInternet(site: Site, requests: Request[], proof: Proof, port = 0): Promise<{ port: number; stop(): void }> {
   const sockets = new Set<Duplex>();
-  const server: Server = createServer(proof, (incoming, outgoing) => {
+  const server: Server = createServer(proof, async (incoming, outgoing) => {
     const url = new URL(incoming.url ?? '/', `https://${incoming.headers.host ?? 'unknown'}`);
-    const request: Request = { url, method: incoming.method ?? 'GET', headers: incoming.headers };
+    const request: Request = { url, method: incoming.method ?? 'GET', headers: incoming.headers, body: Buffer.alloc(0) };
     requests.push(request);
-    const reply = site(request) ?? { status: 204 };
+    try {
+      request.body = Buffer.concat(await incoming.toArray());
+    } catch {
+      // Gone before it had said everything.
+      return;
+    }
+    const reply = (await site(request)) ?? { status: 204 };
     const answer = typeof reply === 'string' ? html(reply) : reply;
     const send = () => {
       outgoing.writeHead(answer.status ?? 200, { 'cache-control': 'no-store', ...answer.headers });

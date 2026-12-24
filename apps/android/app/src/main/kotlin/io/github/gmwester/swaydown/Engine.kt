@@ -8,6 +8,7 @@ import org.json.JSONObject
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoPreferenceController
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoWebExecutor
@@ -80,7 +81,7 @@ class Engine(private val app: SwayDown) {
                 extensions.enableExtensionProcessSpawning()
             }
         })
-        extensions.ensureBuiltIn("resource://android/assets/extensions/swaydown/", BESIDE).accept(
+        put("swaydown", BESIDE).accept(
             { extension ->
                 if (extension != null) {
                     extension.setMessageDelegate(Beside(), "swaydown")
@@ -92,7 +93,7 @@ class Engine(private val app: SwayDown) {
                 placed(BESIDE)
             },
         )
-        extensions.ensureBuiltIn("resource://android/assets/extensions/ublock/", BLOCKER).accept(
+        put("ublock", BLOCKER).accept(
             { extension ->
                 blocker = extension
                 val on = app.settings[Switch.BLOCKING]
@@ -116,6 +117,21 @@ class Engine(private val app: SwayDown) {
                 begin()
             }
         }, PATIENCE)
+    }
+
+    /**
+     * Puts one of the parts in its place. The engine has two lists of them. If the app was ended between
+     * saving the one and the other, during its very first start, the engine knows the part ever after but
+     * never starts it. Then it is put in its place once more.
+     */
+    private fun put(folder: String, part: String): GeckoResult<WebExtension> {
+        val place = "resource://android/assets/extensions/$folder/"
+        return extensions.ensureBuiltIn(place, part).then { extension ->
+            // What runs has an address of its own.
+            if (extension == null || !extension.metaData.enabled || extension.metaData.baseUrl.isNotEmpty()) return@then GeckoResult.fromValue(extension)
+            app.diary.note("$part was there but did not run, and is put in its place again")
+            extensions.installBuiltIn(place)
+        }
     }
 
     /** A picture from YouTube, by the engine's own ways, so that it goes where YouTube's pictures go. */
