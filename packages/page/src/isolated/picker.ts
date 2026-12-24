@@ -32,6 +32,12 @@ const CSS = `
   button:disabled { opacity: 0.4; }
   button.main { font-weight: 650; color: var(--sway-on-action, #082f2b); background: var(--sway-action, #8df7cd); }
   button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  /* On a phone the words have a line of their own, and all of it stands above YouTube's bar at the bottom. */
+  @media (max-width: 600px) {
+    div { right: 12px; bottom: 72px; left: 12px; translate: none; flex-wrap: wrap; padding: 12px; }
+    span { flex: 1 0 100%; margin: 0 4px 4px; }
+    button { flex: 1; height: 44px; padding: 0 8px; }
+  }
 `;
 
 let stopCurrent: (() => void) | null = null;
@@ -139,7 +145,8 @@ export function pickToHide(hooks: PickerHooks, at: { x: number; y: number } | nu
   const ours = (event: Event) => event.composedPath().includes(host);
   const press = (event: Event) => {
     if (ours(event)) return;
-    event.preventDefault();
+    // A finger may still scroll to what it is looking for. Without that there would be no click, either.
+    if (!event.type.startsWith('touch')) event.preventDefault();
     event.stopImmediatePropagation();
     if (event.type === 'click' && event.isTrusted) choose(under(event as MouseEvent) ?? document.body);
   };
@@ -184,7 +191,7 @@ export function pickToHide(hooks: PickerHooks, at: { x: number; y: number } | nu
   stopCurrent = stop;
   listen('addEventListener');
   addEventListener('keydown', key, true);
-  say('Click what you want to hide', [{ name: 'Cancel', act: stop }]);
+  say(`${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} what you want to hide`, [{ name: 'Cancel', act: stop }]);
   const first = at && under({ clientX: at.x, clientY: at.y });
   if (first) choose(first);
 }

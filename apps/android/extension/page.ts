@@ -3,16 +3,28 @@
 // find a problem. Nothing of that says what is being watched.
 
 import { hear, tell } from '../../../packages/page/src/across.ts';
+import { pickToHide } from '../../../packages/page/src/isolated/picker.ts';
 import { watchBar, watchFingers, watchPlace } from '../../../packages/page/src/isolated/video-place.ts';
 import type { About } from '../../../packages/page/src/main-world/media.ts';
-import type { FromPage, ToPage } from './messages.ts';
+import type { FromPage, ToPage, Wanted } from './messages.ts';
 
 interface Line {
   postMessage(message: FromPage): void;
   onMessage: { addListener(listener: (message: ToPage) => void): void };
 }
 
-declare const browser: { runtime: { connectNative(name: string): Line } };
+declare const browser: { runtime: { connectNative(name: string): Line; sendMessage(message: Wanted): Promise<unknown> } };
+
+const ask = (wanted: Wanted) => void browser.runtime.sendMessage(wanted);
+/** Puts style rules into the page, and returns what takes them out again. */
+const insert = (css: string) => {
+  const style = Object.assign(document.createElement('style'), { textContent: css });
+  document.head.append(style);
+  return () => style.remove();
+};
+/** Where a finger rested last. */
+let pressed: { x: number; y: number } | null = null;
+addEventListener('contextmenu', ({ clientX: x, clientY: y }) => { pressed = { x, y }; }, true);
 
 /** Room for the small player below the last entry. */
 const room = document.createElement('style');
@@ -32,6 +44,8 @@ function connect(): Line {
         return tell('order', message);
       case 'go':
         return tell('go', message.address);
+      case 'pick':
+        return pickToHide({ insert, keep: (rule) => ask({ kind: 'hide', rule }), forget: (rule) => ask({ kind: 'show', rule }) }, message.pressed ? pressed : null);
       default:
         tell(message.kind, message.on);
     }

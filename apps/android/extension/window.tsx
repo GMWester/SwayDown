@@ -52,7 +52,7 @@ const SECTIONS: { id: Section; name: string; show: (props: { state: PhoneState }
 ];
 
 function SettingsSection({ state }: { state: PhoneState }) {
-  const { switches, versions } = state;
+  const { switches, versions, hidden } = state;
   const some = (inBar: boolean) =>
     switches.filter((one) => one.inBar === inBar).map(({ key, title, why, on }) => <Switch key={key} name={title} about={why ?? undefined} on={on} change={(wanted) => sway.setSwitch(key, wanted)} />);
   return (
@@ -67,6 +67,33 @@ function SettingsSection({ state }: { state: PhoneState }) {
 
       <h2>YouTube's bar at the bottom</h2>
       {some(true)}
+
+      <h2>Hide anything else</h2>
+      <p>Point at something on YouTube that you never want to see again.</p>
+      <div class="setting">
+        <button class="plain" onClick={() => sway.pickToHide()}>
+          Hide something on the page
+        </button>
+      </div>
+      {hidden.map((rule) => (
+        <div class="setting" key={rule}>
+          <small class="path">{rule.slice(rule.indexOf('##') + 2)}</small>
+          <button class="plain" onClick={() => sway.showAgain(rule)}>
+            Show again
+          </button>
+        </div>
+      ))}
+      {versions.blocker && (
+        <div class="setting">
+          <span>
+            <b>uBlock Origin</b>
+            <small>Its lists update by themselves. Everything else is in its own settings.</small>
+          </span>
+          <button class="plain" onClick={() => sway.openBlocker()}>
+            Open
+          </button>
+        </div>
+      )}
 
       <h2>About SwayDown</h2>
       <p>

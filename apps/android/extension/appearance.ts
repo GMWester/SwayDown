@@ -4,8 +4,9 @@
 import { Appearance, type Site } from '../../../packages/core/src/appearance.ts';
 import { repairSettings } from '../../../packages/core/src/settings.ts';
 import type { Look } from '../../../packages/core/src/themes.ts';
-import browser, { type Registered } from './browser.ts';
-import { EXCLUDE_MATCHES, MATCHES } from './where.ts';
+import browser from './browser.ts';
+import { Styles } from './styles.ts';
+import { MATCHES } from './where.ts';
 
 /** YouTube's names for its colours are the same on both of its sites. The desktop's style sheet has both themes in it. */
 const DESKTOP = 'https://www.youtube.com/';
@@ -13,12 +14,11 @@ const DESKTOP = 'https://www.youtube.com/';
 export class PhoneAppearance {
   readonly #appearance: Appearance;
   #look: Look = repairSettings(null).look;
-  #css: string | null = null;
-  #registered: Registered | null = null;
+  readonly #styles = new Styles(MATCHES);
 
   static async open(): Promise<PhoneAppearance> {
-    const { colorNames = {} } = await browser.storage.local.get('colorNames').catch(() => ({}) as { colorNames?: Record<string, Site> });
-    return new PhoneAppearance(colorNames);
+    const { colorNames } = await browser.storage.local.get('colorNames').catch((): Record<string, unknown> => ({}));
+    return new PhoneAppearance((colorNames ?? {}) as Record<string, Site>);
   }
 
   private constructor(known: Record<string, Site>) {
@@ -57,22 +57,7 @@ export class PhoneAppearance {
     if (await this.#appearance.learn(DESKTOP, sheets)) await this.#wear();
   }
 
-  async #wear(): Promise<void> {
-    const css = this.#appearance.forPage(DESKTOP)?.css ?? null;
-    if (css === this.#css) return;
-    const [before, registered] = [this.#css, this.#registered];
-    this.#css = css;
-    this.#registered = css === null ? null : await browser.contentScripts.register({ css: [{ code: css }], matches: MATCHES, excludeMatches: EXCLUDE_MATCHES, runAt: 'document_start', allFrames: true });
-    await registered?.unregister();
-    const open = await browser.tabs.query({ url: MATCHES });
-    await Promise.allSettled(
-      open
-        .filter(({ url = '' }) => !EXCLUDE_MATCHES.some((one) => url.startsWith(one.slice(0, -1))))
-        .map(async ({ id }) => {
-          // The new rules go on before the old ones come off, so nothing flashes in between.
-          if (css !== null) await browser.tabs.insertCSS(id, { code: css, allFrames: true, runAt: 'document_start' });
-          if (before !== null) await browser.tabs.removeCSS(id, { code: before, allFrames: true });
-        }),
-    );
+  #wear(): Promise<void> {
+    return this.#styles.set(this.#appearance.forPage(DESKTOP)?.css ?? null);
   }
 }

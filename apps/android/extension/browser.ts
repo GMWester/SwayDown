@@ -55,7 +55,7 @@ interface Browser {
     insertCSS(id: number, styles: Styles): Promise<void>;
     removeCSS(id: number, styles: Styles): Promise<void>;
   };
-  storage: { local: { get(name: string): Promise<Record<string, never>>; set(values: object): Promise<void> } };
+  storage: { local: { get(name: string): Promise<Record<string, unknown>>; set(values: object): Promise<void> } };
   cookies: { getAll(about: { url: string }): Promise<Cookie[]> };
 }
 

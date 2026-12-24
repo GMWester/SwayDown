@@ -6,6 +6,7 @@ import type { Look } from '../../../packages/core/src/themes.ts';
 import { neighbours } from '../../../packages/downloads/src/shelves.ts';
 import { openDownloads, type PhoneDownloads } from './downloads.ts';
 import type { PhoneAppearance } from './appearance.ts';
+import type { Hidden } from './hidden.ts';
 import type { SavedVideo } from './host.ts';
 import type { AppSwitch, FromBackground, Switches } from './messages.ts';
 import type { FromWindow, PhoneActions, PhoneState, Section, ToWindow } from './window-messages.ts';
@@ -25,6 +26,7 @@ export interface DownloadWindowOptions {
   appearance: Promise<PhoneAppearance>;
   /** Puts another look on everything. */
   wear(look: Look): Promise<void>;
+  hidden: Promise<Hidden>;
 }
 
 export class DownloadWindow {
@@ -32,6 +34,7 @@ export class DownloadWindow {
   /** What the app has said about itself. */
   #app: FromApp = { switches: [], versions: { app: '', engine: '', blocker: null } };
   #appearance: PhoneAppearance | null = null;
+  #hidden: Hidden | null = null;
   readonly #lines = new Set<Port<ToWindow, FromWindow>>();
   #phone: Promise<PhoneDownloads> | null = null;
   #ready: PhoneDownloads | null = null;
@@ -67,6 +70,7 @@ export class DownloadWindow {
       this.#note();
     }).then(async (phone) => {
       this.#appearance = await this.#options.appearance;
+      this.#hidden = await this.#options.hidden;
       this.#ready = phone;
       this.#folder = await phone.host.nameOf(phone.downloads.folder);
       await phone.downloads.queue.checkFiles();
@@ -181,6 +185,12 @@ export class DownloadWindow {
       },
       setSwitch: (key, on) => this.#options.tell({ kind: 'switch', key, on }),
       openDetails: () => this.#options.tell({ kind: 'details' }),
+      openBlocker: () => this.#options.tell({ kind: 'blocker' }),
+      pickToHide: () => this.#options.tell({ kind: 'pick' }),
+      showAgain: async (rule) => {
+        await this.#hidden!.show(rule);
+        this.#tell();
+      },
       chooseDownloadFolder: async () => {
         const folder = await host.pickFolder();
         if (folder === null) return;
@@ -212,6 +222,7 @@ export class DownloadWindow {
       places: { downloads: this.#folder },
       section: this.#section,
       switches: this.#app.switches,
+      hidden: this.#hidden!.rules,
       versions: { ...this.#app.versions, downloader: updates.version },
     };
   }

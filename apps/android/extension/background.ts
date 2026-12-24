@@ -4,6 +4,7 @@
 import { PhoneAppearance } from './appearance.ts';
 import browser, { type Script } from './browser.ts';
 import { DownloadWindow } from './download-window.ts';
+import { Hidden } from './hidden.ts';
 import type { FromBackground, Switches, ToBackground, Wanted } from './messages.ts';
 import { EXCLUDE_MATCHES, MATCHES } from './where.ts';
 
@@ -16,7 +17,8 @@ async function wear(look: unknown): Promise<void> {
   await it.use(look);
   app.postMessage({ kind: 'look', look: it.look, own: it.own });
 }
-const downloads = new DownloadWindow({ tell: (message) => app.postMessage(message), appearance, wear });
+const hidden = Hidden.open();
+const downloads = new DownloadWindow({ tell: (message) => app.postMessage(message), appearance, wear, hidden });
 browser.runtime.onConnect.addListener((line) => {
   if (line.name === 'window') downloads.connect(line);
 });
@@ -24,6 +26,8 @@ browser.runtime.onMessage.addListener((message) => {
   const wanted = message as Wanted;
   if (wanted.kind === 'download') void downloads.look(wanted.address);
   if (wanted.kind === 'downloads') void downloads.showDownloads();
+  if (wanted.kind === 'hide') void hidden.then((it) => it.hide(wanted.rule));
+  if (wanted.kind === 'show') void hidden.then((it) => it.show(wanted.rule));
 });
 
 // One after the other, should somebody flick a switch faster than this works.
@@ -46,6 +50,7 @@ async function use({ plainLinks, background, noOpenApp, downloads: buttons, laye
   downloads.know({ switches: all, versions });
   // Before anything of YouTube opens. Whatever goes wrong with it is no reason to do without the rest.
   await wear(look).catch((error) => console.error('SwayDown could not put on its theme', error));
+  await hidden.then((it) => it.use()).catch((error) => console.error('SwayDown could not hide what is to be hidden', error));
   const inPage = [
     // Before everything else, so that it hears first where the page wants to go.
     ...(layer ? ['layers'] : []),

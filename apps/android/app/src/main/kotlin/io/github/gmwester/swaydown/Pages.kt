@@ -132,6 +132,9 @@ class Pages(private val app: SwayDown) {
         return true
     }
 
+    /** Lets somebody point at something to hide it, on the page they look at. */
+    fun pick() = (if (shown == Shown.LARGE) watch else browse).pick(pressed = false)
+
     /** A finger moves the video, and YouTube comes to light below it. */
     fun uncover() {
         if (browse.session.isOpen) browse.session.setActive(true)

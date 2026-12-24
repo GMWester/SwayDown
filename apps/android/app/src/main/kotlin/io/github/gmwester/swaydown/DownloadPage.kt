@@ -50,17 +50,27 @@ class DownloadPage(private val app: SwayDown) : GeckoSession.NavigationDelegate,
         window?.open(yes)
     }
 
+    /** The settings of uBlock Origin while they are there instead. */
+    private var guest: String? = null
+
+    /** Shows uBlock Origin's own settings in it, until it is closed. */
+    fun visit(address: String) {
+        guest = address
+        session.loadUri(address)
+    }
+
     private fun load(): Unit? {
         val home = home ?: return null
-        if (session.isOpen) return Unit
-        session.open(app.engine.runtime)
+        if (session.isOpen && guest == null) return Unit
+        guest = null
+        if (!session.isOpen) session.open(app.engine.runtime)
         session.loadUri("${home}window.html")
         return Unit
     }
 
     /** Nothing but the window itself is shown there. */
     override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? =
-        if (home?.let(request.uri::startsWith) == true) null else GeckoResult.deny()
+        if (listOfNotNull(home, guest?.substringBeforeLast('/')).any(request.uri::startsWith)) null else GeckoResult.deny()
 
     // Android may end the extension's process to save memory. The next time the window opens, it is loaded anew.
     override fun onCrash(session: GeckoSession) = gone()

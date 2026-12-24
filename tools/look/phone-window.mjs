@@ -31,6 +31,7 @@ const item = (id, title, more) => ({
   problem: null, note: null, interrupted: false, file: 'content://x', bytes: 146_000_000, savedAt: 1, picture: null, subtitles: [], sounds: [], position: 0, playlist: null, place: null, missing: false, ...more,
 });
 const base = { platform: 'android', dark: true, colors: null, onScreen: null, subject: { state: 'none' }, downloads: [], paused: null, heldUp: 0, settings, places: { downloads: 'Movies/SwayDown' }, versions: { app: '1.0.0', engine: '162.0.2', blocker: '1.78.0', downloader: '2026.12.12' },
+  hidden: ['m.youtube.com##ytm-rich-section-renderer', 'm.youtube.com##.pivot-shorts'],
   switches: [
     ['Block ads and trackers', 'With uBlock Origin'], ['Keep playing', 'When you leave SwayDown or lock the phone, and without YouTube asking whether you are still there'], ['Plain links', 'What you share or copy carries no tracker'],
     ['Small player', 'Swipe a video down to keep it while you look for the next one'], ['Floating window', 'When you leave SwayDown, the video goes on in a small window above other apps. Without it, only the sound does'], ['Shorts', null, true], ['Subscriptions', null, true],

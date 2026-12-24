@@ -48,7 +48,9 @@ export type ToPage =
   /** The next chapter of the video, or this one's start and the one before. */
   | { kind: 'chapter'; on: boolean }
   /** Room below the last entry, for the small player to stand on. */
-  | { kind: 'room'; height: number };
+  | { kind: 'room'; height: number }
+  /** Somebody wants to point at something to hide it, or has just pressed it for long. */
+  | { kind: 'pick'; pressed: boolean };
 
 /** From the part in the background. */
 export type FromBackground =
@@ -61,7 +63,11 @@ export type FromBackground =
   /** One of the app's switches was turned in the window. */
   | { kind: 'switch'; key: string; on: boolean }
   /** The app's own page with the details of what happened, and about links from other apps. */
-  | { kind: 'details' };
+  | { kind: 'details' }
+  /** Somebody wants to point at something on the page to hide it. */
+  | { kind: 'pick' }
+  /** uBlock Origin's own settings. */
+  | { kind: 'blocker' };
 
 /** One of the app's switches, with its words. */
 export interface AppSwitch {
@@ -93,8 +99,12 @@ export type ToBackground =
   /** How far somebody has watched a saved video, in seconds. */
   | { kind: 'watched'; id: string; seconds: number };
 
-/** From a page to the part in the background: Download was pressed there, or the arrow that leads to all of them. */
-export type Wanted = { kind: 'download'; address: string } | { kind: 'downloads' };
+/** From a page to the part in the background: Download was pressed there, the arrow that leads to all of them, or something is to be hidden. */
+export type Wanted =
+  | { kind: 'download'; address: string }
+  | { kind: 'downloads' }
+  /** Never to be seen again, or to be there again after all. */
+  | { kind: 'hide' | 'show'; rule: string };
 
 /** Which additions are switched on. */
 export interface Switches {

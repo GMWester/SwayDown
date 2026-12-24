@@ -325,13 +325,26 @@ class Page(private val app: SwayDown, val role: Role) :
         return GeckoResult.deny()
     }
 
-    /** Somebody pressed a video or a playlist for long. */
+    /** Lets somebody hide something: what they point at, or what they have just pressed for long. */
+    fun pick(pressed: Boolean) {
+        line?.postMessage(JSONObject().put("kind", "pick").put("pressed", pressed))
+    }
+
+    /** Somebody pressed a link or a picture for long. */
     override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
-        val link = element.linkUri ?: return
-        val plain = plainLink(link) ?: return
         val activity = window?.activity ?: return
+        val link = element.linkUri
+        val plain = link?.let(::plainLink)
+        val choices = (if (link == null || plain == null) emptyList() else choicesFor(activity, link, plain)) + (R.string.hide_this to { pick(pressed = true) })
+        AlertDialog.Builder(activity)
+            .setItems(choices.map { (words) -> activity.getString(words) }.toTypedArray()) { _, which -> choices[which].second() }
+            .show()
+    }
+
+    /** What can be done with a video or a playlist. */
+    private fun choicesFor(activity: Activity, link: String, plain: String): List<Pair<Int, () -> Unit>> {
         val shared = if (app.settings[Switch.PLAIN_LINKS]) plain else link
-        val choices = listOf<Pair<Int, () -> Unit>>(
+        return listOf(
             R.string.download to { app.engine.look(link) },
             R.string.copy_link to {
                 activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, shared))
@@ -342,9 +355,6 @@ class Page(private val app: SwayDown, val role: Role) :
                 activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shared), null))
             },
         )
-        AlertDialog.Builder(activity)
-            .setItems(choices.map { (words) -> activity.getString(words) }.toTypedArray()) { _, which -> choices[which].second() }
-            .show()
     }
 
     private fun openOutside(link: String) {

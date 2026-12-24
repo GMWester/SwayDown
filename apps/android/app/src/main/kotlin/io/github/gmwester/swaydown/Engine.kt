@@ -301,6 +301,11 @@ class Engine(private val app: SwayDown) {
                 "ready" -> placed(BESIDE)
                 "window" -> app.downloads.show(message.optBoolean("open"))
                 "switch" -> Switch.entries.find { it.key == message.optString("key") }?.let { app.settings[it] = message.optBoolean("on") }
+                "pick" -> {
+                    app.downloads.show(false)
+                    app.pages.pick()
+                }
+                "blocker" -> blocker?.metaData?.optionsPageUrl?.let(app.downloads::visit)
                 "details" -> app.downloads.window?.activity?.let { it.startActivity(Intent(it, DetailsActivity::class.java)) }
                 "look" -> {
                     app.settings.look = message.optJSONObject("look")?.toString()
