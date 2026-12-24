@@ -12,7 +12,6 @@ import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.provider.Settings
 import android.util.Rational
 import android.view.OrientationEventListener
@@ -170,7 +169,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     override fun onResume() {
         super.onResume()
-        here = SystemClock.uptimeMillis()
+        here = true
         describe()
         // Whoever is back at once is here before the app has heard that it floats. Then it never does, and the
         // page may have lost its picture all the same.
@@ -181,7 +180,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     override fun onPause() {
         super.onPause()
-        here = null
+        here = false
     }
 
     override fun onStop() {
@@ -303,27 +302,12 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         }.build()
     }
 
-    /** When the app came to the front, or null while it is not there. */
-    private var here: Long? = null
+    /** Whether the app is at the front. */
+    private var here = false
 
-    /**
-     * Tells Android what would float, should the app be left now. Not while it moves its windows, because somebody
-     * leaves or has just come back: it may lose track of them then. What it was told before still holds.
-     */
+    /** Tells Android what would float, should the app be left now. Once somebody has left, what it was told before holds. */
     private fun describe() {
-        root.removeCallbacks(tells)
-        val since = here ?: return
-        val now = SystemClock.uptimeMillis()
-        if (floats) stopped = null else if (stopped == null) stopped = now
-        // A video is often paused in the very moment in which somebody leaves.
-        val quiet = maxOf(since + SOON, (stopped ?: 0) + AT_ONCE)
-        if (quiet > now) root.postDelayed(tells, quiet - now) else tells.run()
-    }
-
-    /** Since when there is nothing to float. */
-    private var stopped: Long? = null
-    private val tells = Runnable {
-        if (Build.VERSION.SDK_INT < 31 || layer.width == 0 || layer.floats || here == null) return@Runnable
+        if (Build.VERSION.SDK_INT < 31 || layer.width == 0 || layer.floats || !here) return
         // Some makers leave it out of their phones, and say so only now.
         runCatching { setPictureInPictureParams(window()) }
     }
@@ -350,7 +334,6 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     override fun onPictureInPictureModeChanged(now: Boolean, changed: Configuration) {
         super.onPictureInPictureModeChanged(now, changed)
-        if (here != null) here = SystemClock.uptimeMillis()
         if (now) closed = false
         root.removeCallbacks(close)
         // Android hears a moment too late of a video that was paused just before the app was left.
@@ -431,8 +414,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     companion object {
         const val DOWNLOADS = "io.github.gmwester.swaydown.DOWNLOADS"
 
-        /** Long enough for Android to have moved its windows, and for somebody who comes back at once. In milliseconds. */
+        /** Long enough for somebody who comes back at once, in milliseconds. */
         private const val SOON = 700L
-        private const val AT_ONCE = 300L
     }
 }

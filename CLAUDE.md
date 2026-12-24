@@ -121,8 +121,10 @@ Tags and releases only when the owner asks for them.
 - Android: `isInPictureInPictureMode` is not to be trusted. Since Android 11 it says yes as soon as somebody leaves,
   and for good when they are back before the window has become small. Before that it says yes for a moment after the
   end. `floats` in `WatchLayer.kt` knows. Nor is the shape of the window: news of the small one may come when it is
-  gone (`isSmall`). And whoever tells Android something about floating while it moves its windows may find the app
-  squeezed into the place of the small one, so `describe` in `MainActivity.kt` waits a moment.
+  gone (`isSmall`).
+- Android 14 and 16 themselves lose their hold of an app that comes back while its window is on the way to being small,
+  about a third of a second: it stays squeezed into that place, or black, until it is left once more. Their own notes say
+  so ("No transition roots", `wm shell protolog enable-text WM_SHELL_TRANSITIONS`). Tests must not come back just then.
 - Android: the engine starts extensions that Android has ended only when somebody looks at the app. While
   downloads are on their way, `Host.bringBack` does it.
 - Android: the app keeps the theme and its colours (`Settings.look`, `Settings.colors`), because it needs them

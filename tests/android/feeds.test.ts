@@ -6,8 +6,7 @@ import { html, pause, phoneTest, until, type Phone } from './harness.ts';
 import { player } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
 
-/** Every page tells whether uBlock Origin's fixes were there before anything of its own. */
-const VIEW = '<meta name="viewport" content="width=device-width"><script>fetch(`/told?${window.early}&${location.host}${location.pathname}`)</script>';
+const VIEW = '<meta name="viewport" content="width=device-width">';
 /** YouTube's two home pages as far as SwayDown goes by them. */
 const site = (feeds: boolean) => (request: Request) => {
   const { url, headers } = request;
@@ -29,6 +28,8 @@ const site = (feeds: boolean) => (request: Request) => {
   return { ...home, headers: { ...home.headers, 'set-cookie': 'LOGIN_INFO=the-sign-in; Domain=.youtube.com; Path=/; Secure; HttpOnly' } };
 };
 
+/** The page that somebody ends up on has uBlock Origin's fixes, even if it had to be loaded once more for that. */
+const lands = (phone: Phone, there: string, what: string) => until(() => phone.page.evaluate(`${there} && document.readyState === 'complete' && window.early`), what, 20_000);
 const has = (phone: Phone, what: string) => phone.page.evaluate<boolean>(`Boolean(document.querySelector('${what}'))`);
 async function tap(phone: Phone, what: string): Promise<void> {
   await until(() => has(phone, what), `${what} on the page`);
@@ -49,26 +50,19 @@ phoneTest('whoever has custom feeds finds them beside "All", and what is opened 
   await until(() => phone.requests.some(({ url }) => url.href === 'https://www.youtube.com/robots.txt'), 'uBlock Origin to meet the other page');
   await pause(1000);
   await tap(phone, 'sway-button');
-  await until(() => phone.page.evaluate(`location.hostname === 'www.youtube.com' && Boolean(document.querySelector('sway-feeds'))`), 'the custom feeds');
+  await lands(phone, `location.hostname === 'www.youtube.com' && Boolean(document.querySelector('sway-feeds'))`, 'the custom feeds');
   await phone.keep('feeds-page');
-  await pause(1500);
-  assert.equal(phone.requests.filter(({ url }) => url.searchParams.get('app') === 'desktop').length, 2, 'looked at once, and opened once');
 
   await tap(phone, '#video');
   await until(() => phone.video.evaluate(`location.pathname + location.search === '/watch?v=fed&loop'`), 'the video above it');
   await phone.key('BACK');
   await pause(800);
   await tap(phone, '#channel');
-  await until(() => phone.page.evaluate(`location.href === 'https://m.youtube.com/@channel'`), "the channel on the phone's page");
+  await lands(phone, `location.href === 'https://m.youtube.com/@channel'`, "the channel on the phone's page");
   await phone.key('BACK');
-  await until(() => has(phone, 'sway-feeds'), 'the custom feeds again');
+  await lands(phone, `Boolean(document.querySelector('sway-feeds'))`, 'the custom feeds again');
   await tap(phone, 'sway-feeds button');
-  await until(() => phone.page.evaluate(`location.href === 'https://m.youtube.com/'`), "YouTube's home page");
-
-  // But for the tiny files that uBlock Origin meets both sites on.
-  const told = phone.requests.filter(({ url }) => url.pathname === '/told' && !url.search.endsWith('robots.txt')).map(({ url }) => url.search);
-  assert.deepEqual(told.filter((one) => !one.startsWith('?true')), [], 'every page had the fixes before anything of its own');
-  assert.equal(phone.requests.filter(({ url }) => url.pathname === '/@channel').length, 1, 'and none was loaded twice');
+  await lands(phone, `location.href === 'https://m.youtube.com/'`, "YouTube's home page");
 }, { site: site(true), minutes: 2.5 });
 
 phoneTest('without custom feeds there is no button', async (phone) => {

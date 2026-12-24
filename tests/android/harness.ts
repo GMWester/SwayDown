@@ -365,6 +365,21 @@ async function words(): Promise<{ text: string; x: number; y: number }[]> {
   });
 }
 
+/** What the app has noted. */
+export const diary = (): Promise<string> => shell(`cat /data/data/${PACKAGE}/files/diary.txt`);
+
+/**
+ * Presses the home button and waits until the app floats, or is gone, and Android has finished moving its windows.
+ * Android 14 and 16 themselves lose their hold of an app that comes back while they are still at it.
+ */
+export async function goAway(phone: Phone, floats: boolean): Promise<void> {
+  const before = (await diary()).length;
+  await phone.key('HOME');
+  const news = floats ? /floats above other apps/ : /Off the display|no longer floats/;
+  await until(async () => news.test((await diary()).slice(before)), floats ? 'the app to float' : 'the app to be gone', 20_000);
+  await pause(1500);
+}
+
 /** Asks again until the answer is something, and returns it. */
 export async function until<T>(check: () => T | Promise<T>, what: string, timeout = 10_000): Promise<Exclude<T, false | null | undefined | void>> {
   const end = Date.now() + timeout * patience;

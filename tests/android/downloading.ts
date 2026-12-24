@@ -89,10 +89,16 @@ export const saved = async () => (await shell(`cd ${MOVIES} 2>/dev/null && find 
 /** Presses something in the window by its words, whatever size stands beside them. */
 export async function press(phone: Phone, words: string): Promise<void> {
   const mark = `[...document.querySelectorAll('button:not([role=tab]), label')].find((one) => one.getClientRects().length && one.textContent.trim().replace(/\\s*[\\d.]+ [KMGT]B$/, '') === ${JSON.stringify(words)})`;
+  /** Whether it is ticked. Null for everything that has no tick, or is not to lose it. */
+  const ticked = () => phone.window.evaluate<boolean | null>(`(() => { const tick = ${mark}?.querySelector('input'); return !tick || (tick.type === 'radio' && tick.checked) ? null : tick.checked; })()`);
   for (let tries = 1; ; tries += 1) {
     await until(() => phone.window.evaluate(`Boolean(${mark}?.scrollIntoView({ block: 'center' }) ?? ${mark}) && !${mark}.disabled && (${mark}.id ||= 'pressed-' + Math.random().toString(36).slice(2), true)`), `"${words}" in the window`, 30_000);
     try {
-      return await phone.window.touch(`#${await phone.window.evaluate<string>(`${mark}.id`)}`);
+      const before = await ticked();
+      await phone.window.touch(`#${await phone.window.evaluate<string>(`${mark}.id`)}`);
+      // A tap goes astray while something is still moving. Whoever sees that taps again.
+      if (before === null || (await until(async () => (await ticked()) !== before, 'the tick', 2500).catch(() => false))) return;
+      if (tries === 3) throw new Error(`"${words}" does not take a tap`);
     } catch (problem) {
       // News has come in between, and the window was drawn anew.
       if (tries === 3 || !/null|undefined/.test((problem as Error).message)) throw problem;

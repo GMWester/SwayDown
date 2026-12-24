@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readPng } from '../packaging/picture.ts';
 import { edges, showsVideo, shrink, small, swipe } from './fingers.ts';
-import { API, displaySize, FLOATS, html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { API, displaySize, FLOATS, goAway, html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { player, playing, press, site, watch } from './player.ts';
 
 const DISPLAY = await displaySize();
@@ -148,10 +148,17 @@ phoneTest('the switches can be reached while a video floats', async (phone) => {
   assert.equal((await playing(phone)).video, 'first');
 }, { site, unless });
 
-phoneTest('whoever comes back at once finds everything as it was', async (phone) => {
-  // The phone does it by itself, before Android has made a floating window of the app.
-  const away = (seconds: number) =>
-    shell(`input keyevent HOME; sleep ${seconds}; am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+phoneTest('whoever comes back finds everything as it was, however quick they are', async (phone) => {
+  // Android 14 and 16 lose their hold of an app that comes back while its window is on the way to being small. So
+  // there nobody comes back before that is over. On older versions the phone itself does it, in one go.
+  const moments = API < 31 ? [0, 0.3, 1, 3] : [null, null];
+  const away = async (seconds: number | null, floats: boolean) => {
+    if (seconds === null) {
+      await goAway(phone, floats);
+      return phone.open();
+    }
+    await shell(`input keyevent HOME; sleep ${seconds}; am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+  };
   await watch(phone, '/watch?v=one&loop');
   await pause(1000);
   const before = await edges(phone);
@@ -160,24 +167,24 @@ phoneTest('whoever comes back at once finds everything as it was', async (phone)
       const now = await edges(phone);
       return (['left', 'top', 'right', 'bottom'] as const).every((side) => Math.abs(now[side] - before[side]) <= 8) || Promise.reject(new Error(JSON.stringify(now)));
     }, `the video to be where it was, ${when}`);
-  for (const seconds of [0, 0.3, 1, 3]) {
+  for (const seconds of moments) {
     await phone.video.evaluate('video.play()');
-    await pause(700);
-    await away(seconds);
+    await pause(1000);
+    await away(seconds, true);
     await asBefore(`after ${seconds} s`);
     // Paused in the very moment in which somebody leaves.
     await phone.video.evaluate('video.pause()');
-    await away(seconds);
+    await away(seconds, false);
     await asBefore(`paused, after ${seconds} s`);
   }
   await shrink(phone);
   await phone.video.evaluate('video.play()');
-  await pause(700);
+  await pause(1000);
   await phone.video.evaluate('video.pause()');
-  await away(0.3);
+  await away(moments[1]!, false);
   await until(async () => {
     const spot = await small(phone);
     return showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 });
   }, 'the small video');
   assert.match(await phone.screen(), /Video one/);
-}, { site: (request) => player(request) ?? html('<h1>Start</h1>', '<meta name="viewport" content="width=device-width">'), unless: unless || NO_PHOTOS, minutes: 2.5 });
+}, { site: (request) => player(request) ?? html('<h1>Start</h1>', '<meta name="viewport" content="width=device-width">'), unless: unless || NO_PHOTOS, minutes: 3 });

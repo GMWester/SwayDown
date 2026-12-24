@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { isLarge, large, showsVideo, shrink, small, swipe } from './fingers.ts';
 import { tapAt } from './glass.ts';
-import { displaySize, FLOATS, html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+import { displaySize, FLOATS, goAway, html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { readPng } from '../packaging/picture.ts';
 import { player, playing, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
@@ -109,8 +109,7 @@ phoneTest('a paused video is still to be seen when the app comes back, large and
     await phone.video.evaluate('video.play()');
     await pause(700);
     await phone.video.evaluate('video.pause()');
-    await phone.key('HOME');
-    await pause(2500);
+    await goAway(phone, false);
     await phone.open();
   };
   for (let times = 0; times < 3; times += 1) {
@@ -136,8 +135,7 @@ phoneTest('a video that was paused in the floating window is there when that is 
   for (let times = 0; times < 5; times += 1) {
     await phone.video.evaluate('video.play()');
     await pause(900);
-    await phone.key('HOME');
-    await pause(1500);
+    await goAway(phone, true);
     await phone.video.evaluate('video.pause()');
     await pause(1500);
     await phone.open();
