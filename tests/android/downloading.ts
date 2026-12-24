@@ -75,9 +75,9 @@ export const inside = async (file: string) => {
 };
 export const saved = async () => (await shell(`cd ${MOVIES} 2>/dev/null && find . -type f | sort || true`)).split('\n').filter(Boolean);
 
-/** Presses something in the window by its words. */
+/** Presses something in the window by the words it begins with. */
 export async function press(phone: Phone, words: string): Promise<void> {
-  const mark = `[...document.querySelectorAll('button, label')].find((one) => one.getClientRects().length && one.textContent.trim().startsWith(${JSON.stringify(words)}))`;
+  const mark = `[...document.querySelectorAll('button:not([role=tab]), label')].find((one) => one.getClientRects().length && one.textContent.trim().startsWith(${JSON.stringify(words)}))`;
   await until(() => phone.window.evaluate(`Boolean(${mark}?.scrollIntoView({ block: 'center' }) ?? ${mark}) && !${mark}.disabled && (${mark}.id ||= 'pressed-' + Math.random().toString(36).slice(2), true)`), `"${words}" in the window`, 30_000);
   await phone.window.touch(`#${await phone.window.evaluate<string>(`${mark}.id`)}`);
 }

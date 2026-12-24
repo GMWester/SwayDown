@@ -23,9 +23,7 @@ import java.io.IOException
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 /**
  * Does what SwayDown's downloads cannot do themselves, which run in the extension's background: files,
@@ -84,6 +82,7 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
                         }
                         answer("value", null)
                     }
+                    "mayWrite" -> main.post { mayWrite(question.getString("folder")) { answer("value", null) } }
                     "pickFolder" -> main.post { pickFolder { answer("value", it) } }
                     "openElsewhere" -> main.post {
                         openElsewhere(question.getString("path"))
@@ -132,7 +131,7 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
             "sha256" -> sha256(file())
             "unpack" -> file().inputStream().use { unpack(it, file("folder")) }.let { null }
             "fetch" -> fetch(word("address"), file())
-            "reserve" -> mayWrite().run { shelf.reserve(word("folder"), question.optString("subfolder").ifEmpty { null }, word("name")) }
+            "reserve" -> shelf.reserve(word("folder"), question.optString("subfolder").ifEmpty { null }, word("name"))
             "finish" -> shelf.finish(word("unfinished")).let { (file, bytes) -> JSONObject().put("file", file).put("bytes", bytes) }
             "release" -> shelf.release(word("unfinished")).let { null }
             "tooSmall" -> shelf.tooSmall(word("unfinished"), question.getLong("bytes"), question.getLong("parts"))
@@ -149,12 +148,10 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
     }
 
     /** Before Android 10 the person has to allow it once. Whatever they say, [Shelf] finds out. */
-    private fun mayWrite() {
+    private fun mayWrite(folder: String, then: () -> Unit) {
         val window = app.downloads.window
-        if (Build.VERSION.SDK_INT >= 29 || window == null || app.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return
-        val answered = CountDownLatch(1)
-        main.post { window.mayWrite { answered.countDown() } }
-        answered.await(1, TimeUnit.MINUTES)
+        val settled = folder != Shelf.USUAL || Build.VERSION.SDK_INT >= 29 || app.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        if (settled || window == null) then() else window.mayWrite(then)
     }
 
     /** A path of the app's own. */

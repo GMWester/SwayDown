@@ -103,6 +103,28 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         if (page.moving) return
         tell(there = false)
         tell(there = true)
+        looks = LOOKS
+        removeCallbacks(look)
+        postDelayed(look, A_MOMENT)
+    }
+
+    /** The engine misses that now and then, and leaves everything black. Then it is told again. */
+    private var looks = 0
+    private val look = object : Runnable {
+        override fun run() {
+            if (page.window != this@PageFrame || page.moving || looks-- == 0 || !isBlack()) return
+            tell(there = false)
+            tell(there = true)
+            postDelayed(this, A_MOMENT)
+        }
+    }
+
+    /** Whether there is nothing at all to be seen of the page. A dark one is not quite black, and has words on it. */
+    private fun isBlack(): Boolean {
+        val small = (view.getChildAt(0) as? TextureView)?.getBitmap(24, 48) ?: return false
+        val dots = IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }
+        small.recycle()
+        return dots.all { it and 0xffffff == 0 }
     }
 
     fun takeFocus() = view.requestFocus()
@@ -112,6 +134,7 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         page.window = null
         tell(there = false)
         removeCallbacks(nextTry)
+        removeCallbacks(look)
     }
 
     fun release() {
@@ -209,5 +232,7 @@ class PageFrame(override val activity: Activity, private val page: Page, private
 
     private companion object {
         const val LONG_ENOUGH = 5_000L
+        const val A_MOMENT = 400L
+        const val LOOKS = 6
     }
 }

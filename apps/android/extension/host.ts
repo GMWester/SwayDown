@@ -43,6 +43,8 @@ export interface AppHost extends Host {
   saved(list: SavedVideo[]): Promise<void>;
   /** Plays one of them. */
   watch(id: string): Promise<void>;
+  /** Asks for what older versions of Android want to be asked before something is saved in a folder. */
+  mayWrite(folder: string): Promise<void>;
   /** Lets somebody pick another folder. Null when they changed their mind. */
   pickFolder(): Promise<string | null>;
   /** Hands a saved video to another app. */
@@ -117,6 +119,7 @@ export function appHost(line: Port<object, Answer> = browser.runtime.connectNati
     busy: (now) => ask('busy', now),
     saved: (list) => ask('saved', { list }),
     watch: (id) => ask('watch', { which: id }),
+    mayWrite: (folder) => ask('mayWrite', { folder }),
     pickFolder: () => ask('pickFolder'),
     openElsewhere: (path) => ask('openElsewhere', { path }),
     picture: (path) => ask('picture', { path }),

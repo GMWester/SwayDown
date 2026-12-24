@@ -105,18 +105,26 @@ export class DownloadWindow {
       look: (address = '') => void downloads.look(address),
       lookAgain: () => void downloads.lookAgain(),
       lookWithAccount: () => void downloads.lookWithAccount(),
-      download(choice) {
+      async download(choice) {
+        await host.mayWrite(downloads.folder);
         downloads.download(choice);
         show('downloads');
       },
-      downloadPlaylist(places, wishes) {
+      async downloadPlaylist(places, wishes) {
+        await host.mayWrite(downloads.folder);
         downloads.downloadPlaylist(places, wishes);
         show('downloads');
       },
       stopDownload: (id) => queue.cancel(id),
       stopAllDownloads: () => queue.cancelAll(),
-      goOnDownloading: () => queue.goOn(),
-      retryDownload: (id, useAccount) => queue.retry(id, useAccount ? { useAccount } : {}),
+      async goOnDownloading() {
+        await host.mayWrite(downloads.folder);
+        queue.goOn();
+      },
+      async retryDownload(id, useAccount) {
+        await host.mayWrite(downloads.folder);
+        queue.retry(id, useAccount ? { useAccount } : {});
+      },
       forgetDownload: (id) => queue.remove(id),
       watchDownload: async (id) => {
         await queue.checkFiles();

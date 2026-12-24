@@ -104,24 +104,31 @@ phoneTest('pause, play and close in the small player', async (phone) => {
 phoneTest('a paused video is still to be seen when the app comes back, large and small', async (phone) => {
   await watch(phone, '/watch?v=one&loop');
   const { x, y } = await large(phone);
-  await phone.video.evaluate('video.pause()');
+  // Paused in the very moment the app is left, too.
   const comeBack = async () => {
+    await phone.video.evaluate('video.play()');
+    await pause(700);
+    await phone.video.evaluate('video.pause()');
     await phone.key('HOME');
     await pause(2500);
     await phone.open();
   };
-  await comeBack();
-  await until(() => showsVideo(phone, { x: x * 0.5, y }), 'the large video');
+  for (let times = 0; times < 3; times += 1) {
+    await comeBack();
+    await until(() => showsVideo(phone, { x: x * 0.5, y }), 'the large video');
+  }
   // All of its page, not only the video.
   const [width, height] = await displaySize();
   assert.ok(readPng(await phone.photo()).at(Math.round(width * 0.9), Math.round(height * 0.7)).every((part) => part > 200), 'the page below the video');
   await shrink(phone);
-  await comeBack();
-  await until(async () => {
-    const spot = await small(phone);
-    return showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 });
-  }, 'the small video');
-}, { site, unless: NO_PHOTOS });
+  for (let times = 0; times < 3; times += 1) {
+    await comeBack();
+    await until(async () => {
+      const spot = await small(phone);
+      return showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 });
+    }, 'the small video');
+  }
+}, { site, unless: NO_PHOTOS, minutes: 2.5 });
 
 phoneTest('a Short makes room for it, with its title and buttons at the edge', async (phone) => {
   const height = () => phone.page.evaluate<number>('innerHeight');

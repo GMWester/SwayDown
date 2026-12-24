@@ -107,6 +107,8 @@ phoneTest('paused, or with the floating window switched off, nothing floats', as
   await watch(phone, '/watch?v=first&loop');
   await press(phone, 'Pause');
   await until(async () => (await playing(phone)).paused, 'the video to stop');
+  // Android takes a moment to hear of it. Nobody is quicker than that.
+  await pause(500);
   await phone.key('HOME');
   await pause(1500);
   assert.equal(await floating(), undefined);
