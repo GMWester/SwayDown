@@ -42,7 +42,7 @@ export interface Phone {
   /** The words on the display, outside the page. */
   screen(): Promise<string>;
   /** A finger on some words on the display, outside the page. */
-  tapText(words: string, timeout?: number): Promise<void>;
+  tapText(words: string | RegExp, timeout?: number): Promise<void>;
   /** Turns one of the app's switches, as a person does, and comes back to the page, which is loaded anew. */
   flick(name: string): Promise<void>;
   /** The same for a switch that has nothing to do with the page. */
@@ -231,18 +231,18 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   let blocking = true;
   await connect();
 
-  const tapText = async (wanted: string, timeout = 10_000) => {
+  const tapText = async (wanted: string | RegExp, timeout = 10_000) => {
     const long = (await focus()).includes('DetailsActivity') ? 3 : 1;
     const place = await until(async () => {
       // Older versions of Android add to a switch's name whether it is on.
-      const found = (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted);
+      const found = (await words()).map((one) => ({ ...one, text: one.text.replace(/ (ON|OFF)$/, '') })).find(({ text }) => (typeof wanted === 'string' ? text === wanted : wanted.test(text)));
       if (!(await focus()).includes('DetailsActivity')) return found;
       // That page is longer than the display, and at its end lie the phone's own buttons.
       const [width, height] = await displaySize();
       if (found && found.y < height * 0.85) return found;
       await shell(`input swipe ${width / 2} ${Math.round(height * 0.7)} ${width / 2} ${Math.round(height * 0.35)} 400; sleep 0.4`);
       return undefined;
-    }, `"${wanted}" on the display`, timeout * long);
+    }, `${wanted} on the display`, timeout * long);
     await tapAt(place);
   };
   const turn = async (name: string) => {

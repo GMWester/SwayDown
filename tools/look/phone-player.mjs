@@ -37,10 +37,11 @@ function check(what, fine, seen) {
 /** Opens YouTube's page with SwayDown's scripts and styles in it. */
 async function open(address, scripts) {
   const context = await browser.newContext(PHONE);
+  // What the scripts beside the page tell the extension.
+  await context.addInitScript('window.told = {}; window.browser = { runtime: { sendMessage: async (sent) => void (told.sent = sent) } };');
   for (const name of scripts) await context.addInitScript(readFileSync(join(extension, `${name}.js`), 'utf8'));
   const styles = readFileSync(join(extension, 'layers-look.css'), 'utf8');
   await context.addInitScript(`{
-    window.told = {};
     for (const what of ['open', 'about']) document.addEventListener('sway-' + what, ({ detail }) => { told[what] = JSON.parse(detail); });
     new MutationObserver((_, me) => {
       if (!document.head) return;
@@ -49,6 +50,8 @@ async function open(address, scripts) {
     }).observe(document, { childList: true, subtree: true });
   }`);
   const page = await context.newPage();
+  const code = [];
+  page.on('response', (response) => void (response.url().includes('/s/_/') && code.push(response.text().catch(() => ''))));
   await page.route('**/*', (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -75,6 +78,8 @@ async function open(address, scripts) {
       await touch('touchEnd', []);
     },
     order: (what, detail) => page.evaluate(([name, text]) => void document.dispatchEvent(new CustomEvent(`sway-${name}`, { detail: text })), [what, JSON.stringify(detail)]),
+    /** All of YouTube's own scripts and styles so far. */
+    code: async () => (await Promise.all(code)).join('\n'),
     photo: async (name) => void (photos && (await page.screenshot({ path: join(photos, `${name}.png`) }))),
   };
 }
@@ -201,6 +206,23 @@ try {
     await page.waitForTimeout(500);
     const { open: video } = await page.evaluate('told');
     check('a video is handed to the page above', video?.address === '/watch?v=first000001' && new URL(page.url()).pathname === '/', [video, page.url()]);
+  }
+
+  // SwayDown's buttons
+  {
+    const { page, photo } = await open(START, ['download-buttons']);
+    const arrow = page.locator('sway-button');
+    await arrow.waitFor({ timeout: 20_000 }).catch(() => {});
+    await photo('arrow');
+    await arrow.tap({ timeout: 3000 }).catch(() => {});
+    const { sent } = await page.evaluate('told');
+    check('the arrow to the downloads is beside the search', sent?.kind === 'downloads', sent ?? null);
+  }
+  {
+    const { page, code } = await open(`${START}watch?v=first000001`, ['download-buttons']);
+    await page.waitForSelector('#movie_player', { timeout: 20_000 });
+    await page.waitForTimeout(1500);
+    check('the row of buttons under a video goes by the same name', (await code()).includes('ytCompactifyVideoActionBarViewModelActionButtons'), null);
   }
 } finally {
   await browser.close();

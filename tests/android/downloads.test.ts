@@ -2,19 +2,23 @@
 // the real ones. Only where they would ask YouTube, a stand-in answers.
 
 import assert from 'node:assert/strict';
-import { answer, asked, choose, inside, MOVIES, OWN, press, saved, says, server, site } from './downloading.ts';
+import { answer, asked, choose, inside, MOVIES, notes, OWN, press, saved, says, server, share, site } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
-import { API, displaySize, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+import { API, displaySize, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { playing } from './player.ts';
 
 phoneTest('the button under a video leads to a finished file with everything in it', async (phone) => {
-  await answer();
+  await answer({}, { asks: true });
   await choose(phone);
   await says(phone, 'Un vídeo doblado');
   await press(phone, 'English (United States)');
   await press(phone, 'English');
   const before = (await playing(phone)).played;
   await press(phone, 'Download');
+  // Android asks: older versions whether the app may write there, newer ones whether it may tell how far it is.
+  // Without the second it works all the same.
+  if (API < 29) await phone.tapText(/^allow$/i);
+  if (API >= 33) await phone.tapText(/^don.t allow$/i);
   await says(phone, /1080p, Spanish and English/);
   await says(phone, /\d MB|\d KB/);
   await until(async () => (await saved()).length === 1, 'the file', 60_000);
@@ -80,7 +84,7 @@ phoneTest('Back, a tap beside it and a swipe down close the window, and a link p
 phoneTest('a link shared from another app opens the window, and a second file with the same name gets another one', async (phone) => {
   await answer();
   for (const video of ['shared1', 'shared2']) {
-    await shell(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Look at this: https://youtu.be/${video}?si=tracker' -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+    await share(`Look at this: https://youtu.be/${video}?si=tracker`);
     await until(async () => (await asked().catch(() => [])).some(({ address }) => address.endsWith(`v=${video}`)), 'that video to be looked at', 30_000);
     await says(phone, 'Un vídeo doblado');
     await press(phone, 'Download');
@@ -91,11 +95,16 @@ phoneTest('a link shared from another app opens the window, and a second file wi
   assert.deepEqual((await saved()).map((name) => name.replace(/\(\d\)/, '(n)')).sort(), ['./Un vídeo doblado (n).mkv', './Un vídeo doblado.mkv']);
 }, { site, minutes: 3 });
 
-phoneTest('a playlist goes into a folder of its own, and what was cut off goes on', async (phone) => {
-  const entries = [1, 2, 3].map((place) => ({ id: `listed${place}`, title: `Song ${place}`, duration: 6 }));
+/** Opens a playlist with this many videos in the window. */
+async function songs(phone: Phone, many: number): Promise<void> {
+  const entries = Array.from({ length: many }, (_, place) => ({ id: `listed${place + 1}`, title: `Song ${place + 1}`, duration: 6 }));
   await answer({ list: { title: 'Songs: for the road', entries } });
-  await shell(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.youtube.com/playlist?list=PLsongs' -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+  await share('https://www.youtube.com/playlist?list=PLsongs');
   await says(phone, 'Songs: for the road');
+}
+
+phoneTest('a playlist goes into a folder of its own, and what was cut off goes on', async (phone) => {
+  await songs(phone, 3);
   server.moods.set('picture.mp4', 'slow');
   await press(phone, 'Download 3 videos');
   await says(phone, / of \d+ KB/);
@@ -108,6 +117,86 @@ phoneTest('a playlist goes into a folder of its own, and what was cut off goes o
   await until(async () => (await saved()).length === 3, 'all three files', 90_000);
   assert.deepEqual(await saved(), [1, 2, 3].map((place) => `./Songs - for the road/${place} - Un vídeo doblado.mkv`));
 }, { site, minutes: 4 });
+
+const service = async () => /ServiceRecord.*DownloadService/.test(await shell(`dumpsys activity services ${PACKAGE}`));
+
+phoneTest('a playlist goes on to its end with the phone locked and in deep sleep, and the notification says so', async (phone) => {
+  await songs(phone, 5);
+  for (const file of ['picture.mp4', 'sound-es.webm']) server.moods.set(file, 'slow');
+  await press(phone, 'Download 5 videos');
+  await until(async () => /5 videos on their way[\s\S]*\d+.* of \d+/.test(await notes()), 'the notification to say how far it is', 30_000);
+  await phone.key('SLEEP');
+  await shell('dumpsys battery unplug; dumpsys deviceidle enable; dumpsys deviceidle force-idle deep');
+  try {
+    // Nobody asks the phone anything for a while: that could wake it.
+    await pause(20_000);
+    assert.equal((await shell('dumpsys deviceidle get deep')).trim(), 'IDLE');
+    // The test's internet comes in through the cable, which Android never shuts off. This says what it does to the rest.
+    const uid = (await shell(`dumpsys package ${PACKAGE} | grep -m1 -oE '(userId|appId)=[0-9]+'`)).replace(/\D/g, '');
+    console.log((await shell(`dumpsys netpolicy | grep -E 'UID=${uid} ' || true`)).trim());
+    await until(async () => (await saved()).length === 5, 'all five files', 90_000);
+    await until(async () => /5 videos saved on this phone/.test(await notes()), 'the notification to say that it is done', 20_000);
+    assert.equal((await shell('dumpsys deviceidle get deep')).trim(), 'IDLE');
+    assert.equal(await service(), false);
+  } finally {
+    server.moods.clear();
+    await shell('dumpsys deviceidle unforce; dumpsys battery reset');
+  }
+}, { site, minutes: 4 });
+
+phoneTest('the notification stops them, and what does not fit is not begun', async (phone) => {
+  const video = server.video();
+  await answer({ huge: { ...video, title: 'Enormous', formats: video.formats!.map((format) => ({ ...format, filesize: 10 ** 13 })) } });
+  await share('https://youtu.be/first');
+  await says(phone, 'Un vídeo doblado');
+  server.moods.set('sound-es.webm', 'crawl');
+  try {
+    await press(phone, 'Download');
+    await until(service, 'the service');
+    await phone.key('HOME');
+    await shell('cmd statusbar expand-notifications');
+    await phone.tapText(/^stop$/i);
+    await until(async () => !(await service()), 'the downloads to stop');
+    await shell('cmd statusbar collapse');
+  } finally {
+    server.moods.clear();
+  }
+  await shell(`am start -a io.github.gmwester.swaydown.DOWNLOADS -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+  await says(phone, 'Stopped');
+  assert.deepEqual(await saved(), []);
+
+  await share('https://youtu.be/huge');
+  await says(phone, 'Enormous');
+  await press(phone, 'Download');
+  await says(phone, /There is no room left/);
+}, { site, minutes: 3 });
+
+phoneTest('when the hours Android allows are over it rests, and goes on when the app is opened', async (phone) => {
+  await answer();
+  // Ten seconds instead of six hours.
+  await shell('device_config put activity_manager data_sync_fgs_timeout_duration 10000');
+  try {
+    await share('https://youtu.be/first');
+    await says(phone, 'Un vídeo doblado');
+    server.moods.set('sound-es.webm', 'crawl');
+    await press(phone, 'Download');
+    await until(service, 'the service');
+    const id = await shell(`pidof ${PACKAGE}`);
+    await phone.key('HOME');
+    await until(async () => !(await service()), 'the service to end', 40_000);
+    // Whoever does not end in time is ended by Android.
+    await pause(12_000);
+    assert.equal(await shell(`pidof ${PACKAGE}`), id);
+    assert.match(await shell(`cat ${OWN}/diary.txt`), /Android wants the downloads to rest/);
+    assert.deepEqual(await saved(), []);
+    server.moods.clear();
+    await phone.open();
+    await until(async () => (await saved()).length === 1, 'the file', 60_000);
+  } finally {
+    server.moods.clear();
+    await shell('device_config delete activity_manager data_sync_fgs_timeout_duration');
+  }
+}, { site, minutes: 4, unless: API < 35 && 'without such a limit' });
 
 phoneTest('another folder can be picked, for all downloads from then on, and says so when it is gone', async (phone) => {
   await answer();

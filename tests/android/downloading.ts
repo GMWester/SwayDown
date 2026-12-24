@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before } from 'node:test';
 import { startVideoServer } from '../integration/video-server.ts';
-import { html, PACKAGE, shell, until, type Phone } from './harness.ts';
+import { API, html, PACKAGE, shell, until, type Phone } from './harness.ts';
 import { adb } from './phone.ts';
 import { player, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
@@ -34,8 +34,11 @@ export const site = (request: Request) => {
   return html(`<h1>Start</h1><p><a id="link" href="/watch?v=pressed&pp=tracker" style="display: block; height: 80px">A video</a></p><p>${url.pathname}</p>`, '<meta name="viewport" content="width=device-width">');
 };
 
-/** Puts a newer downloader into the app, which has these answers instead of YouTube's. */
-export async function answer(answers: Record<string, unknown> = {}): Promise<void> {
+/**
+ * Puts a newer downloader into the app, which has these answers instead of YouTube's. What Android asks a person
+ * during the first download is settled as well, unless a test wants to be asked.
+ */
+export async function answer(answers: Record<string, unknown> = {}, { asks = false } = {}): Promise<void> {
   const folder = mkdtempSync(join(tmpdir(), 'sway-downloader-'));
   copyFileSync('tests/android/stand-in-downloader.py', join(folder, '__main__.py'));
   writeFileSync(join(folder, 'answers.json'), JSON.stringify({ any: server.video(), ...answers }));
@@ -43,6 +46,23 @@ export async function answer(answers: Record<string, unknown> = {}): Promise<voi
   await adb('push', folder, '/data/local/tmp/downloader');
   const to = `${OWN}/downloads/downloader/2099.1.1`;
   await shell(`mkdir -p ${to} && cp /data/local/tmp/downloader/* ${to}/ && chown -R $(stat -c %u:%g ${OWN}) ${OWN}/downloads && restorecon -R ${OWN}/downloads; rm -rf ${MOVIES}`);
+  const right = API >= 33 ? 'POST_NOTIFICATIONS' : API < 29 ? 'WRITE_EXTERNAL_STORAGE' : null;
+  if (right && !asks) await shell(`pm grant ${PACKAGE} android.permission.${right}`);
+}
+
+/** Shares a link to the app, as from another one. */
+export const share = (link: string) =>
+  shell(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '${link}' -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+
+/** What the app's notifications say. */
+export async function notes(): Promise<string> {
+  const lines = (await shell(`dumpsys notification --noredact | grep -E 'NotificationRecord\\(|android\\.(title|text)=' || true`)).split('\n');
+  let ours = false;
+  return lines.filter((line) => {
+    if (!line.includes('NotificationRecord(')) return ours;
+    ours = line.includes(`pkg=${PACKAGE} `);
+    return false;
+  }).map((line) => line.trim()).join('\n');
 }
 
 /** What the downloader was asked, and whether it was given an account. */

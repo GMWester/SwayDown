@@ -9,8 +9,8 @@ import { captions, dubbed, onlyCombined } from '../fixtures/info.ts';
 
 const media = (name: string) => readFileSync(join(import.meta.dirname, '../fixtures/media', name));
 
-/** How a file is handed out: at once, a little at a time, cut off halfway the first time, or refused. */
-export type Mood = 'normal' | 'slow' | 'drop-once' | 'forbidden';
+/** How a file is handed out: at once, a little at a time, hardly at all, cut off halfway the first time, or refused. */
+export type Mood = 'normal' | 'slow' | 'crawl' | 'drop-once' | 'forbidden';
 
 export async function startVideoServer() {
   const moods = new Map<string, Mood>();
@@ -37,7 +37,8 @@ export async function startVideoServer() {
       'content-length': part.length,
       ...(range ? { 'content-range': `bytes ${start}-${body.length - 1}/${body.length}` } : {}),
     });
-    if (mood === 'slow') return void trickle(response, part);
+    if (mood === 'slow') return void trickle(response, part, 1024);
+    if (mood === 'crawl') return void trickle(response, part, 64);
     if (mood === 'drop-once' && !dropped.has(name)) {
       dropped.add(name);
       response.write(part.subarray(0, Math.floor(part.length / 2)), () => setTimeout(() => response.destroy(), 100));
@@ -87,7 +88,7 @@ export async function startVideoServer() {
   };
 }
 
-function trickle(response: ServerResponse, body: Buffer): void {
+function trickle(response: ServerResponse, body: Buffer, piece: number): void {
   let sent = 0;
   const timer = setInterval(() => {
     if (sent >= body.length || response.destroyed) {
@@ -95,7 +96,7 @@ function trickle(response: ServerResponse, body: Buffer): void {
       response.end();
       return;
     }
-    response.write(body.subarray(sent, sent + 1024));
-    sent += 1024;
+    response.write(body.subarray(sent, sent + piece));
+    sent += piece;
   }, 100);
 }
