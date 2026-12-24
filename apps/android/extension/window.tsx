@@ -4,6 +4,7 @@ import { render } from 'preact';
 import '../../../packages/window/src/theme.css';
 import '../../../packages/window/src/panel.css';
 import './window.css';
+import { Switch } from '../../../packages/window/src/parts.tsx';
 import { DownloaderVersion, DownloadSettings } from '../../../packages/window/src/sections/download-settings.tsx';
 import { DownloadsSection } from '../../../packages/window/src/sections/downloads.tsx';
 import { LookSettings } from '../../../packages/window/src/sections/look.tsx';
@@ -51,13 +52,37 @@ const SECTIONS: { id: Section; name: string; show: (props: { state: PhoneState }
 ];
 
 function SettingsSection({ state }: { state: PhoneState }) {
+  const { switches, versions } = state;
+  const some = (inBar: boolean) =>
+    switches.filter((one) => one.inBar === inBar).map(({ key, title, why, on }) => <Switch key={key} name={title} about={why ?? undefined} on={on} change={(wanted) => sway.setSwitch(key, wanted)} />);
   return (
     <div class="section" role="tabpanel" aria-labelledby="tab-settings">
       <LookSettings look={state.settings.look} picker={false} />
 
       <h2>Downloads</h2>
       <DownloadSettings state={state} />
-      <DownloaderVersion version={state.versions.downloader} />
+
+      <h2>What SwayDown adds</h2>
+      {some(false)}
+
+      <h2>YouTube's bar at the bottom</h2>
+      {some(true)}
+
+      <h2>About SwayDown</h2>
+      <p>
+        Version {versions.app}, free software under the GPL 3. Built with Firefox's engine {versions.engine}
+        {versions.blocker && `, uBlock Origin ${versions.blocker}`}, yt-dlp and FFmpeg. It has nothing to do with YouTube or Google.
+      </p>
+      <DownloaderVersion version={versions.downloader} />
+      <div class="setting">
+        <span>
+          <b>Links and details</b>
+          <small>Let SwayDown open YouTube links from other apps, and see what happened when something does not work.</small>
+        </span>
+        <button class="plain" onClick={() => sway.openDetails()}>
+          Open
+        </button>
+      </div>
     </div>
   );
 }

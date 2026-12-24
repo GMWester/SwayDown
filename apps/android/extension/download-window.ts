@@ -7,6 +7,7 @@ import { neighbours } from '../../../packages/downloads/src/shelves.ts';
 import { openDownloads, type PhoneDownloads } from './downloads.ts';
 import type { PhoneAppearance } from './appearance.ts';
 import type { SavedVideo } from './host.ts';
+import type { AppSwitch, FromBackground, Switches } from './messages.ts';
 import type { FromWindow, PhoneActions, PhoneState, Section, ToWindow } from './window-messages.ts';
 
 /** News comes many times a second while something is on its way, each time with the whole list. */
@@ -16,9 +17,11 @@ const NOTE_AT_MOST_EVERY = 1000;
 const A_MOMENT = 3000;
 const BUSY = ['waiting', 'preparing', 'downloading', 'saving'];
 
+type FromApp = { switches: AppSwitch[] } & Pick<Switches, 'versions'>;
+
 export interface DownloadWindowOptions {
-  /** Opens or closes it. */
-  show(open: boolean): void;
+  /** Tells the app something. */
+  tell(message: FromBackground): void;
   appearance: Promise<PhoneAppearance>;
   /** Puts another look on everything. */
   wear(look: Look): Promise<void>;
@@ -26,6 +29,8 @@ export interface DownloadWindowOptions {
 
 export class DownloadWindow {
   readonly #options: DownloadWindowOptions;
+  /** What the app has said about itself. */
+  #app: FromApp = { switches: [], versions: { app: '', engine: '', blocker: null } };
   #appearance: PhoneAppearance | null = null;
   readonly #lines = new Set<Port<ToWindow, FromWindow>>();
   #phone: Promise<PhoneDownloads> | null = null;
@@ -46,7 +51,13 @@ export class DownloadWindow {
   }
 
   #show(open: boolean): void {
-    this.#options.show(open);
+    this.#options.tell({ kind: 'window', open });
+  }
+
+  /** The app says something about itself. */
+  know(news: Partial<FromApp>): void {
+    this.#app = { ...this.#app, ...news };
+    this.#tell();
   }
 
   /** Reads the list from before. Anything that comes earlier waits for it. */
@@ -168,6 +179,8 @@ export class DownloadWindow {
         await this.#options.wear({ ...before, ...look, colors: { ...before.colors, ...look.colors } });
         this.#tell();
       },
+      setSwitch: (key, on) => this.#options.tell({ kind: 'switch', key, on }),
+      openDetails: () => this.#options.tell({ kind: 'details' }),
       chooseDownloadFolder: async () => {
         const folder = await host.pickFolder();
         if (folder === null) return;
@@ -198,7 +211,8 @@ export class DownloadWindow {
       settings: { ...settings.get(), look },
       places: { downloads: this.#folder },
       section: this.#section,
-      versions: { downloader: updates.version },
+      switches: this.#app.switches,
+      versions: { ...this.#app.versions, downloader: updates.version },
     };
   }
 

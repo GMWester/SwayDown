@@ -86,7 +86,7 @@ jobs:
           # the emulator's do not agree.
           - { version: 17, image: system-images;android-37.2;aosp_atd;x86_64 }
           - { part: sound, files: background controls floating }
-          - { part: page, files: bar blocking details links share start }
+          - { part: page, files: bar blocking details links settings share start themes }
           - { part: video, files: full-screen layers seeking small-player }
           - { part: downloads, files: tools downloads library }
     steps:

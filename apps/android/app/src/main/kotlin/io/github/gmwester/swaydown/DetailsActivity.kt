@@ -49,16 +49,10 @@ class DetailsActivity : ComponentActivity() {
             // the page would open scrolled down to them.
             isFocusableInTouchMode = true
             addView(text(getString(R.string.app_name), 24f), MATCH_PARENT, WRAP_CONTENT)
-            addView(switch(Switch.BLOCKING, R.string.blocking, R.string.blocking_why))
-            addView(switch(Switch.BACKGROUND, R.string.background, R.string.background_why))
-            addView(switch(Switch.PLAIN_LINKS, R.string.plain_links, R.string.plain_links_why))
-            addView(switch(Switch.LAYER, R.string.layer, R.string.layer_why))
-            if (packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) addView(switch(Switch.FLOATING, R.string.floating, R.string.floating_why))
-            addView(switch(Switch.DOWNLOADS, R.string.download_button, R.string.download_button_why))
-            addView(switch(Switch.NO_OPEN_APP, R.string.no_open_app, R.string.no_open_app_why))
+            val (inBar, others) = Switch.here(context).partition { it.inBar }
+            for (one in others) addView(switch(one))
             addView(heading(R.string.bar))
-            addView(switch(Switch.SHORTS, R.string.shorts))
-            addView(switch(Switch.SUBSCRIPTIONS, R.string.subscriptions))
+            for (one in inBar) addView(switch(one))
             addView(heading(R.string.links))
             addView(text(getString(R.string.links_why), 14f).apply { alpha = 0.7f })
             addView(button(R.string.links_here) { openBy(packageName) }, WRAP_CONTENT, WRAP_CONTENT)
@@ -98,7 +92,6 @@ class DetailsActivity : ComponentActivity() {
 
     /** What the app is and runs on, and what has happened. Nothing in here says what was watched. */
     private fun details(): String {
-        fun on(switch: Switch) = if (app.settings[switch]) "on" else "off"
         val heldBack = Build.VERSION.SDK_INT >= 28 && getSystemService(ActivityManager::class.java).isBackgroundRestricted
         val saving = getSystemService(PowerManager::class.java).isPowerSaveMode
         val own = packageManager.getPackageInfo(packageName, 0)
@@ -107,14 +100,7 @@ class DetailsActivity : ComponentActivity() {
             "Engine ${EngineBuild.MOZILLA_VERSION}, uBlock Origin ${app.engineIfStarted?.blockerVersion ?: "not running"}",
             "Downloads: $programs",
             "Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.VERSION.SECURITY_PATCH}",
-            "${getString(R.string.blocking)}: ${on(Switch.BLOCKING)}",
-            "${getString(R.string.background)}: ${on(Switch.BACKGROUND)}",
-            "${getString(R.string.plain_links)}: ${on(Switch.PLAIN_LINKS)}",
-            "${getString(R.string.layer)}: ${on(Switch.LAYER)}",
-            "${getString(R.string.floating)}: ${on(Switch.FLOATING)}",
-            "${getString(R.string.download_button)}: ${on(Switch.DOWNLOADS)}",
-            "${getString(R.string.no_open_app)}: ${on(Switch.NO_OPEN_APP)}",
-            "${getString(R.string.bar)}: ${getString(R.string.shorts)} ${on(Switch.SHORTS)}, ${getString(R.string.subscriptions)} ${on(Switch.SUBSCRIPTIONS)}",
+            *Switch.entries.map { "${getString(it.title)}: ${if (app.settings[it]) "on" else "off"}" }.toTypedArray(),
             "Android holds the app back in the background: ${if (heldBack) "yes" else "no"}",
             "Battery saver: ${if (saving) "on" else "off"}",
             *ends().toTypedArray(),
@@ -184,12 +170,13 @@ class DetailsActivity : ComponentActivity() {
 
     private fun heading(words: Int) = text(getString(words), 20f).apply { setPadding(0, dp(32), 0, dp(4)) }
 
-    private fun switch(which: Switch, name: Int, why: Int? = null) = LinearLayout(this).apply {
+    private fun switch(which: Switch) = LinearLayout(this).apply {
+        val why = which.why
         orientation = LinearLayout.VERTICAL
         setPadding(0, if (why == null) 0 else dp(20), 0, 0)
         addView(
             android.widget.Switch(context).apply {
-                setText(name)
+                setText(which.title)
                 textSize = 17f
                 minHeight = dp(48)
                 isChecked = app.settings[which]

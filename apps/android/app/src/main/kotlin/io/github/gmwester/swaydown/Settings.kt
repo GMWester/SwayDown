@@ -1,29 +1,39 @@
 package io.github.gmwester.swaydown
 
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 
 /** What SwayDown adds to YouTube, all of which can be switched off, and what of YouTube need not be there. */
-enum class Switch(val key: String) {
-    BLOCKING("blocking"),
-    BACKGROUND("background"),
-    PLAIN_LINKS("plainLinks"),
+enum class Switch(val key: String, @StringRes val title: Int, @StringRes val why: Int? = null) {
+    BLOCKING("blocking", R.string.blocking, R.string.blocking_why),
+    BACKGROUND("background", R.string.background, R.string.background_why),
+    PLAIN_LINKS("plainLinks", R.string.plain_links, R.string.plain_links_why),
 
     /** A video on a page of its own above YouTube. */
-    LAYER("layer"),
+    LAYER("layer", R.string.layer, R.string.layer_why),
 
     /** A video in a window above other apps. Only the app itself has to do with it, not its pages. */
-    FLOATING("floating"),
+    FLOATING("floating", R.string.floating, R.string.floating_why),
 
     /** SwayDown's button below a video. */
-    DOWNLOADS("downloads"),
+    DOWNLOADS("downloads", R.string.download_button, R.string.download_button_why),
 
     /** Without the site's buttons for YouTube's own app. */
-    NO_OPEN_APP("noOpenApp"),
+    NO_OPEN_APP("noOpenApp", R.string.no_open_app, R.string.no_open_app_why),
 
     // In YouTube's bar at the bottom.
-    SHORTS("shorts"),
-    SUBSCRIPTIONS("subscriptions"),
+    SHORTS("shorts", R.string.shorts),
+    SUBSCRIPTIONS("subscriptions", R.string.subscriptions),
+    ;
+
+    val inBar get() = this == SHORTS || this == SUBSCRIPTIONS
+
+    companion object {
+        /** Those that mean something on this phone. */
+        fun here(context: Context) = entries.filter { it != FLOATING || context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+    }
 }
 
 /** The person's choices. Everything is on until they say otherwise. */

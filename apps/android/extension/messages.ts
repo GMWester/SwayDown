@@ -57,11 +57,27 @@ export type FromBackground =
   /** SwayDown's window is to open or close. */
   | { kind: 'window'; open: boolean }
   /** Somebody picked another look. The app keeps it, and wears its colours. */
-  | { kind: 'look'; look: Look; own: { dark: boolean; colors: Record<string, string> } | null };
+  | { kind: 'look'; look: Look; own: { dark: boolean; colors: Record<string, string> } | null }
+  /** One of the app's switches was turned in the window. */
+  | { kind: 'switch'; key: string; on: boolean }
+  /** The app's own page with the details of what happened, and about links from other apps. */
+  | { kind: 'details' };
+
+/** One of the app's switches, with its words. */
+export interface AppSwitch {
+  key: string;
+  title: string;
+  why: string | null;
+  /** Whether it is about YouTube's bar at the bottom. */
+  inBar: boolean;
+  on: boolean;
+}
 
 /** To the part in the background. */
 export type ToBackground =
   | Switches
+  /** One was turned that has nothing to do with the page scripts. */
+  | { kind: 'switched'; all: AppSwitch[] }
   /** What somebody wants to download: a link they pressed for long, or one from another app. */
   | { kind: 'look'; address: string }
   /** Somebody is here again, and what was cut off can go on. */
@@ -97,4 +113,7 @@ export interface Switches {
   subscriptions: boolean;
   /** The theme somebody picked, as it was told. Null until then. */
   look: Look | null;
+  /** All of them once more, for the window. */
+  all: AppSwitch[];
+  versions: { app: string; engine: string; blocker: string | null };
 }

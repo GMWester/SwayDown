@@ -16,7 +16,7 @@ async function wear(look: unknown): Promise<void> {
   await it.use(look);
   app.postMessage({ kind: 'look', look: it.look, own: it.own });
 }
-const downloads = new DownloadWindow({ show: (open) => app.postMessage({ kind: 'window', open }), appearance, wear });
+const downloads = new DownloadWindow({ tell: (message) => app.postMessage(message), appearance, wear });
 browser.runtime.onConnect.addListener((line) => {
   if (line.name === 'window') downloads.connect(line);
 });
@@ -30,6 +30,7 @@ browser.runtime.onMessage.addListener((message) => {
 let last = Promise.resolve();
 app.onMessage.addListener((message) => {
   switch (message.kind) {
+    case 'switched': return downloads.know({ switches: message.all });
     case 'look': return void downloads.look(message.address);
     case 'goOnDownloading': return downloads.goOnSoon();
     case 'stopDownloads': return void downloads.open().then(({ downloads: { queue } }) => queue.cancelAll());
@@ -41,7 +42,8 @@ app.onMessage.addListener((message) => {
   last = last.then(() => use(message)).catch((error) => console.error('SwayDown could not set up its page scripts', error));
 });
 
-async function use({ plainLinks, background, noOpenApp, downloads: buttons, layer, shorts, subscriptions, look }: Switches): Promise<void> {
+async function use({ plainLinks, background, noOpenApp, downloads: buttons, layer, shorts, subscriptions, look, all, versions }: Switches): Promise<void> {
+  downloads.know({ switches: all, versions });
   // Before anything of YouTube opens. Whatever goes wrong with it is no reason to do without the rest.
   await wear(look).catch((error) => console.error('SwayDown could not put on its theme', error));
   const inPage = [

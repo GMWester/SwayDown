@@ -1,10 +1,13 @@
 package io.github.gmwester.swaydown
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Handler
 import android.os.Looper
+import org.json.JSONArray
 import org.json.JSONObject
+import org.mozilla.geckoview.BuildConfig as EngineBuild
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoPreferenceController
@@ -184,6 +187,8 @@ class Engine(private val app: SwayDown) {
 
     /** Takes over a switch that was turned. */
     fun apply(switch: Switch) {
+        // The window shows them as well. These two are not the page scripts' business.
+        if (switch == Switch.FLOATING || switch == Switch.BLOCKING) beside?.postMessage(JSONObject().put("kind", "switched").put("all", all()))
         if (switch == Switch.FLOATING) return
         turned = ready
         when (switch) {
@@ -271,6 +276,15 @@ class Engine(private val app: SwayDown) {
         .put("shorts", app.settings[Switch.SHORTS])
         .put("subscriptions", app.settings[Switch.SUBSCRIPTIONS])
         .put("look", app.settings.look?.let(::JSONObject) ?: JSONObject.NULL)
+        .put("all", all())
+        .put("versions", JSONObject().put("app", app.packageManager.getPackageInfo(app.packageName, 0).versionName).put("engine", EngineBuild.MOZILLA_VERSION).put("blocker", blockerVersion ?: JSONObject.NULL))
+
+    /** All switches with their words, for SwayDown's window. */
+    private fun all() = JSONArray(
+        Switch.here(app).map {
+            JSONObject().put("key", it.key).put("title", app.getString(it.title)).put("why", it.why?.let(app::getString) ?: JSONObject.NULL).put("inBar", it.inBar).put("on", app.settings[it])
+        },
+    )
 
     private inner class Beside : WebExtension.MessageDelegate, WebExtension.PortDelegate {
         override fun onConnect(port: WebExtension.Port) {
@@ -286,6 +300,8 @@ class Engine(private val app: SwayDown) {
             when (message.optString("kind")) {
                 "ready" -> placed(BESIDE)
                 "window" -> app.downloads.show(message.optBoolean("open"))
+                "switch" -> Switch.entries.find { it.key == message.optString("key") }?.let { app.settings[it] = message.optBoolean("on") }
+                "details" -> app.downloads.window?.activity?.let { it.startActivity(Intent(it, DetailsActivity::class.java)) }
                 "look" -> {
                     app.settings.look = message.optJSONObject("look")?.toString()
                     app.look.use(message.optJSONObject("own"))
