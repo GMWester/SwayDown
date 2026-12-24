@@ -91,8 +91,9 @@ phoneTest('YouTube\'s own player does everything with fingers that it should', a
   });
   await check('sideways goes to another time', async () => {
     await play(phone, 1);
-    await phone.video.evaluate(`document.querySelector('#movie_player').pauseVideo()`);
-    await pause(400);
+    // On a slow phone it has gone on for a while by now, and the film is short.
+    await phone.video.evaluate(`(() => { const own = document.querySelector('#movie_player'); own.pauseVideo(); own.seekTo(1); })()`);
+    await pause(1500);
     const { at } = await state(phone);
     await swipe(on(-0.25, 0), on(0.25, 0), 700);
     await near(at + 6, 'six seconds later', 1.2);
