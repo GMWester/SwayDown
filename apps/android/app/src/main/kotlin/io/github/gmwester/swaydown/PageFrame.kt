@@ -130,12 +130,12 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         }
     }
 
-    /** Whether there is nothing at all to be seen of the page. A dark one is not quite black, and has words on it. */
+    /** Whether nothing is to be seen of the page but its faint scroll bar. A dark one has words and pictures on it. */
     private fun isBlack(): Boolean {
         val small = (view.getChildAt(0) as? TextureView)?.getBitmap(48, 96) ?: return false
         val dots = IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }
         small.recycle()
-        return dots.all { it and 0xffffff == 0 }
+        return dots.count { maxOf(Color.red(it), Color.green(it), Color.blue(it)) > FAINT } < FEW
     }
 
     fun takeFocus() = view.requestFocus()
@@ -246,5 +246,9 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         const val A_MOMENT = 300L
         const val LOOKS = 7
         const val LONG_ENOUGH_TO_NOTICE = 120L
+
+        /** Of 4608 dots. YouTube's emptiest page, in black, has nearly 200 that are brighter. */
+        const val FEW = 20
+        const val FAINT = 40
     }
 }

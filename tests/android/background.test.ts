@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { edges } from './fingers.ts';
 import { API, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { onlySound, playing, progress, site, watch } from './player.ts';
 
@@ -44,18 +45,26 @@ phoneTest('the next video also starts when it takes a while and brings a page of
 
 phoneTest('back in the app the picture moves again', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
-  await phone.key('HOME');
-  await phone.key('SLEEP');
-  await pause(3000);
-  await phone.key('WAKEUP');
-  await shell('wm dismiss-keyguard');
-  await phone.open();
-  await pause(1000);
-  const before = await phone.photo();
-  await pause(1000);
-  assert.ok(!before.equals(await phone.photo()));
+  // Several times, because it depends on what Android does first.
+  for (const rest of [0, 700, 1500]) {
+    await phone.key('HOME');
+    await pause(rest);
+    await phone.key('SLEEP');
+    await pause(2000);
+    await phone.key('WAKEUP');
+    await shell('wm dismiss-keyguard');
+    await phone.open();
+    await pause(1000);
+    const before = await phone.photo();
+    await pause(1000);
+    assert.ok(!before.equals(await phone.photo()));
+    // And as large as it was.
+    const { left, right, top, bottom, height } = await edges(phone);
+    const words = `after ${rest} ms from ${left}, ${top} to ${right}, ${bottom}`;
+    assert.ok(Math.abs(bottom - top - ((right - left) * 9) / 16) < 12 && bottom < height / 2, words);
+  }
   assert.deepEqual((await playing(phone)).seen, []);
-}, { site, unless: NO_PHOTOS });
+}, { site, unless: NO_PHOTOS, minutes: 2.5 });
 
 phoneTest('with that switched off the video stops when the app is left', async (phone) => {
   await phone.flick('Keep playing');
