@@ -2,6 +2,7 @@
 // what it found instead of judging: YouTube shows machines in data centres other things than people.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { inside, MOVIES, press, saved, share } from './downloading.ts';
 import { PACKAGE, pause, phoneTest, shell, type Phone } from './harness.ts';
 
 mkdirSync('build/photos', { recursive: true });
@@ -74,5 +75,30 @@ phoneTest('the real YouTube', async (phone) => {
   await step('subscriptions', () => phone.page.touch('.pivot-subs'));
   console.log(`DIARY\n${await shell(`cat /data/data/${PACKAGE}/files/diary.txt`)}`);
   console.log((await shell('logcat -d')).split('\n').filter((line) => /[IWE] Gecko|ANR|not responding|START u0/.test(line)).slice(-40).join('\n'));
+  await shell('wm size reset; wm density reset');
+}, { real: true, minutes: 8 });
+
+phoneTest('the real downloader asks the real YouTube', async (phone) => {
+  await shell('wm size 540x1170; wm density 210');
+  /** Waits until the window says one of these, and notes what it says then. */
+  const wait = async (name: string, words: RegExp, seconds: number) => {
+    let said = '';
+    for (let left = seconds; left > 0 && !words.test(said); left -= 3) {
+      await pause(3000);
+      said = await phone.window.evaluate<string>('document.body.innerText').catch((problem: Error) => problem.message);
+    }
+    const photo = await phone.photo();
+    console.log(`LOOK ${name} ${JSON.stringify(said)}\nPHOTO ${name} ${photo.toString('base64')}`);
+    return said;
+  };
+  await share('https://www.youtube.com/watch?v=aqz-KE-bpKQ');
+  const said = await wait('downloader', /Sound only|robot|account|again/, 150);
+  // When YouTube wants a proof from machines like this one, that is the answer.
+  if (/Sound only/.test(said)) {
+    await press(phone, 'Sound only');
+    await press(phone, 'Download');
+    await wait('downloader-saved', /MB|robot|again/, 180);
+    for (const file of await saved()) console.log(`SAVED ${file} ${(await inside(`${MOVIES}/${file}`)).join(', ')}`);
+  }
   await shell('wm size reset; wm density reset');
 }, { real: true, minutes: 8 });
