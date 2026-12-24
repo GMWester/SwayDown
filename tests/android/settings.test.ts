@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { says, settings } from './downloading.ts';
-import { html, PACKAGE, phoneTest, shell, until, type Phone } from './harness.ts';
+import { html, insist, PACKAGE, phoneTest, shell, until, type Phone } from './harness.ts';
 
 const site = () => html('<h1>Start</h1>', '<meta name="viewport" content="width=device-width">');
 
@@ -38,12 +38,10 @@ phoneTest('every switch is in the window, counts at once and everywhere, and the
   assert.match(await shell(`cat /data/data/${PACKAGE}/shared_prefs/settings.xml`), /name="plainLinks" value="false"/);
 
   await says(phone, /Version \d+\.\d+\.\d+[^]*Firefox's engine 162[^]*uBlock Origin 1\.\d+/);
-  await open(phone, 'uBlock Origin');
-  await until(async () => /^moz-extension:.*dashboard\.html/.test(await phone.window.address()), "uBlock Origin's own settings");
+  await insist(() => open(phone, 'uBlock Origin'), async () => /^moz-extension:.*dashboard\.html/.test(await phone.window.address()), "uBlock Origin's own settings");
   await phone.keep('settings-ublock');
   await phone.key('BACK');
   await settings(phone);
-  await open(phone, 'Links and details');
-  await until(async () => /DetailsActivity/.test(await shell('dumpsys window | grep mCurrentFocus')), 'the details');
+  await insist(() => open(phone, 'Links and details'), async () => /DetailsActivity/.test(await shell('dumpsys window | grep mCurrentFocus')), 'the details');
   await until(async () => /Plain links/.test(await phone.screen()), 'the switches there');
 }, { site, minutes: 2 });

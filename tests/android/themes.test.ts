@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { press, settings } from './downloading.ts';
 import { shrink } from './fingers.ts';
-import { html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { html, insist, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { player, watch } from './player.ts';
 import { readPng } from '../packaging/picture.ts';
 import type { Request } from '../stand-in/internet.ts';
@@ -73,7 +73,7 @@ phoneTest('a theme is on both pages from their first moment, and on everything a
 phoneTest('own colours change everything at once, and "Same as YouTube" takes them off again', async (phone) => {
   await pick(phone, 'Your own colours');
   // Android has no picker for colours, so the window has sliders. The page follows while one is moved.
-  await press(phone, 'Background');
+  await insist(() => press(phone, 'Background'), () => phone.window.evaluate<boolean>(`document.querySelectorAll('.slider input').length >= 3`), 'the sliders');
   await phone.window.evaluate(`(() => {
     const [, , brightness] = document.querySelectorAll('.slider input');
     brightness.value = 90;

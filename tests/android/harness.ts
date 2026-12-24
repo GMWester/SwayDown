@@ -390,6 +390,18 @@ export async function goAway(phone: Phone, floats: boolean): Promise<void> {
   await pause(1500);
 }
 
+/** Does something until it shows, as anybody would whose finger went beside it. */
+export async function insist(act: () => Promise<void>, shows: () => Promise<boolean>, what: string): Promise<void> {
+  await until(async () => {
+    await act();
+    for (let looks = 0; looks < 8; looks += 1) {
+      if (await shows()) return true;
+      await pause(400);
+    }
+    return false;
+  }, what, 30_000);
+}
+
 /** Asks again until the answer is something, and returns it. */
 export async function until<T>(check: () => T | Promise<T>, what: string, timeout = 10_000): Promise<Exclude<T, false | null | undefined | void>> {
   const end = Date.now() + timeout * patience;
