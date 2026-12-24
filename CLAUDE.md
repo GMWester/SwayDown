@@ -104,7 +104,10 @@ the last line of `look.yml` lets it look at the real YouTube in the app, with ph
   engine takes its page for visible even when the app is not (`stayAwake`). Without a display it makes
   no calls for new frames, so `off-screen.ts` makes them.
 - Android: the engine puts a page to sleep and wakes it by the place it draws on. The upper page's stays when
-  the window goes, so `tell` in `PageFrame.kt` says it by hand. Without that a paused video comes back black.
+  the window goes, so `tell` in `PageFrame.kt` says it by hand. After floating, a page that nothing moves on is
+  black until it is asked for a new picture (`makeSure`).
+- Android: the engine starts extensions that Android has ended only when somebody looks at the app. While
+  downloads are on their way, `Host.bringBack` does it.
 - Android: programs only run from the folder with the app's libraries, and Android puts there only what is
   called `lib….so`. Python finds its parts under their own names through links (`Tools.prepare`).
 - Android: programs are built with Android's own NDK. Those built with others use system calls for which

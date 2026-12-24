@@ -50,6 +50,16 @@ class DownloadPage(private val app: SwayDown) : GeckoSession.NavigationDelegate,
         window?.open(yes)
     }
 
+    /** Loads it out of sight. Its first question wakes the part of the extension that it talks to. */
+    fun wake() {
+        if (open) return
+        app.diary.note("The extensions are started again for the downloads")
+        app.engine.allowExtensions()
+        if (session.isOpen) session.close()
+        load()
+        session.setActive(false)
+    }
+
     private fun load(): Unit? {
         val home = home ?: return null
         if (session.isOpen) return Unit

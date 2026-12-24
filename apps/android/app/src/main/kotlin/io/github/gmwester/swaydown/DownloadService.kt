@@ -77,6 +77,9 @@ class DownloadService : Service() {
         private var latest = Busy(0, "", 0, 0, 0)
         private var running: DownloadService? = null
 
+        /** Whether something is on its way, as far as the app was told. */
+        val busy get() = latest.active > 0
+
         /** Something about the downloads is new. */
         fun tell(app: SwayDown, busy: Busy) {
             val before = latest.active

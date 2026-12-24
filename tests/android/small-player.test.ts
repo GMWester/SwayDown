@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { isLarge, large, showsVideo, shrink, small, swipe } from './fingers.ts';
 import { tapAt } from './glass.ts';
-import { displaySize, html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+import { displaySize, FLOATS, html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { readPng } from '../packaging/picture.ts';
 import { player, playing, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
@@ -129,6 +129,24 @@ phoneTest('a paused video is still to be seen when the app comes back, large and
     }, 'the small video');
   }
 }, { site, unless: NO_PHOTOS, minutes: 2.5 });
+
+phoneTest('a video that was paused in the floating window is there when that is enlarged', async (phone) => {
+  await watch(phone, '/watch?v=one&loop');
+  const { x, y } = await large(phone);
+  for (let times = 0; times < 5; times += 1) {
+    await phone.video.evaluate('video.play()');
+    await pause(900);
+    await phone.key('HOME');
+    await pause(1500);
+    await phone.video.evaluate('video.pause()');
+    await pause(1500);
+    await phone.open();
+    await pause(600);
+    await until(() => showsVideo(phone, { x: x * 0.5, y }), `the large video, time ${times + 1}`);
+  }
+  // Whether it had to be asked for, and how often.
+  console.log((await shell(`grep -E 'black|floats' /data/data/${PACKAGE}/files/diary.txt || true`)).trim());
+}, { site, unless: NO_PHOTOS || (!FLOATS && 'without floating windows'), minutes: 2.5 });
 
 phoneTest('a Short makes room for it, with its title and buttons at the edge', async (phone) => {
   const height = () => phone.page.evaluate<number>('innerHeight');

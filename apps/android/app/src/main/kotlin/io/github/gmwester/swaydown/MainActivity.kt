@@ -219,7 +219,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     /** YouTube can be drawn on, also while it lies below a video. */
     private fun drawable(new: Boolean) {
-        if (new) above.drawAgain()
+        if (new) above.makeSure()
         pages.wakeSeen()
     }
 
@@ -283,12 +283,19 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     override fun onPictureInPictureModeChanged(now: Boolean, changed: Configuration) {
         super.onPictureInPictureModeChanged(now, changed)
+        // Android hears a moment too late of a video that was paused just before the app was left. A still
+        // picture is nothing to float.
+        if (now && !pages.sound.moving) {
+            (application as SwayDown).diary.note("A paused video does not float")
+            moveTaskToBack(false)
+        }
         (application as SwayDown).diary.note(if (now) "The video floats above other apps" else "The video no longer floats")
         below.isInvisible = now
         saved.buttons(!now && pages.shown == Shown.LARGE)
         if ((application as SwayDown).downloads.open) sheet.isInvisible = now
         if (now) above.takeFocus()
         layer.bar.isInvisible = now || pages.shown != Shown.SMALL
+        if (!now) above.makeSure()
         // Somebody closed the window instead of coming back.
         if (!now && lifecycle.currentState == Lifecycle.State.CREATED) pages.sound.order("pause")
         layer.requestLayout()

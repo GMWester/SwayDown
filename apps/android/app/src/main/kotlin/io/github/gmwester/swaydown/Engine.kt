@@ -54,6 +54,12 @@ class Engine(private val app: SwayDown) {
     /** SwayDown's part in the background, which puts its scripts beside the pages. */
     private var beside: WebExtension.Port? = null
 
+    /** Whether that part is running right now. */
+    val hasExtension get() = beside != null
+
+    /** The engine starts no extensions after some of them have ended too quickly after one another. */
+    fun allowExtensions() = extensions.enableExtensionProcessSpawning()
+
     private var blocker: WebExtension? = null
     val blockerVersion get() = blocker?.metaData?.version
 
