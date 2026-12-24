@@ -60,6 +60,8 @@ async function lookDaily(): Promise<void> {
 }
 
 async function use(switches: Switches): Promise<void> {
+  // Somebody has just switched custom feeds on, and does not want to wait for tomorrow.
+  if (latest && !latest.feeds && switches.feeds) setTimeout(() => void lookDaily());
   latest = switches;
   downloads.know({ switches: switches.all, versions: switches.versions });
   // Before anything of YouTube opens. Whatever goes wrong with it is no reason to do without the rest.

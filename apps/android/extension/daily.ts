@@ -13,7 +13,8 @@ const A_DAY = 24 * 3600_000;
 interface Looked {
   at: number;
   signedIn: boolean;
-  /** Whether the account has custom feeds. */
+  /** Whether custom feeds were asked for, and whether the account has any. */
+  asked: boolean;
   feeds: boolean;
 }
 
@@ -24,7 +25,7 @@ export class Daily {
 
   static async open(appearance: PhoneAppearance): Promise<Daily> {
     const { looked } = await browser.storage.local.get('looked').catch((): Record<string, unknown> => ({}));
-    return new Daily(appearance, { at: 0, signedIn: false, feeds: false, ...(looked as Partial<Looked> | undefined) });
+    return new Daily(appearance, { at: 0, signedIn: false, asked: false, feeds: false, ...(looked as Partial<Looked> | undefined) });
   }
 
   private constructor(appearance: PhoneAppearance, looked: Looked) {
@@ -42,9 +43,9 @@ export class Daily {
     this.#looking = true;
     try {
       const signedIn = (await browser.cookies.getAll({ url: PAGE })).some(({ name }) => name === 'LOGIN_INFO');
-      const { at, signedIn: before, feeds } = this.#looked;
-      if (Date.now() - at < A_DAY && signedIn === before) return false;
+      const { at, signedIn: before, asked, feeds } = this.#looked;
       const asksForFeeds = signedIn && wantsFeeds;
+      if (Date.now() - at < A_DAY && signedIn === before && (asked || !asksForFeeds)) return false;
       let there = false;
       if (asksForFeeds || this.#appearance.look.theme !== 'youtube') {
         const answer = await fetch(PAGE, { credentials: asksForFeeds ? 'include' : 'omit' });
@@ -53,7 +54,7 @@ export class Daily {
         there = asksForFeeds && page.includes(SIGN);
         await this.#appearance.learn(page);
       }
-      this.#looked = { at: Date.now(), signedIn, feeds: there };
+      this.#looked = { at: Date.now(), signedIn, asked: asksForFeeds, feeds: there };
       await browser.storage.local.set({ looked: this.#looked });
       return there !== feeds;
     } catch {
