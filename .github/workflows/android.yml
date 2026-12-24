@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 20
     # Whether there is one, and not more.
     env: { HAS_KEY: "${{ secrets.SWAYDOWN_KEY != '' }}" }
+    outputs: { real: '${{ steps.real.outputs.there }}' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -73,8 +74,12 @@ jobs:
           for unsigned in apps/android/app/build-real/outputs/apk/release/*-unsigned.apk; do
             tools/android/sign.sh "$unsigned" "release/SwayDown-$(basename "$unsigned" | grep -oE 'arm64-v8a|x86_64').apk"
           done
+      - id: real
+        run: echo "there=$HAS_KEY" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with: { name: SwayDown-android, path: release/SwayDown-arm64-v8a.apk, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v7
+        with: { name: real-for-virtual-phones, path: release/SwayDown-x86_64.apk, retention-days: 3, if-no-files-found: ignore }
       - run: ls -l apps/android/app/build/outputs/apk/release
       - uses: actions/upload-artifact@v7
         with:
@@ -152,6 +157,29 @@ jobs:
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs ${{ inputs.only || matrix.files }}
         # Some photos for looking at, in the log of one of the phones.
         env: { PHONE_PHOTOS: "${{ matrix.version == 14 && (matrix.part == 'downloads' || matrix.part == 'saved') && 'yes' || '' }}" }
+
+  finished:
+    name: The real app, Android ${{ matrix.version }}
+    # It has another name and another key than the one above. When a commit has "Try the real app" in its message.
+    if: needs.build.outputs.real == 'true' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'Try the real app'))
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: 8, image: system-images;android-26;default;x86_64, files: start share }
+          - { version: 16, image: system-images;android-36;default;x86_64, files: start details downloads library }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: real-for-virtual-phones, path: release }
+      - name: Start the phone
+        run: tools/android/start-phone.sh "${{ matrix.image }}"
+      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" PHONE_REAL_APP=release/SwayDown-x86_64.apk node tests/android/run.mjs ${{ matrix.files }}
 
   pocket:
     name: Half an hour in a pocket

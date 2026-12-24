@@ -7,7 +7,9 @@ import { promisify } from 'node:util';
 import type { Proof } from '../stand-in/internet.ts';
 
 const root = resolve(import.meta.dirname, '../..');
-export const PACKAGE = 'io.github.gmwester.swaydown.test';
+/** The file with the real app, to try that one instead of the test app. */
+const REAL = process.env['PHONE_REAL_APP'];
+export const PACKAGE = REAL ? 'io.github.gmwester.swaydown' : 'io.github.gmwester.swaydown.test';
 
 /** A virtual phone without help from the processor is many times slower. */
 export const patience = Number(process.env['PHONE_PATIENCE'] ?? 1);
@@ -61,7 +63,7 @@ export async function prepare(): Promise<void> {
   await shell(`mkdir -p ${trusted} && cp /data/local/tmp/${hash}.0 ${trusted}/ && chown -R system:system ${trusted} && chmod 755 ${trusted} && chmod 644 ${trusted}/${hash}.0 && restorecon -R ${trusted}`);
 
   const processor = (await shell('getprop ro.product.cpu.abi')).trim();
-  const app = join(root, `apps/android/app/build/outputs/apk/release/app-${processor}-release.apk`);
+  const app = REAL ? resolve(REAL) : join(root, `apps/android/app/build/outputs/apk/release/app-${processor}-release.apk`);
   // Copying takes longer than anything else, so it is only done for a new build.
   const made = execFileSync('sha256sum', [app], { encoding: 'utf8' }).slice(0, 64);
   const there = await shell(`cat /data/local/tmp/swaydown.sum 2>/dev/null; pm path ${PACKAGE} || true`);

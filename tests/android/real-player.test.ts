@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { own, startPage, videoPage } from '../stand-in/own-video.ts';
 import type { Answer, Request } from '../stand-in/internet.ts';
 import { NO_GLASS, swipe, touch, type Spot } from './fingers.ts';
-import { displaySize, FLOATS, html, NO_PHOTOS, NO_TURNING, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { PACKAGE, displaySize, FLOATS, html, NO_PHOTOS, NO_TURNING, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { press } from './player.ts';
 
 const home = await startPage();
@@ -165,6 +165,6 @@ phoneTest('YouTube\'s own player does everything with fingers that it should', a
     await shell('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard');
     await phone.open();
   });
-  console.log(`dots ${dots}, ${await shell('cat /data/data/io.github.gmwester.swaydown.test/files/diary.txt')}`);
+  console.log(`dots ${dots}, ${await shell(`cat /data/data/${PACKAGE}/files/diary.txt`)}`);
   assert.equal(changed, 0, `${changed} things are not as they should be`);
 }, { site, minutes: 6 });
