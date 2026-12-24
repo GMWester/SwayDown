@@ -38,7 +38,7 @@ phoneTest('the details say what happened, and not what was watched', async (phon
   // Puts the video away, to get to the page below it.
   await phone.key('BACK');
   const text = await details(phone);
-  assert.match(text, /^SwayDown test \d+\.\d+\.\d+\nEngine 162[\d.]+, uBlock Origin 1\.78\.0\nDownloads: .+\nAndroid \d+.*\nBlock ads and trackers: on\nKeep playing: on\nPlain links: on\n/);
+  assert.match(text, /^SwayDown test \d+\.\d+\.\d+, update \d+\nEngine 162[\d.]+, uBlock Origin 1\.78\.0\nDownloads: .+\nAndroid \d+.*\nBlock ads and trackers: on\nKeep playing: on\nPlain links: on\n/);
   assert.match(text, /Android holds the app back in the background: no/);
   const happened = [
     'SwayDown started', 'On the display', 'Playing', 'Off the display, which is dark', 'Pause was pressed outside the page', 'Not playing, as ordered from outside',

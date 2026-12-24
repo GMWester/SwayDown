@@ -21,6 +21,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -100,9 +101,9 @@ class DetailsActivity : ComponentActivity() {
         fun on(switch: Switch) = if (app.settings[switch]) "on" else "off"
         val heldBack = Build.VERSION.SDK_INT >= 28 && getSystemService(ActivityManager::class.java).isBackgroundRestricted
         val saving = getSystemService(PowerManager::class.java).isPowerSaveMode
-        val name = packageManager.getPackageInfo(packageName, 0).versionName
+        val own = packageManager.getPackageInfo(packageName, 0)
         return listOf(
-            "${getString(R.string.app_name)} $name",
+            "${getString(R.string.app_name)} ${own.versionName}, update ${PackageInfoCompat.getLongVersionCode(own)}",
             "Engine ${EngineBuild.MOZILLA_VERSION}, uBlock Origin ${app.engineIfStarted?.blockerVersion ?: "not running"}",
             "Downloads: $programs",
             "Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.VERSION.SECURITY_PATCH}",
