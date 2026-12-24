@@ -50,6 +50,9 @@ export async function answer(answers: Record<string, unknown> = {}, { asks = fal
   if (right && !asks) await shell(`pm grant ${PACKAGE} android.permission.${right}`);
 }
 
+/** Whether the downloads are being kept going. */
+export const service = async () => /ServiceRecord.*DownloadService/.test(await shell(`dumpsys activity services ${PACKAGE}`));
+
 /** Shares a link to the app, as from another one. */
 export const share = (link: string) =>
   shell(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT '${link}' -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
@@ -84,7 +87,7 @@ export const saved = async () => (await shell(`cd ${MOVIES} 2>/dev/null && find 
 
 /** Presses something in the window by its words, whatever size stands beside them. */
 export async function press(phone: Phone, words: string): Promise<void> {
-  const mark = `[...document.querySelectorAll('button:not([role=tab]), label')].find((one) => one.getClientRects().length && one.textContent.trim().replace(/[\\d.]+ [KMG]B$/, '') === ${JSON.stringify(words)})`;
+  const mark = `[...document.querySelectorAll('button:not([role=tab]), label')].find((one) => one.getClientRects().length && one.textContent.trim().replace(/\\s*[\\d.]+ [KMG]B$/, '') === ${JSON.stringify(words)})`;
   await until(() => phone.window.evaluate(`Boolean(${mark}?.scrollIntoView({ block: 'center' }) ?? ${mark}) && !${mark}.disabled && (${mark}.id ||= 'pressed-' + Math.random().toString(36).slice(2), true)`), `"${words}" in the window`, 30_000);
   await phone.window.touch(`#${await phone.window.evaluate<string>(`${mark}.id`)}`);
 }
