@@ -2,7 +2,7 @@
 // internet in YouTube's place.
 
 import assert from 'node:assert/strict';
-import { answer, choose, MOVIES, press, saved, says, site, songs } from './downloading.ts';
+import { answer, choose, MOVIES, press, saved, says, server, site, songs } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
 import { displaySize, FLOATS, NO_TURNING, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { press as pressOutside } from './player.ts';
@@ -18,9 +18,9 @@ async function doing() {
 }
 const plays = () => until(async () => ((await doing()).playing ? true : Promise.reject(new Error((await doing()).text))), 'the saved video to play', 20_000);
 
-/** Saves a video and makes it ten times as long, so that there is time to do something with it. */
+/** Saves a video and makes it twenty times as long, so that there is time to do something with it. */
 async function save(phone: Phone): Promise<void> {
-  await answer();
+  await answer({ any: { ...server.video(), duration: 120 } });
   await choose(phone);
   await says(phone, 'Un vídeo doblado');
   await press(phone, 'English (United States)');
@@ -64,9 +64,13 @@ phoneTest('a saved video plays in the app with the same movements, in every lang
   }
 
   // Another language, in the player's own menu.
-  await tapAt({ x: width * 0.5, y: height * 0.15 });
-  await phone.tapText('Settings');
-  await phone.tapText('Audio');
+  const menu = async () => {
+    await tapAt({ x: width * 0.5, y: height * 0.15 });
+    await phone.tapText('Settings', 5000);
+    await phone.tapText('Audio', 5000);
+  };
+  // The buttons go away by themselves after five seconds, which is little on a busy phone.
+  await menu().catch(menu).catch(menu).catch(menu);
   await until(async () => (await phone.screen()).split('\n').find((line) => /English/.test(line)), 'English in the menu').then((line) => phone.tapText(line));
   await until(async () => /audio en/.test((await doing()).tracks), 'the other language');
 

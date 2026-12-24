@@ -118,11 +118,19 @@ export class Downloader {
     }
 
     const progress = trackProgress(options, parts, onProgress);
-    const result = await this.#run(
-      ['--load-info-json', source, '-f', parts.join(','), '-o', '%(format_id)s.%(ext)s', '--fixup', 'never', '--no-mtime',
-        '--concurrent-fragments', '4', '--newline', '--progress', '--progress-template', PROGRESS_TEMPLATE],
-      access, { folder: work, onLine: progress },
-    );
+    const run = () =>
+      this.#run(
+        ['--load-info-json', source, '-f', parts.join(','), '-o', '%(format_id)s.%(ext)s', '--fixup', 'never', '--no-mtime',
+          '--concurrent-fragments', '4', '--newline', '--progress', '--progress-template', PROGRESS_TEMPLATE],
+        access, { folder: work, onLine: progress },
+      );
+    let result = await run();
+    // yt-dlp cannot go on with a part that was complete already when it was stopped, not even the next time:
+    // it asks for what comes after the end, and once more when it means to ask for the whole.
+    if (result.code !== 0 && /HTTP Error 416/.test(result.err)) {
+      for (const name of await host.files.names(work)) if (name.endsWith('.part')) await host.files.remove(host.join(work, name));
+      result = await run();
+    }
     if (result.code !== 0) throw new DownloadProblem(explainProblem(result.err));
     return this.#collect(job);
   }

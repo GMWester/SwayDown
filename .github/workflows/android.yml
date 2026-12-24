@@ -115,12 +115,13 @@ jobs:
         version: [8, 14, 16, 17]
         part: [sound, page, video, downloads, saved]
         include:
-          - { version: 8, image: system-images;android-26;default;x86_64 }
-          - { version: 14, image: system-images;android-34;default;x86_64 }
-          - { version: 16, image: system-images;android-36;default;x86_64 }
+          # Now and then the program that plays the graphics card gets stuck, and the phone with it.
+          - { version: 8, image: system-images;android-26;default;x86_64, gpu: swiftshader }
+          - { version: 14, image: system-images;android-34;default;x86_64, gpu: swangle }
+          - { version: 16, image: system-images;android-36;default;x86_64, gpu: lavapipe }
           # The full image of Android 17 crashes by itself whenever an app is left: its graphics and
           # the emulator's do not agree.
-          - { version: 17, image: system-images;android-37.2;aosp_atd;x86_64 }
+          - { version: 17, image: system-images;android-37.2;aosp_atd;x86_64, gpu: swangle }
           - { part: sound, files: background controls floating }
           - { part: page, files: bar blocking details feeds hide links settings share start themes }
           - { part: video, files: full-screen layers seeking small-player }
@@ -133,11 +134,8 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: for-virtual-phones, path: apps/android/app/build/outputs/apk/release }
       - name: Start the phone
-        run: |
-          sudo apt-get install -y -qq gdb > /dev/null 2>&1 &
-          tools/android/start-phone.sh "${{ matrix.image }}"
-          wait
-          emulator=$ANDROID_HOME/emulator; cat "$emulator/source.properties" | grep Revision; grep -i "gpu\|graphics\|render" emulator.log | head -12
+        env: { PHONE_GPU: '${{ matrix.gpu }}' }
+        run: tools/android/start-phone.sh "${{ matrix.image }}" && { grep -i "gpu\|graphics\|render" emulator.log | head -12 || true; }
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs ${{ inputs.only || matrix.files }}
         # Some photos for looking at, in the log of one of the phones.
         env: { PHONE_PHOTOS: "${{ matrix.version == 14 && (matrix.part == 'downloads' || matrix.part == 'saved') && 'yes' || '' }}" }

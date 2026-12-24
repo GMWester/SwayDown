@@ -96,7 +96,8 @@ export async function touch(steps: Spot[][], pace = 0.016): Promise<void> {
  * engine then takes none of them for a part of the same touch. So it is only for phones without a glass.
  */
 export async function swipe(from: Spot, to: Spot, time = 250): Promise<void> {
-  if (!GLASS) return void (await shell(`input swipe ${[from.x, from.y, to.x, to.y, time].map(Math.round).join(' ')}`));
+  // On a busy phone that tool lifts the finger where it was last seen, which may be halfway. With more time that is near the end.
+  if (!GLASS) return void (await shell(`input swipe ${[from.x, from.y, to.x, to.y, Math.max(time * 3, 700)].map(Math.round).join(' ')}`));
   // Every step takes a little longer than its pace.
   const steps = Math.max(5, Math.round(time / 25));
   await touch([...Array.from({ length: steps + 1 }, (_, step) => [{ x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps }]), []]);
