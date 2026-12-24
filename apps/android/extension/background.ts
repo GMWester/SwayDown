@@ -2,18 +2,35 @@
 // before it opens a page, so that they are there before YouTube's own scripts.
 
 import browser, { type Script } from './browser.ts';
-import type { Ready, Switches } from './messages.ts';
+import { DownloadWindow } from './download-window.ts';
+import type { FromBackground, Switches, ToBackground, Wanted } from './messages.ts';
 import { EXCLUDE_MATCHES, MATCHES } from './where.ts';
 
-const app = browser.runtime.connectNative<Ready, Switches>('swaydown');
+const app = browser.runtime.connectNative<FromBackground, ToBackground>('swaydown');
+
+const downloads = new DownloadWindow((open) => app.postMessage({ kind: 'window', open }));
+browser.runtime.onConnect.addListener((line) => {
+  if (line.name === 'window') downloads.connect(line);
+});
+browser.runtime.onMessage.addListener((message) => {
+  const { kind, address } = message as Partial<Wanted>;
+  if (kind === 'download' && address) void downloads.look(address);
+});
 
 // One after the other, should somebody flick a switch faster than this works.
 let last = Promise.resolve();
-app.onMessage.addListener((switches) => {
-  last = last.then(() => use(switches)).catch((error) => console.error('SwayDown could not set up its page scripts', error));
+app.onMessage.addListener((message) => {
+  switch (message.kind) {
+    case 'look': return void downloads.look(message.address);
+    case 'goOnDownloading': return downloads.goOnSoon();
+    case 'stopDownloads': return void downloads.open().then(({ downloads: { queue } }) => queue.cancelAll());
+    case 'pauseDownloads': return void downloads.open().then(({ downloads: { queue } }) => queue.rest());
+    case 'showDownloads': return void downloads.showDownloads();
+  }
+  last = last.then(() => use(message)).catch((error) => console.error('SwayDown could not set up its page scripts', error));
 });
 
-async function use({ plainLinks, background, noOpenApp, layer, shorts, subscriptions }: Switches): Promise<void> {
+async function use({ plainLinks, background, noOpenApp, downloads: buttons, layer, shorts, subscriptions }: Switches): Promise<void> {
   const inPage = [
     // Before everything else, so that it hears first where the page wants to go.
     ...(layer ? ['layers'] : []),
@@ -36,6 +53,7 @@ async function use({ plainLinks, background, noOpenApp, layer, shorts, subscript
   await browser.scripting.unregisterContentScripts();
   await browser.scripting.registerContentScripts([
     beside('page', 'ISOLATED', { js: ['page.js'] }),
+    ...(buttons ? [beside('download-buttons', 'ISOLATED', { js: ['download-buttons.js'] })] : []),
     ...inPage.map((id) => beside(id, 'MAIN', { js: [`${id}.js`] })),
     ...(layer ? [beside('layers-look', 'ISOLATED', { css: ['layers-look.css'] })] : []),
     ...(shorts ? [] : [beside('no-shorts-in-bar', 'ISOLATED', { css: ['no-shorts-in-bar.css'] })]),

@@ -30,7 +30,7 @@ export interface AppState extends WindowState {
   versions: { app: string; engine: string; downloader: string };
 }
 
-export interface AppActions extends WindowActions {
+export interface AppActions extends Omit<WindowActions, 'picture'> {
   back(): void;
   forward(): void;
   reload(): void;

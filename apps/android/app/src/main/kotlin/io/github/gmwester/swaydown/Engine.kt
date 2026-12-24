@@ -88,6 +88,7 @@ class Engine(private val app: SwayDown) {
                 if (extension != null) {
                     extension.setMessageDelegate(Beside(), "swaydown")
                     extension.setMessageDelegate(app.host, "downloads")
+                    app.downloads.home = extension.metaData.baseUrl
                     for (page in app.pages.all) page.session.webExtensionController.setMessageDelegate(extension, page, "page")
                 }
             },
@@ -240,12 +241,21 @@ class Engine(private val app: SwayDown) {
         main.postDelayed(go, LONG)
     }
 
+    /** Opens the window for downloads with a video or a playlist. */
+    fun look(address: String) = whenReady {
+        beside?.postMessage(JSONObject().put("kind", "look").put("address", address))
+    }
+
+    /** Something the part in the background should know or do. */
+    fun tell(kind: String) = whenReady { beside?.postMessage(JSONObject().put("kind", kind)) }
+
     private fun switches() = JSONObject()
         .put("kind", "switches")
         .put("plainLinks", app.settings[Switch.PLAIN_LINKS])
         .put("background", app.settings[Switch.BACKGROUND])
         .put("layer", app.settings[Switch.LAYER])
         .put("noOpenApp", app.settings[Switch.NO_OPEN_APP])
+        .put("downloads", app.settings[Switch.DOWNLOADS])
         .put("shorts", app.settings[Switch.SHORTS])
         .put("subscriptions", app.settings[Switch.SUBSCRIPTIONS])
 
@@ -257,7 +267,11 @@ class Engine(private val app: SwayDown) {
         }
 
         override fun onPortMessage(message: Any, port: WebExtension.Port) {
-            if ((message as? JSONObject)?.optString("kind") == "ready") placed(BESIDE)
+            message as? JSONObject ?: return
+            when (message.optString("kind")) {
+                "ready" -> placed(BESIDE)
+                "window" -> app.downloads.show(message.optBoolean("open"))
+            }
         }
 
         override fun onDisconnect(port: WebExtension.Port) {

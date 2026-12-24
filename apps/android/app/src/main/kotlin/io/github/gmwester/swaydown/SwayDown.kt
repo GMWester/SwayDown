@@ -21,6 +21,7 @@ class SwayDown : Application() {
     val player by lazy { PagePlayer(this) }
     val tools by lazy { Tools(this) }
     val host by lazy { Host(this) }
+    val downloads by lazy { DownloadPage(this) }
 
     /** A page plays something. From here on it goes on without a window, unless that is switched off. */
     fun startedPlaying(role: Role) {

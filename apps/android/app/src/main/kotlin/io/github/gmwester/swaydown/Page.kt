@@ -1,8 +1,12 @@
 package io.github.gmwester.swaydown
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -319,6 +323,28 @@ class Page(private val app: SwayDown, val role: Role) :
             Decision.REFUSE -> {}
         }
         return GeckoResult.deny()
+    }
+
+    /** Somebody pressed a video or a playlist for long. */
+    override fun onContextMenu(session: GeckoSession, screenX: Int, screenY: Int, element: GeckoSession.ContentDelegate.ContextElement) {
+        val link = element.linkUri ?: return
+        val plain = plainLink(link) ?: return
+        val activity = window?.activity ?: return
+        val shared = if (app.settings[Switch.PLAIN_LINKS]) plain else link
+        val choices = listOf<Pair<Int, () -> Unit>>(
+            R.string.download to { app.engine.look(link) },
+            R.string.copy_link to {
+                activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, shared))
+                // Newer versions of Android say so themselves.
+                if (Build.VERSION.SDK_INT < 33) Toast.makeText(activity, R.string.copied, Toast.LENGTH_SHORT).show()
+            },
+            R.string.share to {
+                activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shared), null))
+            },
+        )
+        AlertDialog.Builder(activity)
+            .setItems(choices.map { (words) -> activity.getString(words) }.toTypedArray()) { _, which -> choices[which].second() }
+            .show()
     }
 
     private fun openOutside(link: String) {

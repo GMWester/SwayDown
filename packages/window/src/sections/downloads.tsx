@@ -6,7 +6,7 @@ import { bytes } from '../../../core/src/format.ts';
 import { parseYouTubeUrl } from '../../../core/src/youtube-url.ts';
 import type { WindowState } from '../contract.ts';
 import { Glyph } from '../glyphs.tsx';
-import { pictureOf, Seen } from '../saved.tsx';
+import { AskedPicture, pictureOf, Seen } from '../saved.tsx';
 import { sway } from '../sway.ts';
 
 type Item = WindowState['downloads'][number];
@@ -18,6 +18,7 @@ const MOST_ENDED = 60;
 
 export function DownloadsSection({ state }: { state: WindowState }) {
   const { downloads, paused, heldUp } = state;
+  const phone = state.platform === 'android';
   const active = downloads.filter((item) => ACTIVE.includes(item.state));
   const running = active.filter((item) => item.state !== 'waiting');
   // The list is newest first, and the oldest gets the next turn.
@@ -28,7 +29,7 @@ export function DownloadsSection({ state }: { state: WindowState }) {
       {!downloads.length && (
         <div class="tell">
           <h1>No downloads yet</h1>
-          <p>Open a video and press the arrow at the top. What you save shows up here, and plays without internet too.</p>
+          <p>{phone ? 'Open a video and press the arrow below it.' : 'Open a video and press the arrow at the top.'} What you save shows up here, and plays without internet too.</p>
         </div>
       )}
       {active.length > 1 && (
@@ -47,14 +48,14 @@ export function DownloadsSection({ state }: { state: WindowState }) {
           </button>
         </div>
       )}
-      <Rows items={running} most={Infinity} />
-      <Rows items={waiting} most={MOST_WAITING} more="waiting" />
-      <Rows items={ended} most={MOST_ENDED} more="earlier ones" />
+      <Rows items={running} most={Infinity} phone={phone} />
+      <Rows items={waiting} most={MOST_WAITING} more="waiting" phone={phone} />
+      <Rows items={ended} most={MOST_ENDED} more="earlier ones" phone={phone} />
     </div>
   );
 }
 
-function Rows({ items, most, more }: { items: Item[]; most: number; more?: string }) {
+function Rows({ items, most, more, phone }: { items: Item[]; most: number; more?: string; phone: boolean }) {
   const [all, setAll] = useState(false);
   if (!items.length) return null;
   const shown = all ? items : items.slice(0, most);
@@ -62,7 +63,7 @@ function Rows({ items, most, more }: { items: Item[]; most: number; more?: strin
     <>
       <ul class="items">
         {shown.map((item) => (
-          <Row key={item.id} item={item} />
+          <Row key={item.id} item={item} phone={phone} />
         ))}
       </ul>
       {items.length > shown.length && (
@@ -77,13 +78,13 @@ function Rows({ items, most, more }: { items: Item[]; most: number; more?: strin
 /** Every update brings a new copy of the whole list, so rows are compared by what is in them. */
 const Row = memo(RowOf, (before: { item: Item }, after: { item: Item }) => JSON.stringify(before.item) === JSON.stringify(after.item));
 
-function RowOf({ item }: { item: Item }) {
+function RowOf({ item, phone }: { item: Item; phone: boolean }) {
   const { id, title, state } = item;
   const target = parseYouTubeUrl(item.url);
   // The saved one works without a connection as well.
   const source = item.picture ? pictureOf(item) : target?.kind === 'video' ? `https://i.ytimg.com/vi/${target.videoId}/mqdefault.jpg` : null;
-  const picture = source && <img src={source} alt="" loading="lazy" />;
-  const button = (name: 'folder' | 'stop' | 'close', label: string, act: () => unknown) => (
+  const picture = item.picture && phone ? <AskedPicture item={item} /> : source && <img src={source} alt="" loading="lazy" />;
+  const button = (name: 'folder' | 'elsewhere' | 'stop' | 'close', label: string, act: () => unknown) => (
     <button class="round" aria-label={label} title={label} onClick={act}>
       <Glyph name={name} />
     </button>
@@ -110,7 +111,7 @@ function RowOf({ item }: { item: Item }) {
           )}
           {item.note && <span class="facts">{item.note}</span>}
           <div class="do">
-            {!item.missing && button('folder', `Show ${title} in its folder`, () => sway.showDownload(id))}
+            {!item.missing && button(phone ? 'elsewhere' : 'folder', phone ? `Open ${title} in another app` : `Show ${title} in its folder`, () => sway.showDownload(id))}
             {forget}
           </div>
         </>

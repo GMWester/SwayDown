@@ -49,12 +49,34 @@ export type ToPage =
   /** Room below the last entry, for the small player to stand on. */
   | { kind: 'room'; height: number };
 
-/** From the part in the background, once the page scripts are as the switches say. */
-export interface Ready {
-  kind: 'ready';
+/** From the part in the background. */
+export type FromBackground =
+  /** The page scripts are as the switches say. */
+  | { kind: 'ready' }
+  /** The window for downloads is to open or close. */
+  | { kind: 'window'; open: boolean };
+
+/** To the part in the background. */
+export type ToBackground =
+  | Switches
+  /** What somebody wants to download: a link they pressed for long, or one from another app. */
+  | { kind: 'look'; address: string }
+  /** Somebody is here again, and what was cut off can go on. */
+  | { kind: 'goOnDownloading' }
+  /** Stop was pressed in the notification. */
+  | { kind: 'stopDownloads' }
+  /** Android wants a rest. They go on when somebody is here again. */
+  | { kind: 'pauseDownloads' }
+  /** The notification was pressed. */
+  | { kind: 'showDownloads' };
+
+/** From a page to the part in the background: Download was pressed there. */
+export interface Wanted {
+  kind: 'download';
+  address: string;
 }
 
-/** From the app: which additions are switched on. */
+/** Which additions are switched on. */
 export interface Switches {
   kind: 'switches';
   plainLinks: boolean;
@@ -62,6 +84,8 @@ export interface Switches {
   background: boolean;
   /** Without the site's buttons for YouTube's own app. */
   noOpenApp: boolean;
+  /** SwayDown's button below a video. */
+  downloads: boolean;
   /** Whether a video has a page of its own. */
   layer: boolean;
   /** In YouTube's bar at the bottom. */

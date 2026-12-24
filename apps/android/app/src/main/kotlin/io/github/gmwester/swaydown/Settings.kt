@@ -15,6 +15,9 @@ enum class Switch(val key: String) {
     /** A video in a window above other apps. Only the app itself has to do with it, not its pages. */
     FLOATING("floating"),
 
+    /** SwayDown's button below a video. */
+    DOWNLOADS("downloads"),
+
     /** Without the site's buttons for YouTube's own app. */
     NO_OPEN_APP("noOpenApp"),
 
@@ -34,6 +37,11 @@ class Settings(private val app: SwayDown) {
     var widens: Boolean
         get() = kept.getBoolean("widens", false)
         set(on) = kept.edit { putBoolean("widens", on) }
+
+    /** Whether somebody was asked if a notification may show the downloads. Once is enough. */
+    var askedToTell: Boolean
+        get() = kept.getBoolean("askedToTell", false)
+        set(yes) = kept.edit { putBoolean("askedToTell", yes) }
 
     operator fun get(switch: Switch): Boolean = kept.getBoolean(switch.key, true)
 

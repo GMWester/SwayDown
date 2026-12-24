@@ -26,6 +26,14 @@ export interface AppHost extends Host {
   unpack(archive: string, folder: string): Promise<void>;
   /** What a folder is called, for people. */
   nameOf(folder: string): Promise<string>;
+  /** What a notification says about the downloads, and whether they have to go on without anybody looking. */
+  busy(now: { active: number; title: string; done: number; total: number; saved: number }): Promise<void>;
+  /** Lets somebody pick another folder. Null when they changed their mind. */
+  pickFolder(): Promise<string | null>;
+  /** Hands a saved video to another app. */
+  openElsewhere(file: string): Promise<void>;
+  /** A small picture, as an address that holds all of it. */
+  picture(path: string): Promise<string | null>;
 }
 
 export function appHost(line: Port<object, Answer> = browser.runtime.connectNative('downloads')): AppHost {
@@ -91,5 +99,9 @@ export function appHost(line: Port<object, Answer> = browser.runtime.connectNati
     about: () => ask('about'),
     unpack: (path, folder) => ask('unpack', { path, folder }),
     nameOf: (folder) => ask('nameOf', { folder }),
+    busy: (now) => ask('busy', now),
+    pickFolder: () => ask('pickFolder'),
+    openElsewhere: (path) => ask('openElsewhere', { path }),
+    picture: (path) => ask('picture', { path }),
   };
 }

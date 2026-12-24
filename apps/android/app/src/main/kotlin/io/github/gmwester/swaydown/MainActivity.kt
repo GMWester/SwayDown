@@ -1,11 +1,14 @@
 package io.github.gmwester.swaydown
 
+import android.Manifest
+import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -17,6 +20,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.Insets
@@ -32,12 +36,17 @@ import java.io.FileDescriptor
 import java.io.PrintWriter
 
 /** Shows YouTube, and above it the page with the video. */
-class MainActivity : ComponentActivity(), Pages.Window {
+class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     private val pages get() = (application as SwayDown).pages
     private lateinit var root: FrameLayout
     private lateinit var below: PageFrame
     private lateinit var above: PageFrame
     private lateinit var layer: WatchLayer
+    private lateinit var sheet: Sheet
+    private var picked: (Uri?) -> Unit = {}
+    private val folders = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picked(it) }
+    private var allowed: () -> Unit = {}
+    private val rights = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed() }
     private var fullScreen = false
     private lateinit var sensor: OrientationEventListener
     private val turning = Turning { Settings.System.getInt(contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1 }
@@ -56,10 +65,12 @@ class MainActivity : ComponentActivity(), Pages.Window {
         below = PageFrame(this, pages.browse, fills = { fill(it, pages.browse) }, moves = ::stand, drawable = ::drawable)
         above = PageFrame(this, pages.watch, fills = { fill(it, pages.watch) }, moves = ::stand, touches = { layer.answered(it) })
         layer = WatchLayer(above, pages, uncovers = ::bars)
+        sheet = Sheet(this, (application as SwayDown).downloads)
         root = FrameLayout(this).apply {
             addView(below, MATCH_PARENT, MATCH_PARENT)
             addView(layer.bar, FrameLayout.LayoutParams(MATCH_PARENT, layer.bar.size.toInt()))
             addView(layer, MATCH_PARENT, MATCH_PARENT)
+            addView(sheet, MATCH_PARENT, MATCH_PARENT)
         }
         setContentView(root)
         below.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> stand() }
@@ -75,12 +86,17 @@ class MainActivity : ComponentActivity(), Pages.Window {
             above.updatePadding(edges.left, edges.top, edges.right, edges.bottom)
             // Sideways, the camera and the phone's buttons are at its ends.
             layer.bar.updatePadding(left = taken.left, right = taken.right)
+            sheet.edges = taken
             floor = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
             stand()
             WindowInsetsCompat.CONSUMED
         }
         onBackPressedDispatcher.addCallback(this) {
-            if (!pages.back() && !float()) moveTaskToBack(true)
+            val downloads = (application as SwayDown).downloads
+            when {
+                downloads.open && !fullScreen -> downloads.show(false)
+                !pages.back() && !float() -> moveTaskToBack(true)
+            }
         }
 
         sensor = object : OrientationEventListener(this) {
@@ -104,12 +120,23 @@ class MainActivity : ComponentActivity(), Pages.Window {
         ShortcutManagerCompat.setDynamicShortcuts(this, listOf(details))
 
         pages.begin(again = before != null, link = if (before == null) link(intent) else null)
+        if (before == null) shared(intent)
     }
 
     /** Another app, or Android itself, sends somebody here with a link. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         link(intent)?.let { pages.open(it) }
+        shared(intent)
+    }
+
+    /** Another app shared a link to SwayDown, to download it. */
+    private fun shared(intent: Intent) {
+        // The notification leads to them.
+        if (intent.action == DOWNLOADS) (application as SwayDown).engine.tell("showDownloads")
+        if (intent.action != Intent.ACTION_SEND) return
+        val link = intent.getStringExtra(Intent.EXTRA_TEXT)?.let { Regex("https?://\\S+").find(it)?.value } ?: return
+        if (plainLink(link) != null) (application as SwayDown).engine.look(link)
     }
 
     private fun link(intent: Intent): String? = intent.takeIf { it.action == Intent.ACTION_VIEW }?.dataString?.let(::webAddress)
@@ -123,6 +150,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
         below.attach()
         above.attach()
         pages.window = this
+        (application as SwayDown).downloads.window = this
     }
 
     override fun onStop() {
@@ -130,6 +158,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
         (application as SwayDown).player.changed = {}
         sensor.disable()
         pages.window = null
+        (application as SwayDown).downloads.window = null
         below.leave()
         above.leave()
     }
@@ -137,6 +166,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
     override fun onDestroy() {
         below.release()
         above.release()
+        sheet.release()
         super.onDestroy()
     }
 
@@ -187,6 +217,31 @@ class MainActivity : ComponentActivity(), Pages.Window {
         pages.wakeSeen()
     }
 
+    // The window for downloads
+
+    override val activity: Activity get() = this
+
+    override fun open(yes: Boolean) = sheet.open(yes)
+
+    override fun pickFolder(then: (Uri?) -> Unit) {
+        picked = then
+        // Some devices have nothing to pick a folder with.
+        runCatching { folders.launch(null) }.onFailure { then(null) }
+    }
+
+    override fun mayWrite(then: () -> Unit) {
+        allowed = then
+        rights.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+
+    override fun mayTell() {
+        val settings = (application as SwayDown).settings
+        if (Build.VERSION.SDK_INT < 33 || settings.askedToTell || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        settings.askedToTell = true
+        allowed = {}
+        rights.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     // The floating window
 
     private val floats
@@ -221,6 +276,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
         super.onPictureInPictureModeChanged(now, changed)
         (application as SwayDown).diary.note(if (now) "The video floats above other apps" else "The video no longer floats")
         below.isInvisible = now
+        if ((application as SwayDown).downloads.open) sheet.isInvisible = now
         if (now) above.takeFocus()
         layer.bar.isInvisible = now || pages.shown != Shown.SMALL
         // Somebody closed the window instead of coming back.
@@ -233,7 +289,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
     /** For `adb shell dumpsys activity`, when something is not where it should be. */
     override fun dump(before: String, to: FileDescriptor?, writer: PrintWriter, words: Array<out String>?) {
         super.dump(before, to, writer, words)
-        writer.println("${before}SwayDown: video ${pages.shown}, fills ${pages.watch.fullScreen}, window fills $fullScreen, at ${pages.watch.place}, ${layer.told()}")
+        writer.println("${before}SwayDown: video ${pages.shown}, fills ${pages.watch.fullScreen}, window fills $fullScreen, at ${pages.watch.place}, window for downloads ${if ((application as SwayDown).downloads.open) "open" else "closed"}, ${layer.told()}")
     }
 
     /** The small player stands on YouTube's bar at the bottom, or on the phone's own when YouTube shows none. */
@@ -283,5 +339,9 @@ class MainActivity : ComponentActivity(), Pages.Window {
         below.look()
         above.look()
         layer.bar.look()
+    }
+
+    companion object {
+        const val DOWNLOADS = "io.github.gmwester.swaydown.DOWNLOADS"
     }
 }

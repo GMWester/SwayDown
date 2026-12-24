@@ -15,7 +15,8 @@ interface Waiting {
   failed(reason: Error): void;
 }
 
-export type Which = 'page' | 'video';
+/** YouTube, the page above it with a video, and SwayDown's window for downloads. */
+export type Which = 'page' | 'video' | 'window';
 
 export class Steering {
   readonly #socket: WebSocket;
@@ -67,9 +68,15 @@ export class Steering {
     });
   }
 
-  /** One of the app's pages: YouTube, or the one above it with a video. */
+  /** One of the app's pages. */
   async page(which: Which = 'page'): Promise<{ context: string; url: string }> {
-    const { contexts } = await this.ask<{ contexts: { context: string; url: string }[] }>('browsingContext.getTree', { maxDepth: 0 });
+    const { contexts: all } = await this.ask<{ contexts: { context: string; url: string }[] }>('browsingContext.getTree', { maxDepth: 0 });
+    const window = all.find(({ url }) => url.startsWith('moz-extension:'));
+    if (which === 'window') {
+      if (!window) throw new Error(`The window for downloads is not there, only ${all.map(({ url }) => url).join(', ')}`);
+      return window;
+    }
+    const contexts = all.filter((one) => one !== window);
     if (contexts.length > 2) throw new Error(`Expected two pages at most, not ${contexts.length}`);
     // The app opens YouTube first. The one with the video is recognised by it, should the engine have
     // opened YouTube a second time.

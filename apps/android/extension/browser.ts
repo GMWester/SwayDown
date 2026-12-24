@@ -8,8 +8,10 @@ export interface Event<Message> {
 
 /** A line to the app, or to another page of the extension. */
 export interface Port<Out, In> {
+  name: string;
   postMessage(message: Out): void;
   onMessage: Event<In>;
+  onDisconnect: Event<unknown>;
 }
 
 export interface Script {
@@ -24,7 +26,14 @@ export interface Script {
 }
 
 interface Browser {
-  runtime: { connectNative<Out, In>(name: string): Port<Out, In> };
+  runtime: {
+    connectNative<Out, In>(name: string): Port<Out, In>;
+    /** To the background, from another page of the extension or from a script beside a page. */
+    connect<Out, In>(about: { name: string }): Port<Out, In>;
+    onConnect: Event<Port<never, never>>;
+    sendMessage(message: object): Promise<unknown>;
+    onMessage: Event<object>;
+  };
   scripting: { unregisterContentScripts(): Promise<void>; registerContentScripts(scripts: Script[]): Promise<void> };
   cookies: { getAll(about: { url: string }): Promise<Cookie[]> };
 }

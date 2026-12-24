@@ -30,6 +30,8 @@ export interface Phone {
   page: PagePart;
   /** The page above it, with a video. */
   video: PagePart;
+  /** SwayDown's window for downloads. */
+  window: PagePart;
   /** Everything the engine asked the internet for. */
   requests: Request[];
   internet: { stop(): void; start(): Promise<void> };
@@ -277,6 +279,7 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   return {
     page: part('page'),
     video: part('video'),
+    window: part('window'),
     requests,
     internet: { stop: stopNet, start: startNet },
     photo,

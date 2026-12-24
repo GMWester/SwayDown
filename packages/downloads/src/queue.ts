@@ -230,6 +230,19 @@ export class DownloadQueue {
     this.#next();
   }
 
+  /** Goes on with what was cut off when the app ended or had to rest. What YouTube turned away waits for a word. */
+  resume(): void {
+    let any = false;
+    for (const entry of this.#entries) {
+      if (entry.state !== 'cancelled' || !entry.interrupted) continue;
+      Object.assign(entry, FRESH);
+      any = true;
+    }
+    if (!any) return;
+    this.#changed();
+    this.#next();
+  }
+
   retry(id: string, change: { useAccount?: boolean } = {}): void {
     const entry = this.#find(id);
     if (!entry || (entry.state !== 'failed' && entry.state !== 'cancelled')) return;
@@ -277,6 +290,12 @@ export class DownloadQueue {
   /** Starts more at once after that setting was raised. */
   settingsChanged(): void {
     this.#next();
+  }
+
+  /** Stops everything for a while. What was fetched so far is kept, and `resume` goes on with it. */
+  async rest(): Promise<void> {
+    await this.stopAll();
+    this.#closing = false;
   }
 
   /** Stops everything because SwayDown closes. What was fetched so far is kept for next time. */

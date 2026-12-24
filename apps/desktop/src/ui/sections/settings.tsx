@@ -1,43 +1,21 @@
 // Everything else a person can change, and where their data is.
 
-import { useState } from 'preact/hooks';
 import type { AppState } from '../../shared/contract.ts';
-import { Pick, Switch } from '../../../../../packages/window/src/parts.tsx';
+import { Switch } from '../../../../../packages/window/src/parts.tsx';
+import { DownloaderVersion, DownloadSettings } from '../../../../../packages/window/src/sections/download-settings.tsx';
 import { sway } from '../sway.ts';
 import { LookSettings } from './look.tsx';
 
 export function SettingsSection({ state }: { state: AppState }) {
   const { settings, places, versions } = state;
-  const { page, background, downloads } = settings;
+  const { page, background } = settings;
   const change = sway.changeSettings;
   return (
     <div class="section" role="tabpanel" aria-labelledby="tab-settings">
       <LookSettings look={settings.look} />
 
       <h2>Downloads</h2>
-      <div class="setting">
-        <span>
-          <b>Save everything to</b>
-          <small class="path">{places.downloads}</small>
-        </span>
-        <button class="plain" onClick={() => sway.chooseDownloadFolder()}>
-          Change
-        </button>
-      </div>
-      <Switch name="A folder for each playlist" on={downloads.playlistFolders} change={(playlistFolders) => change({ downloads: { playlistFolders } })} />
-      <Pick
-        name="Kind of file"
-        about="Smaller files need a newer computer to play smoothly."
-        value={downloads.prefer}
-        options={[['smallest', 'Smallest'], ['compatible', 'Plays everywhere']]}
-        change={(prefer) => change({ downloads: { prefer } })}
-      />
-      <Pick
-        name="Downloads at the same time"
-        value={downloads.atOnce}
-        options={[[1, '1'], [2, '2'], [3, '3'], [4, '4']]}
-        change={(atOnce) => change({ downloads: { atOnce } })}
-      />
+      <DownloadSettings state={state} />
 
       <h2>On YouTube</h2>
       <Switch name="Download button under videos" on={page.downloadButtons} change={(downloadButtons) => change({ page: { downloadButtons } })} />
@@ -80,31 +58,7 @@ export function SettingsSection({ state }: { state: AppState }) {
       <button class="word" onClick={() => sway.openNotice()}>
         Everything it is made of
       </button>
-      <Downloader version={versions.downloader} />
-    </div>
-  );
-}
-
-function Downloader({ version }: { version: string }) {
-  const [said, setSaid] = useState('Updates itself when YouTube changes.');
-  const [busy, setBusy] = useState(false);
-  const look = async () => {
-    setBusy(true);
-    const result = await sway.updateDownloader().catch(() => 'failed' as const);
-    setBusy(false);
-    setSaid({ updated: 'Updated just now.', current: 'This is the newest one.', failed: 'Could not look for a newer one. This one stays in use.' }[result]);
-  };
-  return (
-    <div class="setting">
-      <span>
-        <b>
-          Downloader <span>{version}</span>
-        </b>
-        <small>{said}</small>
-      </span>
-      <button class="plain" disabled={busy} onClick={look}>
-        {busy ? 'Looking' : 'Update'}
-      </button>
+      <DownloaderVersion version={versions.downloader} />
     </div>
   );
 }

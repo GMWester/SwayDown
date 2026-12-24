@@ -1,18 +1,32 @@
 package io.github.gmwester.swaydown
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
+import android.widget.Toast
+import androidx.core.net.toUri
 import org.json.JSONArray
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebRequest
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.math.max
 
 /**
  * Does what SwayDown's downloads cannot do themselves, which run in the extension's background: files,
@@ -53,6 +67,16 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
                         }
                         running[id] = if (what == "media") app.tools.media(words, end) else app.tools.downloader(question.getString("program"), words, folder, lines, end)
                     }
+                    "busy" -> main.post {
+                        DownloadService.tell(app, Busy(question.getInt("active"), question.getString("title"), question.getLong("done"), question.getLong("total"), question.getInt("saved")))
+                        if (question.getInt("active") > 0) app.downloads.window?.mayTell()
+                        answer("value", null)
+                    }
+                    "pickFolder" -> main.post { pickFolder { answer("value", it) } }
+                    "openElsewhere" -> main.post {
+                        openElsewhere(question.getString("path"))
+                        answer("value", null)
+                    }
                     else -> answer("value", tell(what, question))
                 }
             } catch (problem: Exception) {
@@ -77,14 +101,24 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
             "sha256" -> sha256(file())
             "unpack" -> file().inputStream().use { unpack(it, file("folder")) }.let { null }
             "fetch" -> fetch(word("address"), file())
-            "reserve" -> shelf.reserve(word("folder"), question.optString("subfolder").ifEmpty { null }, word("name"))
+            "reserve" -> mayWrite().run { shelf.reserve(word("folder"), question.optString("subfolder").ifEmpty { null }, word("name")) }
             "finish" -> shelf.finish(word("unfinished")).let { (file, bytes) -> JSONObject().put("file", file).put("bytes", bytes) }
             "release" -> shelf.release(word("unfinished")).let { null }
             "tooSmall" -> shelf.tooSmall(word("unfinished"), question.getLong("bytes"), question.getLong("parts"))
             "exists" -> shelf.has(word("path"))
             "nameOf" -> shelf.nameOf(word("folder"))
+            "picture" -> picture(file())
             else -> throw IllegalArgumentException("Nobody knows what \"$what\" means")
         }
+    }
+
+    /** Before Android 10 the person has to allow it once. Whatever they say, [Shelf] finds out. */
+    private fun mayWrite() {
+        val window = app.downloads.window
+        if (Build.VERSION.SDK_INT >= 29 || window == null || app.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) return
+        val answered = CountDownLatch(1)
+        main.post { window.mayWrite { answered.countDown() } }
+        answered.await(1, TimeUnit.MINUTES)
     }
 
     /** A path of the app's own. */
@@ -117,7 +151,38 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
         return null
     }
 
+    /** Small enough for a list, as an address that holds all of it. */
+    private fun picture(file: File): String? {
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, size)
+        val small = BitmapFactory.Options().apply { inSampleSize = max(1, size.outWidth / WIDE).takeHighestOneBit() }
+        val bytes = ByteArrayOutputStream()
+        BitmapFactory.decodeFile(file.path, small)?.compress(Bitmap.CompressFormat.JPEG, 85, bytes) ?: return null
+        return "data:image/jpeg;base64,${Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)}"
+    }
+
+    private fun pickFolder(then: (String?) -> Unit) {
+        val window = app.downloads.window ?: return then(null)
+        window.pickFolder { folder ->
+            if (folder != null) shelf.keep(folder)
+            then(folder?.toString())
+        }
+    }
+
+    private fun openElsewhere(file: String) {
+        val activity = app.downloads.window?.activity ?: return
+        val open = Intent(Intent.ACTION_VIEW).setDataAndType(file.toUri(), "video/x-matroska").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            activity.startActivity(open)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(activity, R.string.no_player, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private companion object {
         const val TIMEOUT = 120_000L
+
+        /** In dots, about twice what the list shows. */
+        const val WIDE = 320
     }
 }

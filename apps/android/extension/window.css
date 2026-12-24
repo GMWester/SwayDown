@@ -1,0 +1,46 @@
+/* On a phone: the same window as on a computer, in a sheet, with everything large enough for a finger. The
+   sheet itself, with its round corners and the handle on top, belongs to the app. */
+
+body { font-size: 15px; -webkit-tap-highlight-color: transparent; }
+
+.panel { border-radius: 0; box-shadow: none; }
+
+nav { gap: 4px; padding: 0 12px 6px; }
+nav [role='tab'] { min-height: 48px; padding: 0 10px; font-size: 16px; }
+
+.section { padding: 8px 20px 28px; overscroll-behavior: contain; }
+.section h1 { font-size: 20px; }
+.about h1 { font-size: 17px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+.choice { min-height: 48px; gap: 14px; }
+.choice:hover:not(:has(:checked)), .quiet .choice:hover { background: none; }
+.quiet .choice { align-items: center; }
+.quiet .choice input { margin-top: 0; }
+input[type='radio'], input[type='checkbox']:not([role='switch']) { width: 22px; height: 22px; }
+input[type='radio']:checked { border-width: 7px; }
+input[role='switch'] { width: 52px; height: 32px; padding: 5px; border-radius: 16px; }
+input[role='switch']::before { width: 19px; height: 19px; }
+input[role='switch']:checked::before { translate: 20px 0; }
+.under { padding-left: 46px; }
+
+select { height: 44px; padding: 0 10px; border-radius: 10px; }
+.plain { min-height: 44px; padding: 0 16px; border-radius: 10px; }
+.word { min-height: 44px; padding: 0 2px; }
+.more { margin-left: 36px; }
+legend + .more { margin: 0; }
+.setting { min-height: 60px; }
+.setting small, .items-head, .item .facts, .item .wrong, .item .do, .foot .to, .quiet small { font-size: 14px; }
+
+.main { min-height: 52px; padding: 0 20px; align-items: center; font-size: 17px; }
+.foot { padding: 12px 20px 16px; }
+.foot .word { min-height: 0; padding: 8px 0; margin: -8px 0; }
+
+.item { grid-template-columns: 120px 1fr; }
+.item .shot { width: 120px; height: 68px; }
+.item h3 { font-size: 15px; }
+.item .do .round { width: 44px; height: 44px; margin: -6px 0 -6px -10px; }
+.item .do .round .glyph { width: 20px; height: 20px; }
+/* Nothing hovers over it to say what a tap does. */
+.item button.shot::after { opacity: 1; background: #fff; filter: drop-shadow(0 0 3px rgb(0 0 0 / 60%)); }
+
+.videos > .word { margin-top: -46px; }

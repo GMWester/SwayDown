@@ -53,6 +53,7 @@ class DetailsActivity : ComponentActivity() {
             addView(switch(Switch.PLAIN_LINKS, R.string.plain_links, R.string.plain_links_why))
             addView(switch(Switch.LAYER, R.string.layer, R.string.layer_why))
             if (packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) addView(switch(Switch.FLOATING, R.string.floating, R.string.floating_why))
+            addView(switch(Switch.DOWNLOADS, R.string.download_button, R.string.download_button_why))
             addView(switch(Switch.NO_OPEN_APP, R.string.no_open_app, R.string.no_open_app_why))
             addView(heading(R.string.bar))
             addView(switch(Switch.SHORTS, R.string.shorts))
@@ -110,6 +111,7 @@ class DetailsActivity : ComponentActivity() {
             "${getString(R.string.plain_links)}: ${on(Switch.PLAIN_LINKS)}",
             "${getString(R.string.layer)}: ${on(Switch.LAYER)}",
             "${getString(R.string.floating)}: ${on(Switch.FLOATING)}",
+            "${getString(R.string.download_button)}: ${on(Switch.DOWNLOADS)}",
             "${getString(R.string.no_open_app)}: ${on(Switch.NO_OPEN_APP)}",
             "${getString(R.string.bar)}: ${getString(R.string.shorts)} ${on(Switch.SHORTS)}, ${getString(R.string.subscriptions)} ${on(Switch.SUBSCRIPTIONS)}",
             "Android holds the app back in the background: ${if (heldBack) "yes" else "no"}",

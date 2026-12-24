@@ -483,6 +483,23 @@ test('everything stopped by closing goes on together, in the order it had', asyn
   assert.equal(queue.list().find(({ id }) => id === byHand)!.state, 'cancelled');
 });
 
+test('after a rest what was cut off goes on by itself, but not what somebody stopped', async () => {
+  const { queue, running, asked } = await make({ atOnce: 1 });
+  queue.addAll(['a', 'b', 'c'].map((id) => ({ url: `https://www.youtube.com/watch?v=${id}`, title: id, wishes })));
+  await until(() => running[0], 'the first to start');
+  queue.cancel(queue.list().find(({ title }) => title === 'b')!.id);
+  await queue.rest();
+  assert.equal(queue.active, 0);
+  assert.equal(queue.heldUp, 2);
+  queue.resume();
+  assert.equal(queue.active, 2);
+  for (const id of ['a', 'c']) (await until(() => running.slice(1).find(({ job }) => job.info.webpage_url!.endsWith(`v=${id}`)), `${id} to start`)).finish();
+  await until(() => queue.active === 0, 'both to finish');
+  assert.deepEqual(asked.map((url) => url.slice(-1)), ['a', 'a', 'c']);
+  queue.resume();
+  assert.equal(queue.active, 0, 'nothing is left to go on with');
+});
+
 test('needs room for the parts and the finished file when both are on the same disk', async () => {
   // This video takes about 146 MB. The parts and the finished file exist side by side for a moment.
   const { add, item, queue } = await make({ free: 200_000_000 });

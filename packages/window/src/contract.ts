@@ -48,6 +48,8 @@ export interface WindowActions {
   watchDownload(id: string): Promise<void>;
   /** Shows the file in its folder. On a phone it is handed to another app instead. */
   showDownload(id: string): void;
+  /** The picture of a saved video, for pages that cannot read files. */
+  picture(id: string): Promise<string | null>;
   changeSettings(change: SettingsChange): void;
   chooseDownloadFolder(): Promise<void>;
   updateDownloader(): Promise<'updated' | 'current' | 'failed'>;

@@ -66,6 +66,24 @@ fun webAddress(link: String): String? {
     }
 }
 
+/** The link to a video or a playlist with nothing else in it. Null for any other page. */
+fun plainLink(link: String): String? {
+    val address = Address.of(link)?.takeIf { it.isYouTube } ?: return null
+    val (first, second) = address.path.split('/').filter { it.isNotEmpty() }.let { it.getOrNull(0) to it.getOrNull(1) }
+    val video = when {
+        address.host == "youtu.be" -> first
+        first in setOf("shorts", "live", "embed") -> second
+        else -> address.asked("v")
+    }
+    val list = address.asked("list")
+    fun usable(id: String?) = id != null && Regex("[\\w-]+").matches(id)
+    return when {
+        usable(video) -> "https://www.youtube.com/watch?v=$video"
+        first == "playlist" && usable(list) -> "https://www.youtube.com/playlist?list=$list"
+        else -> null
+    }
+}
+
 /** Shorts fill the whole display with black around them, and YouTube has no bar at the bottom there. */
 fun isShort(link: String): Boolean = Address.of(link)?.let { it.isYouTube && it.path.startsWith("/shorts/") } ?: false
 

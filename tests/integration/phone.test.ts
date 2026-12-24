@@ -63,6 +63,8 @@ function app(movies: string, own: string) {
   };
 
   const line: Port<object, any> = {
+    name: 'downloads',
+    onDisconnect: { addListener() {} },
     onMessage: { addListener: (hear) => void (listener = hear) },
     postMessage(message) {
       // What goes over the line is only text.

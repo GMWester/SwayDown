@@ -1,0 +1,203 @@
+// The window for downloads, seen from the background: what it shows, and what is done when something in it is
+// pressed. The downloads go on whether it is open or not.
+
+import type { Port } from './browser.ts';
+import { openDownloads, type PhoneDownloads } from './downloads.ts';
+import type { FromWindow, PhoneActions, PhoneState, Section, ToWindow } from './window-messages.ts';
+
+/** News comes many times a second while something is on its way. */
+const AT_MOST_EVERY = 150;
+/** For the notification that is far too often. */
+const NOTE_AT_MOST_EVERY = 1000;
+const A_MOMENT = 3000;
+const BUSY = ['waiting', 'preparing', 'downloading', 'saving'];
+
+export class DownloadWindow {
+  readonly #show: (open: boolean) => void;
+  readonly #lines = new Set<Port<ToWindow, FromWindow>>();
+  #phone: Promise<PhoneDownloads> | null = null;
+  #ready: PhoneDownloads | null = null;
+  #section: Section = 'download';
+  #folder = '';
+  #telling: ReturnType<typeof setTimeout> | undefined;
+  #noting: ReturnType<typeof setTimeout> | undefined;
+  #active = 0;
+  /** Since when a row of downloads is going on. */
+  #since = 0;
+
+  constructor(show: (open: boolean) => void) {
+    this.#show = show;
+  }
+
+  /** Reads the list from before. Anything that comes earlier waits for it. */
+  open(): Promise<PhoneDownloads> {
+    this.#phone ??= openDownloads(() => {
+      this.#tell();
+      this.#note();
+    }).then(async (phone) => {
+      this.#ready = phone;
+      this.#folder = await phone.host.nameOf(phone.downloads.folder);
+      this.#tell();
+      return phone;
+    });
+    return this.#phone;
+  }
+
+  /** Goes on with what was cut off, once YouTube itself has had its turn. */
+  goOnSoon(): void {
+    setTimeout(() => void this.open().then(({ downloads }) => downloads.queue.resume()), this.#ready ? 0 : A_MOMENT);
+  }
+
+  async showDownloads(): Promise<void> {
+    this.#section = 'downloads';
+    this.#show(true);
+    const { downloads } = await this.open();
+    await downloads.queue.checkFiles();
+    this.#tell();
+  }
+
+  /** Opens the window with what an address can be saved as. */
+  async look(address: string): Promise<void> {
+    this.#section = 'download';
+    this.#show(true);
+    this.#tell();
+    const { downloads } = await this.open();
+    await downloads.look(address);
+  }
+
+  connect(line: Port<ToWindow, FromWindow>): void {
+    this.#lines.add(line);
+    line.onDisconnect.addListener(() => void this.#lines.delete(line));
+    line.onMessage.addListener(({ id, do: name, values }) => {
+      this.#act(name, values).then(
+        (value) => line.postMessage({ id, value }),
+        (error: unknown) => line.postMessage({ id, error: String(error) }),
+      );
+    });
+    void this.open().then(({ downloads }) => downloads.queue.checkFiles());
+    this.#tell();
+  }
+
+  async #act(name: string, values: unknown[]): Promise<unknown> {
+    const actions = this.#actions(await this.open());
+    if (!Object.hasOwn(actions, name)) throw new Error(`The window has no action called ${name}`);
+    return (actions as unknown as Record<string, (...values: unknown[]) => unknown>)[name]!(...values);
+  }
+
+  #actions({ host, downloads, settings }: PhoneDownloads): PhoneActions {
+    const { queue } = downloads;
+    const show = (section: Section) => {
+      this.#section = section;
+      this.#tell();
+    };
+    return {
+      show(section) {
+        if (section === 'downloads') void queue.checkFiles();
+        show(section);
+      },
+      close: () => this.#show(false),
+      look: (address = '') => void downloads.look(address),
+      lookAgain: () => void downloads.lookAgain(),
+      lookWithAccount: () => void downloads.lookWithAccount(),
+      download(choice) {
+        downloads.download(choice);
+        show('downloads');
+      },
+      downloadPlaylist(places, wishes) {
+        downloads.downloadPlaylist(places, wishes);
+        show('downloads');
+      },
+      stopDownload: (id) => queue.cancel(id),
+      stopAllDownloads: () => queue.cancelAll(),
+      goOnDownloading: () => queue.goOn(),
+      retryDownload: (id, useAccount) => queue.retry(id, useAccount ? { useAccount } : {}),
+      forgetDownload: (id) => queue.remove(id),
+      async watchDownload(id) {
+        await this.showDownload(id);
+      },
+      async showDownload(id) {
+        const file = downloads.find(id)?.file;
+        if (file) await host.openElsewhere(file);
+      },
+      async picture(id) {
+        const path = downloads.find(id)?.picture;
+        return path ? host.picture(path) : null;
+      },
+      changeSettings: (change) => settings.update(change),
+      chooseDownloadFolder: async () => {
+        const folder = await host.pickFolder();
+        if (folder === null) return;
+        downloads.chooseFolder(folder);
+        this.#folder = await host.nameOf(folder);
+        this.#tell();
+      },
+      updateDownloader: async () => {
+        const result = await downloads.updates.check(true);
+        this.#tell();
+        return result;
+      },
+    };
+  }
+
+  #state({ downloads, settings }: PhoneDownloads): PhoneState {
+    const { queue, subject, updates } = downloads;
+    return {
+      platform: 'android',
+      dark: true,
+      colors: null,
+      onScreen: null,
+      subject,
+      downloads: queue.list(),
+      paused: queue.paused,
+      heldUp: queue.heldUp,
+      settings: settings.get(),
+      places: { downloads: this.#folder },
+      section: this.#section,
+      versions: { downloader: updates.version },
+    };
+  }
+
+  /** Tells the app, at once when something begins or ends, and otherwise now and then. */
+  #note(): void {
+    if (!this.#ready) return;
+    const { downloads, host } = this.#ready;
+    const { active } = downloads.queue;
+    const changed = Boolean(active) !== Boolean(this.#active);
+    if (!changed && (!active || this.#noting !== undefined)) return;
+    const say = () => {
+      const list = downloads.queue.list();
+      const now = list.filter(({ state }) => BUSY.includes(state));
+      const saved = list.filter(({ state, savedAt }) => state === 'done' && (savedAt ?? 0) >= this.#since);
+      const running = now.filter(({ total }) => total);
+      void host.busy({
+        active: now.length,
+        title: (now.find(({ state }) => state !== 'waiting') ?? saved[0])?.title ?? '',
+        done: running.reduce((sum, { done }) => sum + done, 0),
+        total: running.reduce((sum, { total }) => sum + (total ?? 0), 0),
+        saved: saved.length,
+      });
+    };
+    if (changed) {
+      if (active) this.#since = Date.now();
+      this.#active = active;
+      clearTimeout(this.#noting);
+      this.#noting = undefined;
+      return say();
+    }
+    this.#active = active;
+    this.#noting = setTimeout(() => {
+      this.#noting = undefined;
+      if (this.#active) say();
+    }, NOTE_AT_MOST_EVERY);
+  }
+
+  #tell(): void {
+    if (!this.#ready || this.#telling !== undefined) return;
+    this.#telling = setTimeout(() => {
+      this.#telling = undefined;
+      if (!this.#ready || !this.#lines.size) return;
+      const state = this.#state(this.#ready);
+      for (const line of this.#lines) line.postMessage({ state });
+    }, AT_MOST_EVERY);
+  }
+}
