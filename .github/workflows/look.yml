@@ -90,4 +90,4 @@ jobs:
       - name: Start the phone
         run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" PHONE_OLD_APK=$(ls build/before/*.apk) node tests/android/run.mjs update
-# 30
+# 31
