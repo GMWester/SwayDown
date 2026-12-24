@@ -57,6 +57,9 @@ npm run test:phone          the finished Android app on the phone or virtual pho
 `build/media/<target>` (`tools/media/build.sh`, with `ZIG` set) for making videos to play. Integration
 tests also need `node tools/fetch-downloader.mjs <target>`; the app needs `node tools/fetch-lists.mjs`.
 
+`PHONE_REAL_APP=release/SwayDown-x86_64.apk npm run test:phone start` tries the real app. A commit with "Try the real app"
+or "Try half an hour" in its message has GitHub do that, or leave a phone alone for half an hour. A release needs both.
+
 `npm run test:phone real-player` moves YouTube's own page and player in the app with fingers, with a video
 of ours in it. `npm run test:phone background` runs single files. A virtual phone without KVM is about fifteen times
 slower: `PHONE_PATIENCE=12`. `tools/android/start-phone.sh` starts one where there is KVM.
@@ -117,7 +120,9 @@ Tags and releases only when the owner asks for them.
   black until it is asked for a new picture (`makeSure`).
 - Android: `isInPictureInPictureMode` is not to be trusted. Since Android 11 it says yes as soon as somebody leaves,
   and for good when they are back before the window has become small. Before that it says yes for a moment after the
-  end. `floats` in `WatchLayer.kt` knows.
+  end. `floats` in `WatchLayer.kt` knows. Nor is the shape of the window: news of the small one may come when it is
+  gone (`isSmall`). And whoever tells Android something about floating while it moves its windows may find the app
+  squeezed into the place of the small one, so `describe` in `MainActivity.kt` waits a moment.
 - Android: the engine starts extensions that Android has ended only when somebody looks at the app. While
   downloads are on their way, `Host.bringBack` does it.
 - Android: the app keeps the theme and its colours (`Settings.look`, `Settings.colors`), because it needs them
@@ -140,8 +145,13 @@ Tags and releases only when the owner asks for them.
   its way of keeping the display on is switched off.
 - Android: uBlock Origin prepares its fixes for a site when it meets it for the first time after it started
   or renewed its lists, which is too late for that very page. So it meets YouTube on `robots.txt` before
-  YouTube opens (`meet` in `Engine.kt`). Should it be late all the same, `extension/page.ts` notices, and
-  the page is loaded again.
+  YouTube opens (`meet` in `Engine.kt`), and the page for computers once there are custom feeds. Should it be late all
+  the same, `extension/page.ts` notices, and the page is loaded again.
+- Android: short of memory, the engine lets go of scripts for pages that were not used for five seconds, and reads them
+  again when a page is asked for. An answer within two or three thousandths of a second is quicker than that, so
+  the stand-in internet takes 80 (`noting` in `harness.ts`).
+- Android: `tabs.removeCSS` does not take off what `contentScripts.register` has put on. So a script brings the styles
+  (`styles.ts`).
 - Android: between two videos the page may have no player at all. An app that goes quiet then loses its
   place in the foreground and gets it back only on the display, so `PagePlayer` waits a minute.
 - Android: `targetSdk` stays at 36 until sound in the background is proven with 37, which is stricter.

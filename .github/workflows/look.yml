@@ -1,4 +1,4 @@
-# For a while: the phone tests on phones with fewer dots.
+# For a while: what Android does with its windows when somebody comes back at once.
 name: Look
 on:
   push:
@@ -8,36 +8,38 @@ permissions:
   actions: read
 jobs:
   again:
-    name: Fewer dots, ${{ matrix.version }}, ${{ matrix.part }}
+    name: Windows, ${{ matrix.version }}, animations ${{ matrix.scale }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        version: [8, 14, 16]
-        part: [sound, page, video]
+        version: [14, 16]
+        scale: [0, 1]
         include:
-          - { version: 8, image: system-images;android-26;default;x86_64 }
           - { version: 14, image: system-images;android-34;default;x86_64 }
           - { version: 16, image: system-images;android-36;default;x86_64 }
-          - { part: sound, files: background controls floating }
-          - { part: page, files: bar blocking details feeds hide links settings share start themes }
-          - { part: video, files: full-screen layers seeking small-player }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - name: Take the newest finished app
         env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          runs() { gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" -q ".workflow_runs[] | $1"; }
-          finished() { [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts" -q '[.artifacts[] | select(.name == "for-virtual-phones")] | length')" = 1 ]; }
-          own=$(runs "select(.head_sha == \"$GITHUB_SHA\") | .id")
-          for _ in $(seq 90); do [ -z "$own" ] || finished "$own" && break; sleep 5; done
-          run=$(runs .id | while read -r id; do finished "$id" && { echo "$id"; break; }; done)
-          echo "From run $run"
-          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
+        run: gh run download 51588359723 --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
       - name: Start the phone
         run: PHONE_DISPLAY="540 1170 220" tools/android/start-phone.sh "${{ matrix.image }}"
-      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs ${{ matrix.files }}
-# 34
+      - name: Try it
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb root; adb wait-for-device; sleep 3
+          for one in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $one ${{ matrix.scale }}; done
+          adb shell wm shell protolog enable-text WM_SHELL_PICTURE_IN_PICTURE WM_SHELL_TRANSITIONS WM_SHELL_TASK_ORG || true
+          adb shell wm logging enable-text WM_DEBUG_WINDOW_TRANSITIONS WM_DEBUG_STATES || true
+          adb shell logcat -G 16M
+          (adb logcat -v time | grep --line-buffered -E "WindowManagerShell|WindowManager|PipT|Pip[A-Z]|ActivityTaskManager: START|ShellTransitions|setPictureInPicture|swaydown.*(pause|resume|Pip)" > windows.log) &
+          node tests/android/run.mjs floating || true
+          kill %1 || true
+          grep -n "cat=.android.intent.category.HOME\|category.LAUNCHER" windows.log | tail -12
+          echo "@@@@ $(wc -l < windows.log) lines"
+          tail -700 windows.log | cut -c1-420
+# 35
