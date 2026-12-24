@@ -9,7 +9,6 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -50,7 +49,7 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
 
     // A finger on it
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private var speeds: VelocityTracker? = null
+    private var pace = Pace()
     private var from = 0f to 0f
     private var upright: Boolean? = null
 
@@ -122,8 +121,7 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
         }
         when (event.actionMasked) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                speeds?.computeCurrentVelocity(1000)
-                if (upright == true) layer.drop(speeds?.yVelocity ?: 0f) else layer.dropAside(speeds?.xVelocity ?: 0f)
+                if (upright == true) layer.drop(pace.down) else layer.dropAside(pace.across)
                 upright = null
             }
         }
@@ -131,12 +129,10 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
     }
 
     private fun follow(event: MotionEvent) {
-        // In the display's own places, since this moves along with the finger.
-        val still = MotionEvent.obtain(event).apply { setLocation(event.rawX, event.rawY) }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                speeds?.recycle()
-                speeds = VelocityTracker.obtain()
+                pace = Pace()
+                // In the display's own places, since this moves along with the finger.
                 from = event.rawX to event.rawY
                 upright = null
             }
@@ -149,8 +145,7 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
                 }
             }
         }
-        speeds?.addMovement(still)
-        still.recycle()
+        pace.follow(event)
     }
 
     private fun line(size: Float, strength: Float) = TextView(context).apply {

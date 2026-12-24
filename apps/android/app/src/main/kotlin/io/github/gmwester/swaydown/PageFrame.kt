@@ -115,17 +115,13 @@ class PageFrame(override val activity: Activity, private val page: Page, private
             if (page.window != this@PageFrame || page.moving || page.begins || page.place == null) return
             val black = isBlack()
             if (black && looks < LOOKS) {
-                when (tries++) {
-                    0, 1 -> tell(there = true)
-                    2, 3 -> {
-                        tell(there = false)
-                        postDelayed({ if (page.window == this@PageFrame) tell(there = true) }, LONG_ENOUGH_TO_NOTICE)
-                    }
-                    else -> {
-                        page.session.setActive(false)
-                        postDelayed({ if (page.window == this@PageFrame) page.session.setActive(true) }, LONG_ENOUGH_TO_NOTICE)
-                    }
-                }
+                // The engine must have noticed the one before it hears the other.
+                val away = tries++ < 4
+                if (away) tell(there = false) else page.session.setActive(false)
+                postDelayed({
+                    if (page.window != this@PageFrame) return@postDelayed
+                    if (away) tell(there = true) else page.session.setActive(true)
+                }, LONG_ENOUGH_TO_NOTICE)
             }
             if (looks++ < LOOKS) {
                 postDelayed(this, A_MOMENT)
