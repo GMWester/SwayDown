@@ -4,6 +4,7 @@
 
 import { hear, tell } from '../../../packages/page/src/across.ts';
 import { watchBar, watchFingers, watchPlace } from '../../../packages/page/src/isolated/video-place.ts';
+import type { About } from '../../../packages/page/src/main-world/media.ts';
 import type { FromPage, ToPage } from './messages.ts';
 
 interface Line {
@@ -19,7 +20,9 @@ const room = document.createElement('style');
 function connect(): Line {
   const line = browser.runtime.connectNative('page');
   line.onMessage.addListener((message) => {
-    if (message.kind === 'room') room.textContent = message.height ? `body { padding-bottom: ${message.height}px !important; }` : '';
+    if (message.kind === 'rest') rest();
+    else if (message.kind === 'room') room.textContent = message.height ? `body { padding-bottom: ${message.height}px !important; }` : '';
+    else if (message.kind === 'order') tell('order', message);
     else tell(message.kind, message.kind === 'go' ? message.address : message.on);
   });
   return line;
@@ -28,7 +31,9 @@ function connect(): Line {
 let app = connect();
 // The engine keeps pages for going back to, but not their line to the app.
 addEventListener('pageshow', ({ persisted }) => {
-  if (persisted) app = connect();
+  if (!persisted) return;
+  app = connect();
+  if (about) send({ kind: 'about', ...about });
 });
 
 const send = (message: FromPage) => app.postMessage(message);
@@ -58,7 +63,28 @@ first.observe(document, { childList: true, subtree: true });
 const LONG = 4_000;
 let loading = 0;
 
-for (const kind of ['playing', 'pause', 'ended', 'emptied', 'resize'] as const) {
+/** The video that made a sound last. */
+let heard: HTMLVideoElement | undefined;
+
+/** What the page said last about its video. */
+let about: About | undefined;
+hear<About>('about', (now) => {
+  about = now;
+  send({ kind: 'about', ...now });
+});
+
+/** A video that was brought back does not start by itself. */
+function rest(): void {
+  const starts = ['play', 'playing'] as const;
+  const stop = ({ target }: Event) => {
+    if (!(target instanceof HTMLVideoElement)) return;
+    for (const start of starts) document.removeEventListener(start, stop, true);
+    if (!navigator.userActivation.hasBeenActive) target.pause();
+  };
+  for (const start of starts) document.addEventListener(start, stop, true);
+}
+
+for (const kind of ['playing', 'pause', 'ended', 'emptied', 'resize', 'seeked', 'ratechange', 'durationchange', 'volumechange'] as const) {
   document.addEventListener(
     kind,
     ({ target }) => {
@@ -68,14 +94,28 @@ for (const kind of ['playing', 'pause', 'ended', 'emptied', 'resize'] as const) 
         loading = 0;
         if (took > LONG) send({ kind: 'trouble', what: 'waiting', seconds: Math.round(took / 1000) });
       }
+      const sound = !target.muted && target.volume > 0;
+      const playing = !target.paused && !target.ended;
+      if (playing && sound) heard = target;
+      // Silent previews come and go beside the video somebody watches.
+      if (heard && target !== heard) return;
+      if (kind === 'emptied') {
+        heard = undefined;
+        send({ kind: 'empty' });
+        return;
+      }
       const { totalVideoFrames, droppedVideoFrames } = target.getVideoPlaybackQuality();
       send({
         kind: 'video',
-        playing: !target.paused && !target.ended && kind !== 'emptied',
+        playing,
+        sound,
         width: target.videoWidth,
         height: target.videoHeight,
         drawn: totalVideoFrames,
         dropped: droppedVideoFrames,
+        at: target.currentTime,
+        length: Number.isFinite(target.duration) ? target.duration : null,
+        speed: target.playbackRate,
       });
     },
     true,

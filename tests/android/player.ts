@@ -27,8 +27,8 @@ export function media({ url, headers }: Request): Answer | undefined {
  * The page of one video. In its address: `shape` is wide or tall, `loop` plays it for ever,
  * `next` is the video after it, `gap` lets it come with a page of its own after so many seconds
  * without any video, `times` how often it plays before that, `asks` the seconds until it
- * asks whether somebody is there, and `fill` stretches the picture in full screen, so that its shape
- * leaves no bars.
+ * asks whether somebody is there, `late` the seconds until it starts, `muted` lets it play without
+ * sound, and `fill` stretches the picture in full screen, so that its shape leaves no bars.
  */
 export function player(request: Request): Answer | undefined {
   const { url } = request;
@@ -91,7 +91,9 @@ export function player(request: Request): Answer | undefined {
         navigator.mediaSession.metadata = new MediaMetadata({ title: 'Video ' + set.get('v'), artist: 'A channel' });
         navigator.mediaSession.setActionHandler('nexttrack', set.has('next') ? () => next(set.get('next')) : null);
         video.src = '/' + (set.get('shape') ?? 'wide') + '.webm?' + set.get('v');
-        video.play().catch((error) => seen.push(String(error)));
+        video.muted = set.has('muted');
+        const start = () => video.play().catch((error) => seen.push(String(error)));
+        if (set.has('late')) setTimeout(start, set.get('late') * 1000); else start();
       }
       let round = 0;
       video.addEventListener('ended', () => {

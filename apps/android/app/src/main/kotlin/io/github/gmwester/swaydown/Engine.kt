@@ -62,10 +62,6 @@ class Engine(private val app: SwayDown) {
         switchOff("security.webauth.webauthn")
         // The engine would keep the display on for a video that nobody sees. The window does it instead.
         switchOff("media.video-wakelock")
-        // With this, version 162 may take a video for something nobody can control, for good, when a page
-        // starts it before its length is known. Then there would be nothing on the lock screen and no
-        // sound without the app. YouTube has no use for it.
-        switchOff("dom.audio_session.enabled")
         // Full screen can also be asked for with a movement that never reaches the page.
         switchOff("full-screen-api.allow-trusted-requests-only")
         // Both extensions come with the app. Mozilla does not need to hear of them every day.

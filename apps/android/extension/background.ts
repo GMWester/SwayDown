@@ -36,6 +36,8 @@ async function use({ plainLinks, background, noOpenApp, layer, shorts, subscript
   const inPage = [
     // Before everything else, so that it hears first where the page wants to go.
     ...(layer ? ['layers'] : []),
+    // What the lock screen shows and does.
+    'media',
     ...(plainLinks ? ['clean-share'] : []),
     ...(noOpenApp ? ['no-open-app'] : []),
     ...(background ? ['keep-playing', 'off-screen'] : []),

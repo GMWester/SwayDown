@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { html, pause, phoneTest, shell, until } from './harness.ts';
+import { isLarge } from './fingers.ts';
+import { API, html, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { player, playing } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
 
 const site = ({ url, headers }: Request) => {
@@ -61,3 +63,60 @@ phoneTest('lists to choose from open and take the choice', async (phone) => {
   await phone.tapText('1080p');
   await until(() => phone.page.evaluate(`document.querySelector('#quality').value === 'hd'`), 'the choice');
 }, { site });
+
+/** A link that another app hands to Android. Naming SwayDown stands for the person's choice in Android's settings. */
+const send = (link: string) => shell(`am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${link}' -p ${PACKAGE}`);
+const videos = (request: Request) => player(request) ?? html(`<h1>${request.url.pathname}</h1><script>addEventListener('navigate', ({ detail }) => { history.pushState(null, '', detail.href); document.querySelector('h1').textContent = location.pathname; })</script>`);
+const at = (phone: Phone) => phone.video.evaluate<string>('location.pathname + location.search');
+
+phoneTest('links to YouTube in other apps open where they belong, also those meant for YouTube\'s app', async (phone) => {
+  await send('https://youtu.be/aqz-KE-bpKQ?t=9');
+  await until(async () => (await at(phone)) === '/watch?v=aqz-KE-bpKQ&t=9' && !(await playing(phone)).paused, 'the video');
+  assert.ok(await isLarge(phone));
+  await send('vnd.youtube:dQw4w9WgXcQ');
+  await until(async () => (await at(phone)) === '/watch?v=dQw4w9WgXcQ', 'the other video');
+  await send('https://www.youtube.com/@name');
+  await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/@name'`), 'the channel');
+  assert.equal(await isLarge(phone), false);
+  assert.equal((await playing(phone)).paused, false);
+
+  // SwayDown was not running at all.
+  await shell(`am force-stop ${PACKAGE}`);
+  await send('https://m.youtube.com/watch?v=aqz-KE-bpKQ');
+  await phone.find();
+  await until(async () => (await at(phone)) === '/watch?v=aqz-KE-bpKQ' && (await playing(phone)).played > 0.5, 'the video', 30_000);
+  assert.ok(await isLarge(phone));
+  await shell(`am force-stop ${PACKAGE}`);
+  await send('https://www.youtube.com/@name');
+  await phone.find();
+  await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/@name'`), 'the channel', 30_000);
+}, { site: videos, minutes: 2 });
+
+phoneTest('the way to Android\'s settings for links', async (phone) => {
+  await shell(`am start -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
+  await phone.tapText('Let SwayDown open links');
+  const page = API >= 31 ? 'APP_OPEN_BY_DEFAULT_SETTINGS' : 'APPLICATION_DETAILS_SETTINGS';
+  await until(async () => new RegExp(`START u0.*act=android\\.settings\\.${page}`).test(await shell('logcat -d')), 'the settings');
+}, { site });
+
+/** The ways into its own app, as YouTube's page draws them from its settings. */
+const pushy = () =>
+  html(
+    `<h1>Start</h1><div id="top"></div><div id="menu"></div>
+    <script>
+      const flags = ytcfg.data_.EXPERIMENT_FLAGS;
+      document.querySelector('#top').innerHTML = (ytcfg.data_.SHOW_OPEN_APP_BUTTON ? '<button>Open App</button>' : '') + (flags.mweb_app_upsell_button ? '<button>Open App</button>' : '<button>Sign in</button>');
+      document.querySelector('#menu').innerHTML = '<ytm-menu-item><a>Settings</a></ytm-menu-item><ytm-menu-item><button>Open App</button></ytm-menu-item>';
+    </script>`,
+    `<script>
+      var ytcfg = { d() { return ytcfg.data_ || (ytcfg.data_ = {}); }, get(name) { return ytcfg.d()[name]; }, set(all) { Object.assign(ytcfg.d(), all); }, msgs: { OPEN_APP: 'Open App' } };
+      ytcfg.set({ SHOW_OPEN_APP_BUTTON: true, LOGGED_IN: false, EXPERIMENT_FLAGS: { mweb_app_upsell_button: true, another: true } });
+    </script>`,
+  );
+
+phoneTest('there is no way into YouTube\'s own app, unless that is wanted', async (phone) => {
+  const seen = () => phone.page.evaluate<string[]>(`[...document.querySelectorAll('button, a')].filter((one) => one.checkVisibility()).map((one) => one.textContent)`);
+  assert.deepEqual(await seen(), ['Sign in', 'Settings']);
+  await phone.flick('No "Open App" buttons');
+  assert.deepEqual(await seen(), ['Open App', 'Open App', 'Settings', 'Open App']);
+}, { site: pushy });

@@ -36,6 +36,16 @@ phoneTest('the lock screen shows what plays, and pauses and plays it', async (ph
   assert.deepEqual((await playing(phone)).seen, []);
 }, { site });
 
+phoneTest('the lock screen knows of every video, however quickly it starts', async (phone) => {
+  // Engine 162 overlooks about every second one that starts before its length is known.
+  for (const video of ['one', 'two', 'three', 'four']) {
+    await phone.restart();
+    await watch(phone, `/watch?v=${video}&loop`);
+    await until(async () => (await controls())?.shows.startsWith(`Video ${video}`), 'the lock screen to know the video', 5000);
+    await shows(PLAYING);
+  }
+}, { site, minutes: 2 });
+
 phoneTest('next is there when YouTube has a next video, and only then', async (phone) => {
   await watch(phone, '/watch?v=first&next=second&loop');
   await phone.key('SLEEP');

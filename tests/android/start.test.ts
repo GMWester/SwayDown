@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { API, html, NO_TURNING, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+import { player, playing, watch } from './player.ts';
+import type { Request } from '../stand-in/internet.ts';
 
-const site = ({ url }: { url: URL }) => html(`<h1>${url.pathname}</h1><a id="on" href="/playlist?list=abc">A playlist</a>`);
+const site = ({ url }: Request) => html(`<h1>${url.pathname}</h1><a id="on" href="/playlist?list=abc">A playlist</a>`);
 
 phoneTest('it opens YouTube as Firefox does', async (phone) => {
   assert.equal(await phone.page.address(), 'https://m.youtube.com/');
@@ -71,3 +73,26 @@ phoneTest('leaving it before YouTube is there and coming back does not get it st
     await until(() => phone.requests.some(({ url }) => url.hostname === 'm.youtube.com' && url.pathname === '/'), `YouTube, after leaving at ${moment} ms`);
   }
 }, { site, minutes: 3 });
+
+phoneTest('after Android ended the whole app, the page and the video are there again', async (phone) => {
+  await phone.page.evaluate(`(history.pushState(null, '', '/@below'), void 0)`);
+  await watch(phone, '/watch?v=first&loop');
+  await phone.video.evaluate('void (video.pause(), video.currentTime = 7)');
+  await pause(500);
+  // Only on the page that is left behind does the engine say what was there.
+  await phone.key('HOME');
+  await pause(1500);
+  await shell(`kill -9 $(pidof ${PACKAGE})`);
+  await pause(1500);
+  await phone.open();
+  await phone.find();
+  await until(() => phone.video.evaluate(`document.querySelector('h1')?.textContent === 'first'`), 'the video', 20_000);
+  const address = await phone.video.address();
+  assert.match(address, /\/watch\?v=first&loop(=)?&t=[67]s$/);
+  await until(() => phone.page.evaluate(`location.pathname === '/@below'`), 'the page below');
+  // Nobody expects a sound now.
+  await pause(1000);
+  assert.deepEqual(await phone.video.evaluate('[video.paused, played]'), [true, 0]);
+  await phone.video.evaluate('void video.play()');
+  await until(async () => (await playing(phone)).played > 0.5, 'the video to go on');
+}, { site: (request) => player(request) ?? site(request), minutes: 2 });

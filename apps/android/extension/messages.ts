@@ -1,9 +1,27 @@
 // What SwayDown's part beside the page and the app tell each other. Each page has a line of its own to
 // the app, which so knows which of its two pages is speaking.
 
+import type { About, Order } from '../../../packages/page/src/main-world/media.ts';
+
 /** From a page to the app. */
 export type FromPage =
-  | { kind: 'video'; playing: boolean; width: number; height: number; drawn: number; dropped: number }
+  /** How a video is doing: whether it is to be heard, its picture, and where it is, in seconds. No length means no end. */
+  | {
+      kind: 'video';
+      playing: boolean;
+      sound: boolean;
+      width: number;
+      height: number;
+      drawn: number;
+      dropped: number;
+      at: number;
+      length: number | null;
+      speed: number;
+    }
+  /** There is no video any more, for now. */
+  | { kind: 'empty' }
+  /** What the page says about its video. */
+  | ({ kind: 'about' } & About)
   | { kind: 'fixes'; there: boolean }
   | { kind: 'trouble'; what: 'waiting'; seconds: number }
   | { kind: 'trouble'; what: 'error'; code: number }
@@ -20,6 +38,10 @@ export type FromPage =
 export type ToPage =
   /** Another address, without loading the page anew. */
   | { kind: 'go'; address: string }
+  /** The video on this page is not to start by itself. */
+  | { kind: 'rest' }
+  /** What was pressed on the lock screen, or in the small player. */
+  | ({ kind: 'order' } & Order)
   /** Full screen, and whether the video fills all of it there. */
   | { kind: 'full' | 'fill'; on: boolean }
   /** The next chapter of the video, or this one's start and the one before. */
@@ -36,6 +58,7 @@ export interface Ready {
 export interface Switches {
   kind: 'switches';
   plainLinks: boolean;
+  /** On without anybody looking, and without YouTube asking. */
   background: boolean;
   /** Without the site's buttons for YouTube's own app. */
   noOpenApp: boolean;

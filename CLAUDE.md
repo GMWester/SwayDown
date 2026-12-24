@@ -76,8 +76,17 @@ the last line of `look.yml` lets it look at the real YouTube in the app, with ph
 - After the window is closed news still arrives. Asking a destroyed window anything throws.
 - YouTube asks machines in data centres to prove they are no robots. Real playback, ads and sign-in can
   only be tried at home. Do not try to get around it.
-- Android: the page belongs to the app (`SwayDown.kt`), not to its window. While something plays, the
-  engine takes the page for visible even when the app is not (`stayAwake`). Without a display it makes
+- Android: there are two pages (`Pages.kt`): YouTube, and above it one that only ever shows a video.
+  `layers.ts` runs in both, tells them apart by `/watch` in the address they were loaded with, and hands
+  over what belongs to the other one. `WatchLayer` draws the upper one large, small, floating and in
+  between; the page itself never changes its size for that.
+- Android: YouTube's own page knows double taps, holding, and swiping up and down for full screen. Those
+  stay its own. `Fingers.kt` reads only the rest.
+- Android: engine 162 may take a video for something nobody can control, for good, when a page starts it
+  before its length is known. So the engine's own `MediaSession` is not used: `media.ts` and the
+  extension's `page.ts` tell what plays, and carry out what is pressed on the lock screen.
+- Android: the pages belong to the app (`SwayDown.kt`), not to its window. While something plays, the
+  engine takes its page for visible even when the app is not (`stayAwake`). Without a display it makes
   no calls for new frames, so `off-screen.ts` makes them.
 - Android: anything the engine does for a visible page, it then does in the background too. That is why
   its way of keeping the display on is switched off.

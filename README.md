@@ -49,12 +49,25 @@ SwayDown is not signed with a paid certificate, so each system warns you once.
   by itself. In the portable folder, run `sudo ./allow-protection.sh` once. SwayDown tells you if this
   protection is missing.
 
-## On an Android phone (first test version)
+## On an Android phone (test version)
 
-This version is there to find out whether the difficult parts work on real phones: signing in,
-watching without ads, and sound that goes on when the phone is locked. Real full screen, plain links
-and your subscriptions in the bar at the bottom are in it too. Downloads, swipes, the small player and
-themes are not; they come next.
+What works in it: signing in, watching without ads, sound that goes on when the phone is locked, plain
+links, your subscriptions in the bar at the bottom, and no "Open App" buttons. Downloads, saved videos
+and themes come next.
+
+| On the video | What happens |
+|---|---|
+| Swipe down | It becomes a small player, and you can look for the next one. A tap or a swipe up brings it back, a swipe to the side ends it |
+| Swipe up, or turn the phone | Full screen |
+| Swipe down on the description | Upright full screen |
+| Swipe sideways | To another time |
+| Double tap left or right | Ten seconds back or on |
+| Hold | Double speed |
+| Two fingers, double tap | The next chapter, on the left side the one before |
+| Two fingers apart, in full screen | The video fills the display to every edge |
+
+Leave SwayDown while a video plays, and it goes on in a small window above other apps. You can switch
+that off, and then only the sound goes on.
 
 You need Android 8 or newer and a 64-bit processor, which nearly every phone has. The test version is
 an app of its own, "SwayDown test". Remove it when the real one is there.
@@ -75,7 +88,8 @@ restart, and confirm it a day later.
 **If something does not work**, hold your finger on SwayDown's icon, choose *Details and switches*, and
 then *Copy details*. They say what the app did and when, and nothing about what you watched.
 
-Every addition has a switch on the same page, and so has Shorts in the bar at the bottom.
+Every addition has a switch on the same page, and so has Shorts in the bar at the bottom. There you also
+find the way to let SwayDown open YouTube links from other apps.
 
 ## Good to know
 

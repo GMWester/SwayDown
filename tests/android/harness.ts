@@ -48,6 +48,8 @@ export interface Phone {
   open(): Promise<void>;
   /** Ends the app and starts it again. */
   restart(): Promise<void>;
+  /** Finds the app again after something else has started it. */
+  find(): Promise<void>;
 }
 
 export interface PhoneOptions {
@@ -261,6 +263,10 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     async restart() {
       await shell(`am force-stop ${PACKAGE}`);
       await connect();
+    },
+    async find() {
+      steering?.close();
+      steering = await until(() => Steering.connect(9222), 'the engine to start', 20_000);
     },
   };
 }

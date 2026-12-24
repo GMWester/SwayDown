@@ -36,14 +36,14 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
         addView(title)
         addView(channel)
     }
-    private val pause = button(R.string.pause) { if (sound.playing) sound.media?.pause() else sound.media?.play() }
+    private val pause = button(R.string.pause) { sound.order(if (sound.moving) "pause" else "play") }
     private val close = button(R.string.close) { pages.close() }.apply { setImageResource(R.drawable.close) }
     private val edge = Paint()
     private val done = Paint()
     private val tick = object : Runnable {
         override fun run() {
             invalidate()
-            if (sound.playing && !isInvisible) postDelayed(this, 500)
+            if (sound.moving && !isInvisible) postDelayed(this, 500)
         }
     }
 
@@ -72,8 +72,8 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
     fun tell() {
         title.text = sound.title
         channel.text = sound.channel
-        pause.setImageResource(if (sound.playing) R.drawable.pause else R.drawable.play)
-        pause.contentDescription = context.getString(if (sound.playing) R.string.pause else R.string.play)
+        pause.setImageResource(if (sound.moving) R.drawable.pause else R.drawable.play)
+        pause.contentDescription = context.getString(if (sound.moving) R.string.pause else R.string.play)
         removeCallbacks(tick)
         tick.run()
     }

@@ -94,6 +94,8 @@ class Page(private val app: SwayDown, val role: Role) :
         if (stayAwake) session.setFocused(true)
     }
 
+    private val sound get() = app.player.sounds.getValue(role)
+
     /** Where the page was and what was in it, for bringing it back. */
     private val saved = File(app.filesDir, "page.json")
     private var state: GeckoSession.SessionState? = null
@@ -143,7 +145,6 @@ class Page(private val app: SwayDown, val role: Role) :
         session.contentDelegate = this
         session.permissionDelegate = this
         session.promptDelegate = Prompts { window?.activity }
-        session.mediaSessionDelegate = app.player.sounds.getValue(role)
     }
 
     /** Opens a [link], the page from before when Android had ended the whole app meanwhile, or YouTube's first one. */
@@ -152,7 +153,6 @@ class Page(private val app: SwayDown, val role: Role) :
         if (again && link == null) state = read()
         comeBack(link)
     }
-
 
     /** Opens the page as it was. The engine tells its state only now and then, so the address may be newer. */
     private fun comeBack(address: String?) {
@@ -203,11 +203,21 @@ class Page(private val app: SwayDown, val role: Role) :
         order("fill", on)
     }
 
+    /** The video is to wait until somebody starts it. */
+    fun rest() {
+        line?.postMessage(JSONObject().put("kind", "rest"))
+    }
+
     /** The next chapter of the video, or this one's start and then the one before. */
     fun chapter(next: Boolean) = order("chapter", next)
 
     private fun order(what: String, on: Boolean) {
         line?.postMessage(JSONObject().put("kind", what).put("on", on))
+    }
+
+    /** What was pressed on the lock screen, or in the small player. */
+    fun order(what: String, to: Double?) {
+        line?.postMessage(JSONObject().put("kind", "order").put("what", what).apply { if (to != null) put("to", to) })
     }
 
     /** The page in a state, if there is one. The engine begins with an empty page and tells the state of that, too. */
@@ -329,13 +339,27 @@ class Page(private val app: SwayDown, val role: Role) :
     }
 
     override fun onDisconnect(port: WebExtension.Port) {
-        if (line === port) line = null
+        if (line !== port) return
+        line = null
+        // The page is gone, and its video with it. The next one may bring another.
+        sound.empty()
     }
 
     override fun onPortMessage(message: Any, port: WebExtension.Port) {
+        if (port !== line) return
         val told = message as? JSONObject ?: return
         when (told.optString("kind")) {
-            "video" -> video(told.optBoolean("playing"), told.optInt("width"), told.optInt("height"), told.optInt("drawn"), told.optInt("dropped"))
+            "video" -> {
+                val playing = told.optBoolean("playing")
+                video(playing, told.optInt("width"), told.optInt("height"), told.optInt("drawn"), told.optInt("dropped"))
+                val length = if (told.isNull("length")) null else told.optDouble("length")
+                sound.video(playing, told.optBoolean("sound"), told.optDouble("at", 0.0), length, told.optDouble("speed", 1.0).toFloat())
+            }
+            "empty" -> {
+                moves(false)
+                sound.empty()
+            }
+            "about" -> sound.about(told.optString("title"), told.optString("channel"), if (told.isNull("picture")) null else told.optString("picture"), told.optBoolean("next"), told.optBoolean("previous"))
             "fixes" -> fixes(told.optBoolean("there"))
             "trouble" -> app.diary.note(if (told.optString("what") == "waiting") "The video waited ${told.optInt("seconds")} s for data" else "The video could not go on (error ${told.optInt("code")})")
             "place" -> {
@@ -407,6 +431,7 @@ class Page(private val app: SwayDown, val role: Role) :
         line = null
         drawn(false)
         moves(false)
+        sound.empty()
         if (fullScreen) onFullScreen(session, false)
         if (window != null) comeBack(address)
     }

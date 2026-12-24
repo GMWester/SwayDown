@@ -14,14 +14,13 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
-import org.mozilla.geckoview.GeckoSession
-import org.mozilla.geckoview.MediaSession
 import java.io.ByteArrayOutputStream
 
 /**
- * What the pages play, the way Android's lock screen, headphones and cars know a player. The engine
- * tells what happens in a page and passes orders on to it. Only one page makes a sound: the one that
- * started last.
+ * What the pages play, the way Android's lock screen, headphones and cars know a player. SwayDown's part
+ * beside a page tells what happens there and passes orders on. The engine offers to do that itself, but
+ * version 162 sometimes takes a video for something nobody can control. Only one page makes a sound: the
+ * one that started last.
  */
 @OptIn(UnstableApi::class)
 class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLooper()) {
@@ -48,27 +47,25 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
     /** For what the app itself shows of it. */
     var changed: () -> Unit = {}
 
-    fun pausePage() {
-        current.media?.pause()
-    }
+    fun pausePage() = current.order("pause")
 
     /** Ends what a page plays. The controls go with it, if they were its own. */
     fun quiet(role: Role) {
         val sound = sounds.getValue(role)
-        sound.media?.pause()
+        sound.order("pause")
         if (current === sound) app.stopPlaying()
     }
 
     /** The phone's sound goes to somebody else for a moment, or comes back. */
-    fun interrupt(change: Int) {
-        current.media?.notifySystemAudioFocusChange(change)
-    }
+    fun interrupt(lost: Boolean) = current.interrupt(lost)
 
-    /** What one page plays, as the engine tells it. */
-    inner class Sound(private val role: Role) : MediaSession.Delegate {
-        /** The engine's end, while there is something to control. */
-        var media: MediaSession? = null
+    /** What one page plays, as SwayDown's part beside it tells. */
+    inner class Sound(private val role: Role) {
+        /** Whether its picture moves. It may be silent. */
+        var moving = false
             private set
+
+        /** Whether it is to be heard right now. */
         var playing = false
             private set
         var title: String? = null
@@ -77,108 +74,117 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
             private set
         var picture: ByteArray? = null
             private set
-        var features = 0L
+        var next = false
             private set
+        var previous = false
+            private set
+
+        /** In milliseconds, or unknown for a live broadcast. */
         var length = C.TIME_UNSET
             private set
         var speed = 1f
             private set
         var position: PositionSupplier = PositionSupplier.ZERO
             private set
-        private var latest: MediaSession.Metadata? = null
 
-        override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
-            there(mediaSession)
-            tell()
+        /** The picture that is on its way or there already. */
+        private var wanted: String? = null
+
+        /** Somebody else needs the sound for a moment. */
+        private var interrupted = false
+
+        /** How the video is doing, with times in seconds. */
+        fun video(moving: Boolean, sound: Boolean, at: Double, length: Double?, speed: Float) {
+            // It was closed before it had begun.
+            if (moving && role == Role.WATCH && app.pages.shown == Shown.NONE) return order("pause")
+            this.length = if (length != null && length > 0) (length * 1000).toLong() else C.TIME_UNSET
+            this.speed = if (speed > 0) speed else 1f
+            position = supplier((at * 1000).toLong(), moving)
+            val playing = moving && sound
+            val starts = playing && !this.playing
+            val before = current
+            if (starts) {
+                current = this
+                if (before !== this && before.playing) before.order("pause")
+            }
+            if (current === this) {
+                if (playing) shown = true
+                main.removeCallbacks(quiet)
+            }
+            now(moving, playing)
+            if (starts) app.startedPlaying(role)
         }
 
-        /** To another time, in seconds. */
-        fun seek(to: Double) {
-            media?.seekTo(to, false)
-            position = supplier((to * 1000).toLong(), playing)
-            tell()
-        }
-
-        private fun there(mediaSession: MediaSession) {
-            media = mediaSession
-            if (current !== this) return
-            shown = true
-            main.removeCallbacks(quiet)
-        }
-
-        override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
-            media = null
-            now(playing = false)
+        /** There is no video on the page, for a moment or for good. */
+        fun empty() {
+            now(moving = false, playing = false)
             if (current !== this) return
             main.removeCallbacks(quiet)
             main.postDelayed(quiet, NEXT_VIDEO)
         }
 
-        override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
-            val before = current
-            current = this
-            if (before !== this && before.playing) before.media?.pause()
-            there(mediaSession)
-            now(playing = true)
-            app.startedPlaying(role)
+        /** What the page says about its video. */
+        fun about(title: String, channel: String, address: String?, next: Boolean, previous: Boolean) {
+            this.title = title.ifEmpty { null }
+            this.channel = channel.ifEmpty { null }
+            this.next = next
+            this.previous = previous
+            if (address != wanted) {
+                wanted = address
+                picture = null
+                if (address != null) app.engine.picture(address) { bitmap ->
+                    // The picture of the video before may arrive later than the one of this video.
+                    if (wanted != address) return@picture
+                    picture = ByteArrayOutputStream().apply { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, this) }.toByteArray()
+                    tell()
+                }
+            }
+            tell()
         }
 
-        override fun onPause(session: GeckoSession, mediaSession: MediaSession) = now(playing = false)
+        /** Asks the page for something. Whether it follows, it tells itself. */
+        fun order(what: String, to: Double? = null) {
+            interrupted = false
+            page().order(what, to)
+        }
 
-        override fun onStop(session: GeckoSession, mediaSession: MediaSession) = now(playing = false)
+        /** To another time, in seconds. */
+        fun seek(to: Double) {
+            order("seek", to)
+            position = supplier((to * 1000).toLong(), moving)
+            tell()
+        }
 
-        private fun now(playing: Boolean) {
+        /** The phone's sound goes to somebody else for a moment, or comes back. */
+        fun interrupt(lost: Boolean) {
+            if (lost && playing) {
+                order("pause")
+                interrupted = true
+            } else if (!lost && interrupted) {
+                order("play")
+            }
+        }
+
+        private fun page() = if (role == Role.WATCH) app.pages.watch else app.pages.browse
+
+        private fun now(moving: Boolean, playing: Boolean) {
+            this.moving = moving
             if (this.playing != playing) {
                 app.diary.note(
                     when {
                         playing -> "Playing"
                         current !== this -> "Not playing, for the other page"
-                        order != null -> "Not playing, as ordered from outside"
+                        order != null || interrupted -> "Not playing, as ordered from outside"
                         app.pages.window == null -> "Not playing, stopped by the page while off the display"
                         else -> "Not playing"
                     },
                 )
-                position = supplier(position.get(), playing)
                 this.playing = playing
             }
             if (current === this) {
                 order?.set(null)
                 order = null
             }
-            tell()
-        }
-
-        override fun onMetadata(session: GeckoSession, mediaSession: MediaSession, meta: MediaSession.Metadata) {
-            latest = meta
-            title = meta.title
-            channel = meta.artist
-            val artwork = meta.artwork
-            if (artwork == null) {
-                picture = null
-            } else {
-                artwork.getBitmap(PICTURE).accept({ bitmap ->
-                    // The picture of the video before may arrive later than the one of this video.
-                    if (latest === meta) {
-                        picture = bitmap?.let {
-                            ByteArrayOutputStream().apply { it.compress(Bitmap.CompressFormat.JPEG, 85, this) }.toByteArray()
-                        }
-                        tell()
-                    }
-                }, { if (latest === meta) picture = null })
-            }
-            tell()
-        }
-
-        override fun onFeatures(session: GeckoSession, mediaSession: MediaSession, features: Long) {
-            this.features = features
-            tell()
-        }
-
-        override fun onPositionState(session: GeckoSession, mediaSession: MediaSession, state: MediaSession.PositionState) {
-            // Live broadcasts have no end.
-            length = if (state.duration.isFinite() && state.duration > 0) (state.duration * 1000).toLong() else C.TIME_UNSET
-            speed = if (state.playbackRate > 0) state.playbackRate.toFloat() else 1f
-            position = supplier((state.position * 1000).toLong(), playing)
             tell()
         }
 
@@ -206,7 +212,7 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
             .setIsSeekable(now.length != C.TIME_UNSET)
             .build()
         return State.Builder()
-            .setAvailableCommands(ALWAYS.buildUpon().addIf(COMMAND_SEEK_TO_NEXT, now.features and MediaSession.Feature.NEXT_TRACK != 0L).build())
+            .setAvailableCommands(ALWAYS.buildUpon().addIf(COMMAND_SEEK_TO_NEXT, now.next).build())
             .setPlaybackState(STATE_READY)
             .setPlayWhenReady(now.playing, PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
             .setPlaybackParameters(PlaybackParameters(now.speed))
@@ -216,28 +222,28 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-        val media = current.media ?: return Futures.immediateVoidFuture()
-        if (playWhenReady) media.play() else media.pause()
         app.diary.note(if (playWhenReady) "Play was pressed outside the page" else "Pause was pressed outside the page")
-        return awaitPage()
+        val done = awaitPage()
+        current.order(if (playWhenReady) "play" else "pause")
+        return done
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         val now = current
-        val media = now.media ?: return Futures.immediateVoidFuture()
         when (seekCommand) {
-            COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> media.nextTrack()
+            COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> now.order("next")
             COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ->
                 // As everywhere: first to the start, and from there to the one before.
-                if (now.position.get() > maxSeekToPreviousPosition || now.features and MediaSession.Feature.PREVIOUS_TRACK == 0L) media.seekTo(0.0, false) else media.previousTrack()
+                if (now.position.get() > maxSeekToPreviousPosition || !now.previous) now.seek(0.0) else now.order("previous")
             else -> now.seek(positionMs / 1000.0)
         }
         return Futures.immediateVoidFuture()
     }
 
     override fun handleStop(): ListenableFuture<*> {
+        val done = awaitPage()
         pausePage()
-        return awaitPage()
+        return done
     }
 
     private fun awaitPage(): ListenableFuture<*> {
@@ -253,9 +259,6 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
     private companion object {
         /** Longer than the next video takes to load, also with a poor connection. */
         const val NEXT_VIDEO = 60_000L
-
-        /** Large enough for every lock screen. */
-        const val PICTURE = 640
         val ALWAYS: Player.Commands = Player.Commands.Builder().addAll(
             COMMAND_PLAY_PAUSE,
             COMMAND_STOP,

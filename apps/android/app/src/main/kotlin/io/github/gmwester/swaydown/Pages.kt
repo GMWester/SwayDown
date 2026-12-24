@@ -36,10 +36,14 @@ class Pages(private val app: SwayDown) {
     /** The video that was open when the app was left, for the case that Android ends the app meanwhile. */
     private val open = File(app.filesDir, "video.txt")
 
+    /** That video is back. It waits: Android does not end the app while something plays. */
+    private var resting = false
+
     private fun remember() {
         val video = if (shown == Shown.NONE) null else videoIn(watch.address)
         // Its place in the video goes along, in the way YouTube's own addresses say it.
-        if (video == null) open.delete() else open.writeText("${Regex("&t=[^&]*").replace(video, "")}&t=${sound.position.get() / 1000}s")
+        val time = if (sound.length > 0) "&t=${sound.position.get() / 1000}s" else ""
+        if (video == null) open.delete() else open.writeText(Regex("&t=[^&]*").replace(video, "") + time)
     }
 
     /**
@@ -54,8 +58,12 @@ class Pages(private val app: SwayDown) {
         app.diary.note(if (again) "SwayDown started again, with the page from before" else "SwayDown started")
         val video = link?.let(::videoOf)
         browse.begin(again, link.takeIf { video == null })
-        if (video != null) open(video)
-        else if (again && link == null && open.exists()) open(open.readText())
+        if (video != null) {
+            open(video)
+        } else if (again && link == null && open.exists()) {
+            open(open.readText())
+            resting = true
+        }
     }
 
     /** Opens an address of YouTube on the page it belongs to. */
@@ -66,6 +74,7 @@ class Pages(private val app: SwayDown) {
             if (shown == Shown.LARGE) show(Shown.SMALL)
         } else {
             app.diary.note("A video was opened")
+            resting = false
             watch.go(video)
             show(Shown.LARGE, picture)
         }
@@ -97,6 +106,7 @@ class Pages(private val app: SwayDown) {
     /** A page has been loaded anew and knows nothing yet. */
     fun connected(page: Page) {
         if (page === browse && shown == Shown.SMALL) browse.room(SmallPlayer.HEIGHT)
+        if (page === watch && resting) watch.rest()
         if (app.settings.widens) page.widen(true)
     }
 

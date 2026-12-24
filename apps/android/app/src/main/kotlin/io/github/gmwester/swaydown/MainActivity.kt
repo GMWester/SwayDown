@@ -170,7 +170,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
     // The floating window
 
     private val floats
-        get() = (application as SwayDown).settings[Switch.FLOATING] && pages.shown != Shown.NONE && pages.sound.playing &&
+        get() = (application as SwayDown).settings[Switch.FLOATING] && pages.shown != Shown.NONE && pages.sound.moving &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
     /** What the floating window is to be like. Newer versions of Android open it by themselves when the app is left. */
@@ -203,7 +203,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
         below.isInvisible = now
         layer.bar.isInvisible = now || pages.shown != Shown.SMALL
         // Somebody closed the window instead of coming back.
-        if (!now && lifecycle.currentState == Lifecycle.State.CREATED) pages.sound.media?.pause()
+        if (!now && lifecycle.currentState == Lifecycle.State.CREATED) pages.sound.order("pause")
         layer.requestLayout()
         layer.place()
         ViewCompat.requestApplyInsets(root)
