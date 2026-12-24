@@ -298,9 +298,9 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         super.onPictureInPictureModeChanged(now, changed)
         // Android hears a moment too late of a video that was paused just before the app was left. A still
         // picture is nothing to float, unless it only waits for a call to end.
-        if (now && !pages.sound.moving && !pages.sound.interrupted) {
+        if (now) closed = !pages.sound.moving && !pages.sound.interrupted
+        if (now && closed) {
             (application as SwayDown).diary.note("A paused video does not float")
-            closed = true
             moveTaskToBack(false)
         }
         (application as SwayDown).diary.note(if (now) "The video floats above other apps" else "The video no longer floats")
@@ -312,7 +312,6 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         if (!now) above.makeSure()
         // Somebody closed the window instead of coming back.
         if (!now && lifecycle.currentState == Lifecycle.State.CREATED && !closed) pages.sound.order("pause")
-        if (!now) closed = false
         layer.floated(now)
         ViewCompat.requestApplyInsets(root)
     }
