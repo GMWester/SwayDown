@@ -54,6 +54,22 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
           JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew --no-daemon --console=plain testDebugUnitTest assembleRelease
+      - name: The real app, once its key is there
+        working-directory: apps/android
+        env: { SWAYDOWN_KEY: '${{ secrets.SWAYDOWN_KEY }}' }
+        run: |
+          if [ -z "$SWAYDOWN_KEY" ]; then
+            echo "::notice::There is no key for the real app yet, so only the test app was built. tools/android/make-key.html makes one."
+            exit 0
+          fi
+          export JAVA_HOME=$JAVA_HOME_21_X64 PATH=$JAVA_HOME_21_X64/bin:$PATH
+          ./gradlew --no-daemon --console=plain -Preal assembleRelease
+          mkdir -p ../../release
+          for unsigned in app/build-real/outputs/apk/release/*-unsigned.apk; do
+            ../../tools/android/sign.sh "$unsigned" "../../release/SwayDown-$(basename "$unsigned" | grep -oE 'arm64-v8a|x86_64').apk"
+          done
+      - uses: actions/upload-artifact@v7
+        with: { name: SwayDown-android, path: release/SwayDown-arm64-v8a.apk, if-no-files-found: ignore }
       - run: ls -l apps/android/app/build/outputs/apk/release
       - uses: actions/upload-artifact@v7
         with:

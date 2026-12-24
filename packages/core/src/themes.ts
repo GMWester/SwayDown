@@ -103,6 +103,8 @@ export function youtubeCss(names: ColorNames, palette: Palette): string {
     // Here YouTube writes its colours straight in, without a name.
     `.ytSearchboxComponentInputBox:not(.ytSearchboxComponentInputBoxUnified) { background-color: ${mix(background, boxes, 0.3)} !important; border-color: ${line} !important; box-shadow: none !important; }`,
     `.ytSearchboxComponentInputBoxHasFocus:not(.ytSearchboxComponentInputBoxUnified) { border-color: ${accent} !important; }`,
+    // On its phone page.
+    `.sign-in-header { background-color: ${boxes} !important; }`,
     `.ytSearchboxComponentSearchButton { background-color: ${mix(background, text, 0.09)} !important; border-color: ${line} !important; }`,
     `.ytChipBarViewModelLeftArrowContainer::after { background: linear-gradient(to left, transparent, ${background}) !important; }`,
     `.ytChipBarViewModelRightArrowContainer::before { background: linear-gradient(to right, transparent, ${background}) !important; }`,

@@ -2,14 +2,18 @@ import groovy.json.JsonSlurper
 
 plugins { id("com.android.application") }
 
+/** With -Preal it is the app people keep. Without, it is the test app, which can be installed beside it. */
+val real = providers.gradleProperty("real").isPresent
+// Both can be built one after the other.
+if (real) layout.buildDirectory = file("build-real")
+
 val version = (JsonSlurper().parse(rootProject.file("../../package.json")) as Map<*, *>)["version"] as String
 
 android {
     namespace = "io.github.gmwester.swaydown"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
     defaultConfig {
-        // An app of its own, next to which the real one can be installed later.
-        applicationId = "io.github.gmwester.swaydown.test"
+        applicationId = if (real) "io.github.gmwester.swaydown" else "io.github.gmwester.swaydown.test"
         minSdk = 26
         // Android 17 is stricter about sound in the background with apps made for it.
         targetSdk = 36
@@ -18,7 +22,7 @@ android {
         versionName = version
     }
     signingConfigs {
-        // Anybody can see this key. The real app gets one that is kept secret.
+        // Anybody can see this key. The real app's is kept secret: see tools/android/sign.sh.
         create("test") {
             storeFile = rootProject.file("test.keystore")
             storePassword = "swaydown"
@@ -26,7 +30,8 @@ android {
             keyPassword = "swaydown"
         }
     }
-    buildTypes { release { signingConfig = signingConfigs["test"] } }
+    buildTypes { release { signingConfig = if (real) null else signingConfigs["test"] } }
+    sourceSets["main"].res.directories += "src/named/${if (real) "real" else "test"}"
     // One file per kind of processor: the engine is nearly all of it.
     splits {
         abi {

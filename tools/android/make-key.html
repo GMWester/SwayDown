@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing in here can reach the internet. The key is made in this browser and leaves it only by the owner's hand. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>SwayDown's key</title>
+<style>
+  :root { color-scheme: dark; --ground: #0d3b36; --well: #082f2b; --line: #2d675d; --accent: #8df7cd; --text: #ecfff7; --quiet: #a8cfc3; }
+  body { max-width: 34rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; font: 1.05rem/1.55 system-ui, sans-serif; color: var(--text); background: var(--ground); }
+  h1 { margin: 0 0 0.6rem; font-size: 2rem; line-height: 1.15; }
+  ol { margin: 2rem 0; padding: 0; list-style: none; counter-reset: step; }
+  li { position: relative; padding: 0 0 1.75rem 3rem; counter-increment: step; }
+  li::before { content: counter(step); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; font-weight: 700; color: var(--well); background: var(--accent); }
+  li b { display: block; font-size: 1.15rem; }
+  p { margin: 0.25rem 0 0.75rem; color: var(--quiet); }
+  button { min-height: 2.75rem; margin: 0 0.5rem 0.5rem 0; padding: 0 1.1rem; border: 1px solid var(--line); border-radius: 0.7rem; font: 600 1rem/1 inherit; font-family: inherit; color: var(--text); background: var(--well); }
+  button.main { border-color: transparent; color: var(--well); background: var(--accent); }
+  button:disabled { opacity: 0.45; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  a { color: var(--accent); }
+  code { padding: 0.1rem 0.4rem; border-radius: 0.35rem; background: var(--well); }
+</style>
+<h1>SwayDown's key</h1>
+<p>Android installs an update only when it is signed with the same key as the version before. This page makes that key for you. It works without internet, and nobody else gets to see the key.</p>
+<ol>
+  <li>
+    <b>Make the key</b>
+    <p id="said">It takes a few seconds.</p>
+    <button class="main" id="make">Make the key</button>
+  </li>
+  <li>
+    <b>Save a copy</b>
+    <p>Keep the file where only you can get at it. Without it there can be no more updates should the one on GitHub get lost.</p>
+    <button id="save" disabled>Save a copy</button>
+  </li>
+  <li>
+    <b>Give it to GitHub</b>
+    <p>Copy the key, open <a href="https://github.com/GMWester/SwayDown/settings/secrets/actions/new" target="_blank" rel="noopener">the page for a new secret</a>, write <code>SWAYDOWN_KEY</code> as its name, paste the key below it, and press <i>Add secret</i>. GitHub shows it to nobody again, not even to you.</p>
+    <button id="copy" disabled>Copy the key</button>
+  </li>
+</ol>
+<script>
+  // <key>
+  /** A private key and a certificate for it, both in Base64, with a dot between them. */
+  async function makeKey() {
+    const bytes = (...parts) => Uint8Array.from(parts.flatMap((part) => [...part]));
+    const size = (length) => (length < 128 ? [length] : ((all) => [0x80 | all.length, ...all])(length.toString(16).padStart(length > 0xffff ? 6 : length > 0xff ? 4 : 2, '0').match(/../g).map((two) => parseInt(two, 16))));
+    const part = (tag, ...inside) => { const all = bytes(...inside); return bytes([tag], size(all.length), all); };
+    const list = (...inside) => part(0x30, ...inside);
+    const text = (tag, words) => part(tag, new TextEncoder().encode(words));
+    const SHA256_WITH_RSA = list([0x06, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 11], [0x05, 0]);
+    const name = list(part(0x31, list([0x06, 3, 0x55, 4, 3], text(0x0c, 'SwayDown'))));
+    const time = (year) => text(0x18, `${year}0101000000Z`);
+
+    const { privateKey, publicKey } = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 4096, publicExponent: Uint8Array.of(1, 0, 1), hash: 'SHA-256' }, true, ['sign', 'verify']);
+    const number = crypto.getRandomValues(new Uint8Array(16));
+    // Neither below zero nor with a nought in front.
+    number[0] = (number[0] & 0x3f) | 0x40;
+    const year = new Date().getUTCFullYear();
+    const about = list(part(0x02, number), SHA256_WITH_RSA, name, list(time(year - 1), time(year + 100)), name, new Uint8Array(await crypto.subtle.exportKey('spki', publicKey)));
+    const signature = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, about));
+    const certificate = list(about, SHA256_WITH_RSA, part(0x03, [0], signature));
+    const base64 = (all) => btoa(Array.from(all, (one) => String.fromCharCode(one)).join(''));
+    return `${base64(new Uint8Array(await crypto.subtle.exportKey('pkcs8', privateKey)))}.${base64(certificate)}`;
+  }
+  // </key>
+
+  const [make, save, copy, said] = ['make', 'save', 'copy', 'said'].map((id) => document.getElementById(id));
+  let key = '';
+  make.onclick = async () => {
+    make.disabled = true;
+    said.textContent = 'One moment.';
+    try {
+      key = await makeKey();
+      said.textContent = 'The key is there. Leave this page open until you have done the other two.';
+      save.disabled = copy.disabled = false;
+      save.className = 'main';
+      make.className = '';
+    } catch (problem) {
+      said.textContent = `This browser cannot do it (${problem.message}). Please try another one, on a computer.`;
+      make.disabled = false;
+    }
+  };
+  save.onclick = () => {
+    const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([key], { type: 'text/plain' })), download: 'swaydown-key.txt' });
+    link.click();
+    save.textContent = 'Saved';
+    save.className = '';
+    copy.className = 'main';
+  };
+  copy.onclick = async () => {
+    await navigator.clipboard.writeText(key);
+    copy.textContent = 'Copied';
+  };
+  onbeforeunload = (event) => { if (key && copy.textContent !== 'Copied') event.preventDefault(); };
+</script>
