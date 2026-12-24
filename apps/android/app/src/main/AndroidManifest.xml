@@ -56,9 +56,12 @@
             </intent-filter>
         </activity>
 
+        <!-- By itself among Android's tasks, or it would open inside the floating window. -->
         <activity
             android:name=".DetailsActivity"
-            android:exported="false" />
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=":details" />
 
         <service
             android:name=".PlaybackService"

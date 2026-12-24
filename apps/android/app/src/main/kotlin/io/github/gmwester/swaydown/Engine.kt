@@ -11,6 +11,7 @@ import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
@@ -45,6 +46,7 @@ class Engine(private val app: SwayDown) {
     /** What has to be in its place before YouTube opens. */
     private val missing = mutableSetOf(BESIDE, BLOCKER)
     private var ready = false
+    private var meets = false
 
     /** A switch was turned, and the page does not show it yet. */
     private var turned = false
@@ -187,9 +189,42 @@ class Engine(private val app: SwayDown) {
     }
 
     private fun begin() {
-        ready = true
-        waiting.forEach { it() }
-        waiting.clear()
+        if (meets) return
+        meets = true
+        meet {
+            ready = true
+            waiting.forEach { it() }
+            waiting.clear()
+        }
+    }
+
+    /**
+     * uBlock Origin prepares its fixes for a site when it meets it for the first time, which is too late for
+     * that very page. So it meets YouTube on a tiny file that nobody sees. Without internet, or should this
+     * take long, YouTube opens all the same.
+     */
+    private fun meet(then: () -> Unit) {
+        if (!app.settings[Switch.BLOCKING]) return then()
+        val session = GeckoSession()
+        var over = false
+        val go = Runnable {
+            if (over) return@Runnable
+            over = true
+            session.close()
+            then()
+        }
+        session.progressDelegate = object : GeckoSession.ProgressDelegate {
+            private var there = false
+            override fun onPageStart(session: GeckoSession, url: String) {
+                there = url == TINY
+            }
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (there) main.postDelayed(go, A_MOMENT)
+            }
+        }
+        session.open(runtime)
+        session.loadUri(TINY)
+        main.postDelayed(go, LONG / 2)
     }
 
     private fun switches() = JSONObject()
@@ -220,6 +255,10 @@ class Engine(private val app: SwayDown) {
     private companion object {
         const val BESIDE = "page@swaydown"
         const val BLOCKER = "uBlock0@raymondhill.net"
+        const val TINY = "https://m.youtube.com/robots.txt"
+
+        /** What is prepared for a site is there a moment after its first page. */
+        const val A_MOMENT = 100L
         const val LONG = 6_000L
         const val PATIENCE = 30_000L
     }

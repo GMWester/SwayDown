@@ -78,7 +78,7 @@ phoneTest('turning the phone fills the display with the video, and turning it ba
   await pause(1500);
   assert.equal(await phone.video.evaluate('Boolean(document.fullscreenElement)'), false);
   const spot = await small(phone);
-  assert.ok(await showsVideo(phone, { ...spot, x: spot.x * 0.4 }), 'the small video, sideways');
+  assert.ok(await showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 }), 'the small video, sideways');
 }, { site, unless: NO_TURNING });
 
 phoneTest('a swipe up on the video fills the display', async (phone) => {

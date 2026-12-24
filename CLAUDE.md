@@ -47,11 +47,15 @@ npm run test:phone          the finished Android app on the phone or virtual pho
 `build/media/<target>` (`tools/media/build.sh`, with `ZIG` set) for making videos to play. Integration
 tests also need `node tools/fetch-downloader.mjs <target>`; the app needs `node tools/fetch-lists.mjs`.
 
-`npm run test:phone background` runs single files. A virtual phone without KVM is about fifteen times
+`npm run test:phone real-player` moves YouTube's own page and player in the app with fingers, with a video
+of ours in it. `npm run test:phone background` runs single files. A virtual phone without KVM is about fifteen times
 slower: `PHONE_PATIENCE=12`. `tools/android/start-phone.sh` starts one where there is KVM.
 
 `node apps/android/build.mjs && node tools/look/phone-player.mjs` (with `CHROMIUM` set if Chrome is not
 installed) says whether YouTube's own phone page still does what SwayDown relies on, with a video of ours.
+
+`adb shell dumpsys activity io.github.gmwester.swaydown.test/io.github.gmwester.swaydown.MainActivity`
+says where the app thinks everything is, and how it took the last touch.
 
 GitHub builds all six desktop versions and tries each on a real machine of its kind. It tries the
 Android app on virtual phones with Android 8, 14, 16 and 17, and half an hour in deep sleep. Changing
@@ -93,11 +97,20 @@ the last line of `look.yml` lets it look at the real YouTube in the app, with ph
   no calls for new frames, so `off-screen.ts` makes them.
 - Android: anything the engine does for a visible page, it then does in the background too. That is why
   its way of keeping the display on is switched off.
-- Android: uBlock Origin's fixes come too late for a page when it meets a site for the first time after
-  it started or renewed its lists. `extension/page.ts` notices, and the page is loaded again.
+- Android: uBlock Origin prepares its fixes for a site when it meets it for the first time after it started
+  or renewed its lists, which is too late for that very page. So it meets YouTube on `robots.txt` before
+  YouTube opens (`meet` in `Engine.kt`). Should it be late all the same, `extension/page.ts` notices, and
+  the page is loaded again.
 - Android: between two videos the page may have no player at all. An app that goes quiet then loses its
   place in the foreground and gets it back only on the display, so `PagePlayer` waits a minute.
 - Android: `targetSdk` stays at 36 until sound in the background is proven with 37, which is stricter.
+- Android: the engine keeps two lists of its extensions. Ended between saving the one and the other,
+  during the very first start, it knows them ever after but never starts them. `put` in `Engine.kt` sees
+  that by the missing `baseUrl` and puts them in their place again.
+- Android: AndroidX's `enableEdgeToEdge` goes back to the colours it was given first whenever the phone
+  is turned. `drawBehindBars` does it instead.
+- Android: `DetailsActivity` has a task of its own. In the app's, it would open inside the floating window.
+- YouTube's ways into its own app are told by `nativeAppDeeplinkEndpoint` in its data, in any language.
 - Android: the engine takes a new version of a built-in extension only when its version number differs.
   `apps/android/build.mjs` makes the number from the content.
 - Android: the packaging tool drops folders whose name begins with `_` unless told not to.

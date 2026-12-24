@@ -29,7 +29,7 @@ const RECORD = `(() => {
   JSON.parse = function (...given) { const answer = Reflect.apply(parse, this, given); find(answer, ''); return answer; };
 })()`;
 /** What it noted, and what is to be seen of the app on the page. */
-const SEEN = `[location.href, told, [...document.querySelectorAll('*')].filter((one) => !one.children.length && /youtube app|open app|get the app/i.test(one.textContent) && one.checkVisibility()).map((one) => { let up = one; const path = []; for (; up && up !== document.body; up = up.parentElement) path.push(up.tagName.toLowerCase() + (up.id ? '#' + up.id : '') + (typeof up.className === 'string' && up.className ? '.' + up.className.trim().split(/\\s+/).slice(0, 2).join('.') : '')); return one.textContent.slice(0, 60) + ' < ' + path.join(' < '); })]`;
+const SEEN = `[location.href, typeof told === 'undefined' ? 'loaded anew' : told, [...document.querySelectorAll('*')].filter((one) => !one.children.length && /youtube app|open app|get the app/i.test(one.textContent) && one.checkVisibility()).map((one) => { let up = one; const path = []; for (; up && up !== document.body; up = up.parentElement) path.push(up.tagName.toLowerCase() + (up.id ? '#' + up.id : '') + (typeof up.className === 'string' && up.className ? '.' + up.className.trim().split(/\\s+/).slice(0, 2).join('.') : '')); return one.textContent.slice(0, 60) + ' < ' + path.join(' < '); })]`;
 
 phoneTest('the real YouTube', async (phone) => {
   const step = async (name: string, run: () => Promise<unknown>, code = PAGE, part?: 'page' | 'video', time?: number) => {

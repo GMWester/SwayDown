@@ -83,6 +83,7 @@ phoneTest('pulling out the headphones pauses', async (phone) => {
 phoneTest('a phone call pauses, and the video goes on after it', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
   await phone.key('HOME');
+  await shows(PLAYING);
   await adb('emu', 'gsm', 'call', '5551234');
   try {
     await until(async () => (await progress(phone)) < 0.5, 'the video to stop', 25_000);

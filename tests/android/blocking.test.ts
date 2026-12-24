@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { html, pause, phoneTest, until, type Phone } from './harness.ts';
+import { html, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import type { Request } from '../stand-in/internet.ts';
 
 /** A page that uses its ad data the way YouTube does: at once, in the first script on the page. */
@@ -27,8 +27,7 @@ phoneTest('the very first page after installing is without ads', async (phone) =
   await until(() => asked(phone, 'i.ytimg.com') && asked(phone, 'api/stats/watchtime'), 'the page to be complete');
   assert.ok(!asked(phone, 'doubleclick'));
   assert.ok(!asked(phone, 'api/stats/ads'));
-  // uBlock Origin is late for the first page of a site, which is then loaded once more, before
-  // anybody could have started a video.
+  // Should uBlock Origin be late for it, it is loaded once more, before anybody could have started a video.
   const first = await until(async () => {
     const first = await phone.page.evaluate<string>('window.first');
     return !/adPlacements|playerAds|adSlots/.test(first) && first;
@@ -40,6 +39,20 @@ phoneTest('the very first page after installing is without ads', async (phone) =
   const next = await phone.page.evaluate<string>('window.next()');
   assert.doesNotMatch(next, /adPlacements|adSlots/);
   assert.match(next, /"videoId":"next"/);
+}, { site });
+
+phoneTest('YouTube is loaded only once, because uBlock Origin meets it on a tiny file before', async (phone) => {
+  const loaded = () => phone.requests.filter(({ url }) => url.hostname === 'm.youtube.com' && url.pathname === '/').length;
+  const tiny = () => phone.requests.filter(({ url }) => url.pathname === '/robots.txt').length;
+  await pause(2000);
+  assert.deepEqual([tiny(), loaded()], [1, 1], 'the very first start');
+  await phone.restart();
+  await pause(2000);
+  assert.deepEqual([tiny(), loaded()], [2, 2], 'the next one');
+  assert.doesNotMatch(await shell(`cat /data/data/${PACKAGE}/files/diary.txt`), /was late/);
+  // There is nothing of it to go back to.
+  await phone.key('BACK');
+  await until(async () => !(await shell('dumpsys window | grep mCurrentFocus')).includes('MainActivity'), 'the app to be left');
 }, { site });
 
 phoneTest('switched off, YouTube is as it comes, also after a restart', async (phone) => {

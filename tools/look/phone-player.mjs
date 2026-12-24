@@ -102,6 +102,8 @@ try {
       }, at);
       await page.waitForTimeout(700);
     };
+    const { paused, at } = await state();
+    check('a video that was opened starts by itself', !paused && at > 0.2, { paused, at });
     await play();
     await photo('video');
     const first = await state();

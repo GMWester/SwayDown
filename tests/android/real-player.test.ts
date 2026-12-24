@@ -65,9 +65,8 @@ phoneTest('YouTube\'s own player does everything with fingers that it should', a
     if (!NO_PHOTOS) console.log(`PHOTO ${what.replaceAll(/\W+/g, '-')} ${(await phone.photo()).toString('base64')}`);
   };
   await phone.page.evaluate(`void dispatchEvent(new CustomEvent('navigate', { detail: { href: '/watch?v=first000001' } }))`);
-  await until(() => phone.video.evaluate(`Boolean(document.querySelector('#movie_player video')?.currentSrc && document.querySelector('#movie_player').playVideo)`), 'the player', 30_000);
-  await pause(1500);
-  console.log(`By itself it ${(await state(phone)).paused ? 'waits' : 'plays'}`);
+  await until(() => phone.video.evaluate(`Boolean(document.querySelector('#movie_player video') && document.querySelector('#movie_player').playVideo)`), 'the player', 30_000);
+  await check('a video that was tapped starts by itself', () => until(async () => (await state(phone)).at > 0.3, 'it to start', 6000));
   await play(phone);
   const { x, y, width, height, dots } = await state(phone);
   const on = (across: number, down: number): Spot => ({ x: x + width * across, y: y + height * down });

@@ -7,10 +7,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { html, startInternet, type Request, type Site } from '../stand-in/internet.ts';
+import { displaySize, tapAt } from './glass.ts';
 import { adb, PACKAGE, patience, photo, proof, shell } from './phone.ts';
 import { Steering, type Which } from './steering.ts';
 
-export { html, shell, PACKAGE };
+export { displaySize, html, shell, PACKAGE };
 
 export interface PagePart {
   /** The value of some code in the page. */
@@ -127,8 +128,11 @@ export const FLOATS = /picture_in_picture/.test(await shell('pm list features'))
 
 const focus = () => shell('dumpsys window | grep mCurrentFocus');
 
-/** Width and height of the display when it is upright. A test may have changed them. */
-export const displaySize = async () => (await shell('wm size')).match(/\d+x\d+/g)!.at(-1)!.split('x').map(Number) as [number, number];
+
+const sideways = async () => {
+  const [, width, height] = /cur=(\d+)x(\d+)/.exec(await shell('dumpsys window displays')) ?? [];
+  return Number(width) > Number(height);
+};
 
 /** What crashed of SwayDown. Other apps on the phone are none of its business. */
 const crashLog = async () =>
@@ -176,6 +180,10 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   ].join('; ') + ' || true';
   // The oldest phone drops the line now and then. Doing all of this twice does no harm.
   await shell(ready).catch(() => pause(2000).then(() => shell(ready)));
+  // While an app is going, Android may miss that it is to turn the display back.
+  for (let tries = 0; tries < 5 && !NO_TURNING && (await sideways()); tries += 1) {
+    await shell('settings put system user_rotation 1; sleep 0.5; settings put system user_rotation 0; sleep 1.5');
+  }
   await adb('push', join(folder, 'config.yaml'), `/data/local/tmp/${PACKAGE}-geckoview-config.yaml`);
   // The engine refuses orders that seem to be for another port, so it is the same one here.
   await adb('forward', 'tcp:9222', 'tcp:9222');
@@ -225,7 +233,7 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
       await shell(`input swipe ${width / 2} ${Math.round(height * 0.7)} ${width / 2} ${Math.round(height * 0.35)} 400; sleep 0.4`);
       return undefined;
     }, `"${wanted}" on the display`, timeout * long);
-    await shell(`input tap ${place.x} ${place.y}`);
+    await tapAt(place);
   };
   const turn = async (name: string) => {
     await shell(`am start -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
@@ -240,11 +248,11 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     async touch(selector) {
       // A finger only counts on what has been drawn.
       await steering!.evaluate('Promise.race([new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 100, 0)))), new Promise((done) => setTimeout(done, 1500, 0))])', which);
-      const place = await steering!.evaluate<number[]>(
-        `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [mozInnerScreenX + box.x + box.width / 2, mozInnerScreenY + box.y + box.height / 2].map((one) => Math.round(one * devicePixelRatio)); })()`,
+      const [x, y] = await steering!.evaluate<[number, number]>(
+        `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [mozInnerScreenX + box.x + box.width / 2, mozInnerScreenY + box.y + box.height / 2].map((one) => one * devicePixelRatio); })()`,
         which,
       );
-      await shell(`input tap ${place.join(' ')}`);
+      await tapAt({ x, y });
     },
     address: async () => (await steering!.page(which)).url,
     open: async (address) => {

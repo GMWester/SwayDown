@@ -66,6 +66,27 @@ hear<string>('go', (address) => {
   }, PATIENCE);
 });
 
+/** What of YouTube's player is needed here. */
+interface Player extends HTMLElement {
+  getPlayerState?(): number;
+  playVideo?(): void;
+}
+/** Not begun, and waiting with a picture for a tap. */
+const [UNSTARTED, CUED] = [-1, 5];
+
+// A page that is opened as a whole shows a picture and waits for somebody to tap it. Here somebody has
+// already done that, on the other page.
+if (watches) {
+  const asking = setInterval(() => {
+    const own = document.querySelector<Player>('#movie_player');
+    const state = own?.getPlayerState?.();
+    if (state === undefined || state === UNSTARTED) return;
+    clearInterval(asking);
+    if (state === CUED) own?.playVideo?.();
+  }, 100);
+  setTimeout(() => clearInterval(asking), 30_000);
+}
+
 const player = () => document.querySelector('#player-container-id') ?? document.querySelector('video')?.parentElement;
 
 // Full screen the way YouTube's own button does it. The page listens for the new size.

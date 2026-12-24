@@ -55,12 +55,18 @@ async function share(phone: Phone, box: Box): Promise<number> {
   return green / all;
 }
 
+/** Leaves the app, once Android knows that something plays there. */
+async function leave(phone: Phone): Promise<void> {
+  await pause(1000);
+  await phone.key('HOME');
+}
+
 for (const from of ['large', 'small'] as const) {
   phoneTest(`left while the video is ${from}, it floats, and nothing else of the app does`, async (phone) => {
     await watch(phone, '/watch?v=first&loop');
     if (from === 'small') await shrink(phone);
     await phone.video.evaluate('(gap = 0, window.mark = [innerWidth, innerHeight].join())');
-    await phone.key('HOME');
+    await leave(phone);
     const box = await settled();
     assert.ok(Math.abs(shape(box) - 16 / 9) < 0.08, `its shape is ${JSON.stringify(box)}`);
     // Android shows its own buttons on it for the first few seconds.
@@ -86,7 +92,7 @@ phoneTest('locked, there is only the sound, and closing the window ends the vide
   await phone.key('WAKEUP');
   await shell('wm dismiss-keyguard');
   await phone.open();
-  await phone.key('HOME');
+  await leave(phone);
   const { left, top, right, bottom } = await settled();
   await pause(1000);
   // Dragged to the cross that appears at the bottom. The oldest versions want it over the edge.
@@ -116,7 +122,7 @@ phoneTest('paused, or with the floating window switched off, nothing floats', as
 
 phoneTest('a tall video floats tall, and one without sound floats, too', async (phone) => {
   await watch(phone, '/watch?v=first&loop&shape=tall&muted');
-  await phone.key('HOME');
+  await leave(phone);
   const box = await settled();
   assert.ok(Math.abs(shape(box) - 9 / 16) < 0.08, `its shape is ${JSON.stringify(box)}`);
   assert.equal((await playing(phone)).paused, false);
@@ -124,9 +130,7 @@ phoneTest('a tall video floats tall, and one without sound floats, too', async (
 
 phoneTest('the switches can be reached while a video floats', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
-  // Android has to know that something plays before it lets it float.
-  await pause(1000);
-  await phone.key('HOME');
+  await leave(phone);
   await settled();
   // As from the app's icon.
   await shell(`am start -a android.intent.action.VIEW -f 0x10004000 -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);

@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { isLarge, large, showsVideo, shrink, small, swipe } from './fingers.ts';
+import { tapAt } from './glass.ts';
 import { html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { readPng } from '../packaging/picture.ts';
 import { player, playing, watch } from './player.ts';
@@ -26,7 +27,7 @@ phoneTest('swiped down, the video is small above YouTube\'s bar and plays on', a
   if (!NO_PHOTOS) {
     const spot = await small(phone);
     // Off its middle, where the number is.
-    await until(() => showsVideo(phone, { ...spot, x: spot.x * 0.4 }), 'the video to be in the small player');
+    await until(() => showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 }), 'the video to be in the small player');
     assert.equal(await showsVideo(phone, { x: before.x * 0.5, y: before.y }), false, 'and no longer where it was');
   }
   assert.match(await phone.screen(), /Video one/);
@@ -46,7 +47,7 @@ phoneTest('a tap or a swipe up brings it back', async (phone) => {
   for (const back of ['tap', 'swipe']) {
     await shrink(phone);
     const spot = await small(phone);
-    if (back === 'tap') await shell(`input tap ${Math.round(spot.x)} ${Math.round(spot.y)}`);
+    if (back === 'tap') await tapAt(spot);
     else await swipe(spot, { x: spot.x, y: spot.y * 0.3 });
     await until(() => isLarge(phone), `the video to be large after a ${back}`);
     await pause(600);
@@ -136,8 +137,8 @@ phoneTest('a tall video keeps its shape', async (phone) => {
   await watch(phone, '/watch?v=one&loop&shape=tall');
   await shrink(phone);
   const spot = await small(phone, 9 / 16);
-  assert.ok(await showsVideo(phone, { x: spot.x * 0.4, y: spot.y }), 'the video');
-  assert.equal(await showsVideo(phone, { x: spot.x * 2.6, y: spot.y }), false, 'and nothing of it beside it');
+  assert.ok(await showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 }), 'the video');
+  assert.equal(await showsVideo(phone, { ...spot, x: spot.x + spot.width * 0.8 }), false, 'and nothing of it beside it');
 }, { site, unless: NO_PHOTOS });
 
 phoneTest('a Short with sound quietens the video, and the other way round', async (phone) => {

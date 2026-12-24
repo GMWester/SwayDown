@@ -2,7 +2,7 @@
 
 YouTube as an app of its own, for Windows, macOS and Linux. It is YouTube itself, with your own
 account and YouTube's own features, custom feeds included. An app for Android is being built, and there
-is [a first test version](#on-an-android-phone-first-test-version). SwayDown adds what is usually missing:
+is [a test version](#on-an-android-phone-test-version). SwayDown adds what is usually missing:
 
 - **No ads, no trackers.** It uses the same lists as uBlock Origin and keeps them up to date. Write
   your own rules, or point at anything on the page to hide it for good.
