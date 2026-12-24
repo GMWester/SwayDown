@@ -4,7 +4,8 @@
 import { ipcRenderer, webFrame } from 'electron';
 import type { Settings } from '../../../../packages/core/src/settings.ts';
 import { pageButtons } from '../../../../packages/page/src/isolated/buttons.ts';
-import { pageColors, type PageColors } from '../../../../packages/page/src/isolated/colors.ts';
+import type { PageColors } from '../../../../packages/core/src/appearance.ts';
+import { pageColors } from '../../../../packages/page/src/isolated/colors.ts';
 import { NO_SCROLL_BAR, PLAIN_FULL_SCREEN } from '../../../../packages/page/src/isolated/full-screen.ts';
 import { pickToHide } from '../../../../packages/page/src/isolated/picker.ts';
 import { followPlayback } from '../../../../packages/page/src/isolated/playback.ts';

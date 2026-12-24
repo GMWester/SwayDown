@@ -1,17 +1,19 @@
 // Keeps YouTube's pages and SwayDown's own in the theme somebody picked.
 
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { ownColors, paletteFor, readColorNames, youtubeCss, type ColorNames, type Look, type Palette } from '../../../../packages/core/src/themes.ts';
-import builtIn from '../../../../packages/core/src/youtube-colors.json' with { type: 'json' };
-import type { PageColors } from '../../../../packages/page/src/isolated/colors.ts';
-import { saveJson } from './files.ts';
+import { ownColors, paletteFor, readColorNames, youtubeCss, type ColorNames, type Look, type Palette } from './themes.ts';
+import builtIn from './youtube-colors.json' with { type: 'json' };
 
 /** What is known about the colours of one of YouTube's sites. */
-interface Site {
+export interface Site {
   /** The style sheets that were read, so that each is read only once. */
   sheets: string[];
   names: ColorNames;
+}
+
+/** A theme for one page: whether it is a dark one, and the style rules. */
+export interface PageColors {
+  dark: boolean;
+  css: string;
 }
 
 const MOST_SHEETS = 20;
@@ -19,25 +21,21 @@ const MOST_SHEETS = 20;
 const MOST_NAMES = 1000;
 
 export interface AppearanceOptions {
-  dataFolder: string;
+  /** What was learnt before, by the site's name. */
+  known: Record<string, Site>;
+  save(sites: Record<string, Site>): void;
   look(): Look;
-  fetch(url: string): Promise<Response>;
+  /** The text at an address, or nothing. */
+  fetch(url: string): Promise<string>;
 }
 
 export class Appearance {
   readonly #options: AppearanceOptions;
-  readonly #file: string;
   readonly #sites: Record<string, Site>;
 
   constructor(options: AppearanceOptions) {
     this.#options = options;
-    this.#file = join(options.dataFolder, 'youtube-colors.json');
-    this.#sites = Object.fromEntries(Object.entries(builtIn).map(([host, names]) => [host, { sheets: [], names }]));
-    try {
-      Object.assign(this.#sites, JSON.parse(readFileSync(this.#file, 'utf8')));
-    } catch {
-      // Nothing learnt yet, or nothing usable. It will be learnt again.
-    }
+    this.#sites = { ...Object.fromEntries(Object.entries(builtIn).map(([host, names]) => [host, { sheets: [], names }])), ...options.known };
   }
 
   /** Null leaves YouTube's own look alone. */
@@ -63,7 +61,7 @@ export class Appearance {
     const site = this.#sites[host] ?? { sheets: [], names: {} };
     const unseen = sheets.filter((sheet) => URL.parse(sheet)?.origin === `https://${host}` && !site.sheets.includes(sheet)).slice(0, MOST_SHEETS);
     if (!unseen.length) return false;
-    const texts = await Promise.all(unseen.map((sheet) => this.#options.fetch(sheet).then((answer) => (answer.ok ? answer.text() : ''), () => '')));
+    const texts = await Promise.all(unseen.map((sheet) => this.#options.fetch(sheet).catch(() => '')));
     const found = readColorNames(texts.join('\n'));
     const values = Object.values(found);
     // A sheet without at least a page and a text colour is not where the theme is.
@@ -74,7 +72,7 @@ export class Appearance {
     const names = useful ? { ...known, ...found } : site.names;
     const news = Object.entries(names).some(([name, value]) => site.names[name] !== value);
     this.#sites[host] = { sheets: [...site.sheets, ...unseen].slice(-MOST_SHEETS), names };
-    saveJson(this.#file, this.#sites);
+    this.#options.save(this.#sites);
     return news;
   }
 }

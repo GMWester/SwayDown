@@ -4,11 +4,11 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { app, dialog, ipcMain, net, shell, webContents, type IpcMainEvent } from 'electron';
+import { Appearance } from '../../../../packages/core/src/appearance.ts';
 import { parseYouTubeUrl } from '../../../../packages/core/src/youtube-url.ts';
 import { Downloads } from '../../../../packages/downloads/src/service.ts';
 import { neighbours } from '../../../../packages/downloads/src/shelves.ts';
 import type { AppActions, AppState } from '../shared/contract.ts';
-import { Appearance } from './appearance.ts';
 import { Background, type Order } from './background.ts';
 import { attachBlocker, buildOnThread } from './blocking/attach.ts';
 import { Blocker, listsInUse } from './blocking/blocker.ts';
@@ -19,6 +19,7 @@ import { nodeHost } from './downloads/node-host.ts';
 import { downloaderArchive, downloaderName, toolPaths } from './downloads/processes.ts';
 import { unzip } from './downloads/unzip.ts';
 import { noteErrors } from './errors.ts';
+import { readJson, saveJson } from './files.ts';
 import { MainWindow } from './main-window.ts';
 import { followRightClicks, setApplicationMenu } from './menus.ts';
 import { isSwayPage } from './navigation.ts';
@@ -71,7 +72,16 @@ async function start(place: Extract<DataPlace, { problem?: never }>): Promise<vo
   let main: MainWindow | null = null;
   const session = openYouTubeSession(() => main?.window ?? null);
 
-  const appearance = new Appearance({ dataFolder, look: () => settings.get().look, fetch: (url) => session.fetch(url) });
+  const colorNames = join(dataFolder, 'youtube-colors.json');
+  const appearance = new Appearance({
+    known: readJson(colorNames, {}),
+    save: (sites) => saveJson(colorNames, sites),
+    look: () => settings.get().look,
+    fetch: async (url) => {
+      const answer = await session.fetch(url);
+      return answer.ok ? answer.text() : '';
+    },
+  });
 
   // ---- blocking
 

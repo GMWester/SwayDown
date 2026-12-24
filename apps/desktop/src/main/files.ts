@@ -1,8 +1,17 @@
 // Writing files so that nothing is lost, whatever the disk or a virus scanner does.
 
-import { renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { rename } from 'node:fs/promises';
 import { asText } from '../../../../packages/downloads/src/host.ts';
+
+/** What a file holds, or this instead when there is none, or nothing usable. */
+export function readJson<T>(file: string, instead: T): T {
+  try {
+    return (JSON.parse(readFileSync(file, 'utf8')) as T) ?? instead;
+  } catch {
+    return instead;
+  }
+}
 
 export function saveJson(file: string, value: unknown, swap = renameSync): void {
   saveText(file, asText(value), swap);

@@ -1,9 +1,6 @@
 // Puts a theme on one of YouTube's pages, and keeps YouTube's own light switch in step with it.
 
-export interface PageColors {
-  dark: boolean;
-  css: string;
-}
+import type { PageColors } from '../../../core/src/appearance.ts';
 
 /** `insert` adds style rules that outrank the page's own, and returns what takes them away again. */
 export function pageColors(insert: (css: string) => () => void): (colors: PageColors | null) => void {
