@@ -89,8 +89,15 @@ export const saved = async () => (await shell(`cd ${MOVIES} 2>/dev/null && find 
 /** Presses something in the window by its words, whatever size stands beside them. */
 export async function press(phone: Phone, words: string): Promise<void> {
   const mark = `[...document.querySelectorAll('button:not([role=tab]), label')].find((one) => one.getClientRects().length && one.textContent.trim().replace(/\\s*[\\d.]+ [KMGT]B$/, '') === ${JSON.stringify(words)})`;
-  await until(() => phone.window.evaluate(`Boolean(${mark}?.scrollIntoView({ block: 'center' }) ?? ${mark}) && !${mark}.disabled && (${mark}.id ||= 'pressed-' + Math.random().toString(36).slice(2), true)`), `"${words}" in the window`, 30_000);
-  await phone.window.touch(`#${await phone.window.evaluate<string>(`${mark}.id`)}`);
+  for (let tries = 1; ; tries += 1) {
+    await until(() => phone.window.evaluate(`Boolean(${mark}?.scrollIntoView({ block: 'center' }) ?? ${mark}) && !${mark}.disabled && (${mark}.id ||= 'pressed-' + Math.random().toString(36).slice(2), true)`), `"${words}" in the window`, 30_000);
+    try {
+      return await phone.window.touch(`#${await phone.window.evaluate<string>(`${mark}.id`)}`);
+    } catch (problem) {
+      // News has come in between, and the window was drawn anew.
+      if (tries === 3 || !/null|undefined/.test((problem as Error).message)) throw problem;
+    }
+  }
 }
 export const says = (phone: Phone, words: string | RegExp, timeout = 60_000) =>
   until(() => phone.window.evaluate<string>('document.body.innerText').then((text) => (typeof words === 'string' ? text.includes(words) : words.test(text)) || Promise.reject(new Error(text))), `${words} in the window`, timeout);

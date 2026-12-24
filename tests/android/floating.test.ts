@@ -69,10 +69,15 @@ for (const from of ['large', 'small'] as const) {
     await leave(phone);
     const box = await settled();
     assert.ok(Math.abs(shape(box) - 16 / 9) < 0.08, `its shape is ${JSON.stringify(box)}`);
-    // Android shows its own buttons on it for the first few seconds.
-    await pause(4000);
-    // All but the number in the middle of the stand-in's video.
-    if (!NO_PHOTOS) assert.ok((await share(phone, box)) > 0.85, `${await share(phone, box)} of it is the video`);
+    // Android shows its own buttons on it for the first few seconds. Later it is all video, but for the number in
+    // the middle of the stand-in's.
+    await pause(3000);
+    if (!NO_PHOTOS) {
+      await until(async () => {
+        const now = await share(phone, box);
+        return now > 0.85 || Promise.reject(new Error(`${now} of it is`));
+      }, 'nothing but the video to be in it', 15_000);
+    }
     // The page has kept its size and has not noticed anything.
     assert.deepEqual(await phone.video.evaluate('[window.mark === [innerWidth, innerHeight].join(), seen.length, gap < 1.5, document.hidden]'), [true, 0, true, false]);
     await phone.open();

@@ -91,8 +91,9 @@ class PagePlayer(private val app: SwayDown) : SimpleBasePlayer(Looper.getMainLoo
         /** The picture that is on its way or there already. */
         private var wanted: String? = null
 
-        /** Somebody else needs the sound for a moment. */
-        private var interrupted = false
+        /** Somebody else needs the sound for a moment. After that it goes on by itself. */
+        var interrupted = false
+            private set
 
         /** How the video is doing, with times in seconds. */
         fun video(moving: Boolean, sound: Boolean, at: Double, length: Double?, speed: Float) {

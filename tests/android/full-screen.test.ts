@@ -161,10 +161,17 @@ phoneTest('two fingers apart leave no bars, together they bring them back, and t
   await pinchUntil(0.4, 1.4, false, 'the bars to go');
   await phone.key('BACK');
   await until(() => phone.video.evaluate('!document.fullscreenElement'), 'the page');
+  // The button is only where it seems to be once everything has turned back.
+  await until(upright, 'the display to turn back');
+  await pause(1000);
   await phone.video.evaluate(`document.querySelector('#related').click()`);
   await until(async () => (await playing(phone)).video === 'related', 'the next video');
-  await phone.video.tap('#full');
-  await until(async () => !(await upright()), 'the display to turn');
+  // The page has just moved back into its place, and a tap may land beside the button.
+  await until(async () => {
+    if (await upright()) await phone.video.tap('#full');
+    await pause(1500);
+    return !(await upright());
+  }, 'the display to turn', 20_000);
   await until(async () => !(await bars()), 'the next video to have none');
   await pinchUntil(1.4, 0.4, true, 'the bars to be back');
 }, { site, unless: NO_PHOTOS || NO_TURNING, minutes: 2 });
