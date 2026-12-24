@@ -98,12 +98,13 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
         val now = saved.video
         isVisible = now != null
         if (now == null) return moves()
+        val trouble = saved.trouble?.let { activity.getString(if (saved.gone) R.string.file_gone else R.string.cannot_play) }
         title.text = now.title
-        facts.text = saved.trouble?.let { activity.getString(R.string.cannot_play) } ?: listOfNotNull(now.channel, now.label.ifEmpty { null }).joinToString(", ")
+        facts.text = trouble ?: listOfNotNull(now.channel, now.label.ifEmpty { null }).joinToString(", ")
         list.except = now.id
         list.isVisible = !saved.fullScreen
         video.setFullscreenButtonState(saved.fullScreen)
-        video.setCustomErrorMessage(saved.trouble?.let { activity.getString(R.string.cannot_play) })
+        video.setCustomErrorMessage(trouble)
         // Two fingers apart: no bars, where that takes only a little off the edges.
         val fits = saved.wide == width > height
         video.resizeMode = if (saved.fullScreen && saved.widens && fits) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT

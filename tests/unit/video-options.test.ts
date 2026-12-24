@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readOptions, selectedInfo } from '../../packages/core/src/video-options.ts';
+import { readOptions, selectedInfo, type Prefer } from '../../packages/core/src/video-options.ts';
 import { copyProtected, dubbed, fourK, live, nothing, onlyCombined, short } from '../fixtures/info.ts';
 
 const labels = (list: { label: string }[]) => list.map(({ label }) => label);
@@ -15,7 +15,7 @@ test('lists each quality once, best first', () => {
 });
 
 test('picks the smallest files, or the ones that play everywhere', () => {
-  const picked = (prefer: 'smallest' | 'compatible') =>
+  const picked = (prefer: Prefer) =>
     Object.fromEntries(readOptions(fourK(), prefer).qualities.map(({ label, formatId }) => [label, formatId]));
   assert.deepEqual(
     ['2160p60', '1080p60', '720p', '360p'].map((label) => picked('smallest')[label]),
@@ -25,6 +25,10 @@ test('picks the smallest files, or the ones that play everywhere', () => {
     ['2160p60', '1440p60', '1080p60', '720p60', '360p'].map((label) => picked('compatible')[label]),
     ['315', '308', '299', '298', '134'],
   );
+  // On a phone with nothing built in for AV1.
+  const without = readOptions(fourK(), 'smallest-without-av1').qualities;
+  assert.ok(without.every(({ codec }) => codec !== 'AV1'), JSON.stringify(without.map(({ label, codec }) => [label, codec])));
+  assert.equal(without.find(({ label }) => label === '1080p60')!.codec, 'VP9');
 });
 
 test('names a tall video the way YouTube does', () => {

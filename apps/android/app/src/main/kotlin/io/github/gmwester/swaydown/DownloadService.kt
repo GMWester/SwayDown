@@ -97,6 +97,8 @@ class DownloadService : Service() {
                 before > 0 -> {
                     // One that has not begun yet sees by itself that there is nothing to do.
                     running?.stopSelf()
+                    // There may be one without a service, when Android did not allow that.
+                    notes.cancel(ON_THEIR_WAY)
                     // Whoever looks at the app sees it there.
                     if (busy.saved > 0 && app.pages.window == null) notes.notify(SAVED, saved(app, busy))
                 }

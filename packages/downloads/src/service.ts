@@ -4,7 +4,7 @@ import { defaultChoice, isPossible, rememberChoice } from '../../core/src/choice
 import { netscapeCookies } from '../../core/src/cookies.ts';
 import { explainProblem, problem, type Problem } from '../../core/src/problems.ts';
 import type { Preferences, Settings, SettingsChange } from '../../core/src/settings.ts';
-import { readOptions, type Choice, type RawInfo, type VideoOptions } from '../../core/src/video-options.ts';
+import { readOptions, type Choice, type Prefer, type RawInfo, type VideoOptions } from '../../core/src/video-options.ts';
 import { isEndless, parseYouTubeUrl, playlistUrl, watchUrl } from '../../core/src/youtube-url.ts';
 import { Downloader, DownloadProblem, type Access, type Playlist } from './downloader.ts';
 import { DownloaderUpdates, type Packing, type Version } from './downloader-updates.ts';
@@ -37,6 +37,8 @@ export interface DownloadsOptions {
   };
   /** Where videos go until somebody picks another place. */
   usualFolder: string;
+  /** False where nothing is built in for AV1. A phone without it plays such videos badly, or not at all. */
+  playsAv1?: boolean;
   onChange(): void;
 }
 
@@ -65,7 +67,7 @@ export class Downloads {
     const queue = await DownloadQueue.open({
       host,
       folder: host.join(dataFolder, 'downloads'),
-      settings: () => ({ ...settings.get().downloads, folder: whole.folder }),
+      settings: () => ({ ...settings.get().downloads, folder: whole.folder, prefer: whole.#prefer }),
       update: async () => (await updates.check(true)) === 'updated',
       tools: {
         describe: (url, access) => whole.#describe(url, access),
@@ -95,6 +97,11 @@ export class Downloads {
   }
 
   /** The folder every download goes to. */
+  get #prefer(): Prefer {
+    const { prefer } = this.#options.settings.get().downloads;
+    return prefer === 'smallest' && this.#options.playsAv1 === false ? 'smallest-without-av1' : prefer;
+  }
+
   get folder(): string {
     return this.#folder;
   }
@@ -186,8 +193,8 @@ export class Downloads {
 
   async #lookAtVideo(url: string, playlistId: string | null, access: Access): Promise<Subject> {
     const info = await this.#describe(url, access);
-    const { prefer, last } = this.#options.settings.get().downloads;
-    const options = readOptions(info, prefer);
+    const { last } = this.#options.settings.get().downloads;
+    const options = readOptions(info, this.#prefer);
     refuseImpossible(options);
     return { state: 'video', options, choice: defaultChoice(options, last), usesAccount: Boolean(access.cookies), playlistId };
   }

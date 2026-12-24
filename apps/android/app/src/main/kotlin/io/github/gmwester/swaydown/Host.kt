@@ -1,10 +1,11 @@
 package io.github.gmwester.swaydown
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.MediaCodecList
+import android.media.MediaFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -33,7 +34,7 @@ import java.util.concurrent.TimeUnit
 class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtension.PortDelegate {
     private val main = Handler(Looper.getMainLooper())
     private val workers = Executors.newCachedThreadPool()
-    private val running = ConcurrentHashMap<Int, Running>()
+    private val running = ConcurrentHashMap<Int, Order>()
     private val shelf by lazy { Shelf(app) }
 
     /** The app's own files for downloads. Nothing outside of it is touched from there. */
@@ -50,6 +51,8 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
         val question = message as? JSONObject ?: return
         val id = question.getInt("id")
         fun answer(what: String, value: Any?) = main.post { port.postMessage(JSONObject().put("id", id).put(what, value ?: JSONObject.NULL)) }
+        // Known at once, so that it can be stopped before it has begun.
+        val order = if (question.getString("what") in PROGRAMS) Order().also { running[id] = it } else null
         workers.execute {
             try {
                 when (val what = question.getString("what")) {
@@ -63,7 +66,7 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
                             answer("value", JSONObject().put("code", end.code ?: JSONObject.NULL).put("out", end.out).put("err", end.err).put("stopped", end.stopped))
                             Unit
                         }
-                        running[id] = if (what == "media") app.tools.media(words, end) else app.tools.downloader(question.getString("program"), words, folder, lines, end)
+                        order!!.begin(if (what == "media") app.tools.media(words, end) else app.tools.downloader(question.getString("program"), words, folder, lines, end))
                     }
                     "busy" -> main.post {
                         DownloadService.tell(app, Busy(question.getInt("active"), question.getString("title"), question.getLong("done"), question.getLong("total"), question.getInt("saved")))
@@ -89,8 +92,27 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
                     else -> answer("value", tell(what, question))
                 }
             } catch (problem: Exception) {
+                running.remove(id)
                 answer("error", problem.toString())
             }
+        }
+    }
+
+    /** A program that was asked for, whether it runs already or not. */
+    private class Order : Running {
+        private var program: Running? = null
+        private var stopped = false
+
+        @Synchronized
+        fun begin(new: Running) {
+            program = new
+            if (stopped) new.stop()
+        }
+
+        @Synchronized
+        override fun stop() {
+            stopped = true
+            program?.stop()
         }
     }
 
@@ -98,7 +120,7 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
         fun word(name: String): String = question.getString(name)
         fun file(name: String = "path") = own(word(name))
         return when (what) {
-            "about" -> app.tools.tidy().let { JSONObject() }.put("home", home.path).put("usualFolder", Shelf.USUAL)
+            "about" -> app.tools.tidy().let { JSONObject() }.put("home", home.path).put("usualFolder", Shelf.USUAL).put("playsAv1", playsAv1())
                 .put("downloader", JSONObject().put("path", app.tools.downloader.path).put("version", app.tools.version))
             "read" -> file().takeIf { it.isFile }?.readText()
             "save" -> save(file(), word("text"))
@@ -119,6 +141,11 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
             "picture" -> picture(file())
             else -> throw IllegalArgumentException("Nobody knows what \"$what\" means")
         }
+    }
+
+    /** Whether the phone has a part of its own for AV1. Doing without costs the battery, and Android 8 and 9 cannot. */
+    private fun playsAv1() = Build.VERSION.SDK_INT >= 29 && MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { one ->
+        !one.isEncoder && one.isHardwareAccelerated && MediaFormat.MIMETYPE_VIDEO_AV1 in one.supportedTypes
     }
 
     /** Before Android 10 the person has to allow it once. Whatever they say, [Shelf] finds out. */
@@ -180,12 +207,14 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
         val open = Intent(Intent.ACTION_VIEW).setDataAndType(file.toUri(), "video/x-matroska").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
             activity.startActivity(open)
-        } catch (_: ActivityNotFoundException) {
+        } catch (_: RuntimeException) {
+            // Nothing for it there, or Android does not let it be handed over.
             Toast.makeText(activity, R.string.no_player, Toast.LENGTH_LONG).show()
         }
     }
 
     private companion object {
+        val PROGRAMS = setOf("downloader", "media")
         const val TIMEOUT = 120_000L
 
         /** In dots, about twice what the list shows. */

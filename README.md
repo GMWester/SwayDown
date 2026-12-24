@@ -51,9 +51,9 @@ SwayDown is not signed with a paid certificate, so each system warns you once.
 
 ## On an Android phone (test version)
 
-What works in it: signing in, watching without ads, sound that goes on when the phone is locked, plain
-links, your subscriptions in the bar at the bottom, and no "Open App" buttons. Downloads, saved videos
-and themes come next.
+What works in it: signing in, watching without ads, sound that goes on when the phone is locked,
+downloads without an account, watching what you saved, plain links, your subscriptions in the bar at the
+bottom, and no "Open App" buttons. Themes and custom feeds come next.
 
 | On the video | What happens |
 |---|---|
@@ -68,6 +68,14 @@ and themes come next.
 
 Leave SwayDown while a video plays, and it goes on in a small window above other apps. You can switch
 that off, and then only the sound goes on.
+
+**To save a video**, press the arrow under it, beside a Short, or on a playlist's page. Or hold your finger
+on a thumbnail, or share a link from another app to SwayDown. The finished `.mkv` lies in `Movies/SwayDown`,
+or in the folder you picked, and it stays when you remove SwayDown. Downloads go on while the phone is
+locked. Android allows that for six hours a day; what is left goes on when you open SwayDown again.
+
+**To watch what you saved**, press the arrow beside YouTube's search. Without internet your videos are there
+in YouTube's place. They know the same movements, and remember where you were.
 
 You need Android 8 or newer and a 64-bit processor, which nearly every phone has. The test version is
 an app of its own, "SwayDown test". Remove it when the real one is there.
@@ -141,7 +149,7 @@ npm start
 Use the name of your own system: `win`, `mac` or `linux`, with `x64` or `arm64`. `npm run check` and
 `npm run test:app` run the tests, and `npx electron-builder` makes the installers.
 
-The Android app needs Java 21 and Google's Android SDK:
+The Android app is built on Linux, with Java 21, Google's Android SDK and its NDK:
 
 ```
 npm ci

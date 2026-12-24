@@ -49,6 +49,9 @@ class SavedPlayer(private val app: SwayDown) : Stage, Player.Listener {
     var trouble: String? = null
         private set
 
+    /** Somebody has moved or deleted it. */
+    val gone get() = player.playerError?.errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND
+
     /** The shape of its picture, once that is known. */
     var shape = WIDE
         private set
@@ -126,6 +129,7 @@ class SavedPlayer(private val app: SwayDown) : Stage, Player.Listener {
     override fun onPlayerError(error: PlaybackException) {
         trouble = listOfNotNull(error.errorCodeName, error.cause?.message).joinToString(": ")
         app.diary.note("A saved video could not be played: $trouble")
+        if (gone) app.engine.tell("checkSaved")
         window?.changed()
     }
 

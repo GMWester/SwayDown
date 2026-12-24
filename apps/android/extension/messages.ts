@@ -69,6 +69,8 @@ export type ToBackground =
   | { kind: 'pauseDownloads' }
   /** The notification was pressed. */
   | { kind: 'showDownloads' }
+  /** A saved video was not where it should be. */
+  | { kind: 'checkSaved' }
   /** How far somebody has watched a saved video, in seconds. */
   | { kind: 'watched'; id: string; seconds: number };
 

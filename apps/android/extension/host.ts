@@ -18,6 +18,8 @@ export interface About {
   /** The app's own folder for everything about downloads. */
   home: string;
   usualFolder: string;
+  /** Whether the phone has a part of its own for AV1. */
+  playsAv1: boolean;
   downloader: { path: string; version: string };
 }
 

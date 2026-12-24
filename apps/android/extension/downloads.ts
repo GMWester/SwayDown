@@ -49,7 +49,7 @@ export class SettingsFile {
 
 export async function openDownloads(onChange: () => void): Promise<PhoneDownloads> {
   const host = appHost();
-  const { home, usualFolder, downloader } = await host.about();
+  const { home, usualFolder, downloader, playsAv1 } = await host.about();
   await host.files.makeFolder(home);
   const settings = await SettingsFile.open(host, host.join(home, 'settings.json'));
   const downloads = await Downloads.open({
@@ -60,6 +60,7 @@ export async function openDownloads(onChange: () => void): Promise<PhoneDownload
     packing: { archive: 'yt-dlp', program: '__main__.py', unpack: (archive, folder) => host.unpack(archive, folder) },
     settings,
     usualFolder,
+    playsAv1,
     onChange,
   });
   settings.onChange(() => {

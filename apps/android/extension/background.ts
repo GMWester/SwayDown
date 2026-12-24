@@ -27,6 +27,7 @@ app.onMessage.addListener((message) => {
     case 'stopDownloads': return void downloads.open().then(({ downloads: { queue } }) => queue.cancelAll());
     case 'pauseDownloads': return void downloads.open().then(({ downloads: { queue } }) => queue.rest());
     case 'showDownloads': return void downloads.showDownloads();
+    case 'checkSaved': return void downloads.open().then(({ downloads: { queue } }) => queue.checkFiles());
     case 'watched': return void downloads.open().then(({ downloads: { queue } }) => queue.setPosition(message.id, message.seconds));
   }
   last = last.then(() => use(message)).catch((error) => console.error('SwayDown could not set up its page scripts', error));

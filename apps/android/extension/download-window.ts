@@ -91,7 +91,6 @@ export class DownloadWindow {
   }
 
   #actions({ host, downloads, settings }: PhoneDownloads): PhoneActions {
-    const this_ = this;
     const { queue } = downloads;
     const show = (section: Section) => {
       this.#section = section;
@@ -119,9 +118,9 @@ export class DownloadWindow {
       goOnDownloading: () => queue.goOn(),
       retryDownload: (id, useAccount) => queue.retry(id, useAccount ? { useAccount } : {}),
       forgetDownload: (id) => queue.remove(id),
-      async watchDownload(id) {
+      watchDownload: async (id) => {
         await queue.checkFiles();
-        this_.#tellSaved();
+        this.#tellSaved();
         if (!downloads.find(id)?.missing) await host.watch(id);
       },
       async showDownload(id) {

@@ -110,7 +110,8 @@ export interface Choice {
   subtitles: string[];
 }
 
-export type Prefer = 'smallest' | 'compatible';
+/** What comes first: the smallest, the smallest where nothing is built in for AV1, or what plays everywhere. */
+export type Prefer = 'smallest' | 'smallest-without-av1' | 'compatible';
 
 export function readOptions(info: RawInfo, prefer: Prefer): VideoOptions {
   const real = (info.formats ?? []).filter((format) => format.ext !== 'mhtml' && (has(format.vcodec) || has(format.acodec)));
@@ -148,6 +149,7 @@ export function selectedInfo(info: RawInfo, choice: Choice): RawInfo {
 
 const PICTURE_ORDER: Record<Prefer, readonly VideoQuality['codec'][]> = {
   smallest: ['AV1', 'VP9', 'H.264', 'Other'],
+  'smallest-without-av1': ['VP9', 'H.264', 'AV1', 'Other'],
   compatible: ['H.264', 'VP9', 'AV1', 'Other'],
 };
 
