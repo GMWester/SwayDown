@@ -171,11 +171,13 @@ phoneTest('whoever comes back at once finds everything as it was', async (phone)
     await asBefore(`paused, after ${seconds} s`);
   }
   await shrink(phone);
-  const spot = await small(phone);
   await phone.video.evaluate('video.play()');
   await pause(700);
   await phone.video.evaluate('video.pause()');
   await away(0.3);
-  await until(() => showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 }), 'the small video');
+  await until(async () => {
+    const spot = await small(phone);
+    return showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 });
+  }, 'the small video');
   assert.match(await phone.screen(), /Video one/);
 }, { site, unless: unless || NO_PHOTOS, minutes: 2.5 });

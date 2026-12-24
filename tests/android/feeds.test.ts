@@ -6,7 +6,8 @@ import { html, pause, phoneTest, until, type Phone } from './harness.ts';
 import { player } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
 
-const VIEW = '<meta name="viewport" content="width=device-width">';
+/** Every page tells whether uBlock Origin's fixes were there before anything of its own. */
+const VIEW = '<meta name="viewport" content="width=device-width"><script>fetch(`/told?${window.early}`)</script>';
 /** YouTube's two home pages as far as SwayDown goes by them. */
 const site = (feeds: boolean) => (request: Request) => {
   const { url, headers } = request;
@@ -63,6 +64,9 @@ phoneTest('whoever has custom feeds finds them beside "All", and what is opened 
   await until(() => has(phone, 'sway-feeds'), 'the custom feeds again');
   await tap(phone, 'sway-feeds button');
   await until(() => phone.page.evaluate(`location.href === 'https://m.youtube.com/'`), "YouTube's home page");
+
+  const [pages, told] = [phone.requests.filter(({ url }) => url.pathname === '/@channel').length, phone.requests.filter(({ url }) => url.pathname === '/told').map(({ url }) => url.search)];
+  assert.deepEqual([pages, told.filter((one) => one !== '?true')], [1, []], 'no page needed to be loaded twice');
 }, { site: site(true), minutes: 2.5 });
 
 phoneTest('without custom feeds there is no button', async (phone) => {

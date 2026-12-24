@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { press, settings } from './downloading.ts';
 import { shrink } from './fingers.ts';
-import { html, NO_PHOTOS, PACKAGE, phoneTest, shell, until, type Phone } from './harness.ts';
+import { html, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { player, watch } from './player.ts';
 import { readPng } from '../packaging/picture.ts';
 import type { Request } from '../stand-in/internet.ts';
@@ -83,7 +83,8 @@ phoneTest('own colours change everything at once, and "Same as YouTube" takes th
   await phone.keep('theme-own-window');
 
   // What has been on a page from its beginning goes as well, and it is gone on the page before, too, which the
-  // engine had kept for going back to.
+  // engine had kept for going back to. Android writes down what was picked in a moment, but not at once.
+  await pause(1000);
   await phone.restart();
   await looks(phone, { page: 'rgb(230, 230, 230)', first: '#e6e6e6' });
   await phone.page.open('/another');

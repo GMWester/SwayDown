@@ -14,7 +14,8 @@ async function flip(phone: Phone, name: string): Promise<void> {
 }
 /** Presses the button beside one of the entries. */
 async function open(phone: Phone, name: string): Promise<void> {
-  const button = `[...document.querySelectorAll('.setting')].find((one) => one.querySelector('b')?.textContent === ${JSON.stringify(name)}).querySelector('button')`;
+  const button = `[...document.querySelectorAll('.setting')].find((one) => one.querySelector('b')?.textContent === ${JSON.stringify(name)})?.querySelector('button')`;
+  await until(() => phone.window.evaluate(`Boolean(${button})`), `the button beside "${name}"`);
   await phone.window.evaluate(`(${button}.scrollIntoView({ block: 'center' }), ${button}.id = 'the-button')`);
   await phone.window.touch('#the-button');
 }

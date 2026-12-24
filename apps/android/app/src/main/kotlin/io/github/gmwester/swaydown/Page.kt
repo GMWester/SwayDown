@@ -250,6 +250,7 @@ class Page(private val app: SwayDown, val role: Role) :
     fun back(): Boolean {
         if (!canGoBack) return false
         failed = null
+        leaving = true
         session.goBack()
         return true
     }

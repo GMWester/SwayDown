@@ -303,15 +303,22 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
     /** SwayDown has closed the floating window itself. That says nothing about what the person wants. */
     private var closed = false
 
+    /** A still picture is nothing to float, unless it only waits for a call to end. */
+    private val still get() = !pages.sound.moving && !pages.sound.interrupted
+    private val close = Runnable {
+        // Somebody may be back already.
+        if (!layer.told || !still) return@Runnable
+        (application as SwayDown).diary.note("A paused video does not float")
+        closed = true
+        moveTaskToBack(false)
+    }
+
     override fun onPictureInPictureModeChanged(now: Boolean, changed: Configuration) {
         super.onPictureInPictureModeChanged(now, changed)
-        // Android hears a moment too late of a video that was paused just before the app was left. A still
-        // picture is nothing to float, unless it only waits for a call to end.
-        if (now) closed = !pages.sound.moving && !pages.sound.interrupted
-        if (now && closed) {
-            (application as SwayDown).diary.note("A paused video does not float")
-            moveTaskToBack(false)
-        }
+        if (now) closed = false
+        root.removeCallbacks(close)
+        // Android hears a moment too late of a video that was paused just before the app was left.
+        if (now && still) root.postDelayed(close, SOON)
         (application as SwayDown).diary.note(if (now) "The video floats above other apps" else "The video no longer floats")
         below.isInvisible = now
         saved.buttons(!now && pages.shown == Shown.LARGE)
@@ -387,5 +394,8 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     companion object {
         const val DOWNLOADS = "io.github.gmwester.swaydown.DOWNLOADS"
+
+        /** Long enough for somebody who comes back at once, in milliseconds. */
+        private const val SOON = 700L
     }
 }
