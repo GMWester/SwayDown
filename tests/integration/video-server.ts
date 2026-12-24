@@ -30,6 +30,8 @@ export async function startVideoServer() {
       return void response.writeHead(404).end();
     }
     const start = Number(/^bytes=(\d+)-/.exec(range ?? '')?.[1] ?? 0);
+    // Nothing is left of it, as YouTube's servers put it.
+    if (start >= body.length) return void response.writeHead(416, { 'content-range': `bytes */${body.length}` }).end();
     const part = body.subarray(start);
     response.writeHead(start || range ? 206 : 200, {
       'content-type': 'application/octet-stream',

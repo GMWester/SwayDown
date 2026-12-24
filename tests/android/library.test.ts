@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { answer, choose, MOVIES, press, saved, says, site, songs } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
-import { displaySize, FLOATS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { displaySize, FLOATS, NO_TURNING, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { press as pressOutside } from './player.ts';
 
 /** What the app says of its player and its layer. */
@@ -52,13 +52,16 @@ phoneTest('a saved video plays in the app with the same movements, in every lang
   await until(async () => (await doing()).shown === 'LARGE', 'the large player');
   await pause(600);
 
-  // Up for full screen, down out of it.
-  await swipe({ x: width * 0.3, y: height * 0.2 }, { x: width * 0.3, y: height * 0.06 }, 120);
-  await until(async () => (await doing()).full, 'full screen');
-  await phone.keep('saved-full');
-  await phone.key('BACK');
-  await until(async () => !(await doing()).full, 'the page again');
-  await pause(1500);
+  // Up for full screen, Back out of it.
+  if (!NO_TURNING) {
+    await swipe({ x: width * 0.3, y: height * 0.2 }, { x: width * 0.3, y: height * 0.06 }, 120);
+    await until(async () => (await doing()).full, 'full screen');
+    await pause(1500);
+    await phone.keep('saved-full');
+    await phone.key('BACK');
+    await until(async () => !(await doing()).full, 'the page again');
+    await pause(1500);
+  }
 
   // Another language, in the player's own menu.
   await tapAt({ x: width * 0.5, y: height * 0.15 });

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { answer, asked, choose, inside, MOVIES, OWN, press, saved, says, server, service, share, site, songs } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
-import { API, displaySize, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
+import { API, displaySize, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { playing } from './player.ts';
 
 phoneTest('the button under a video leads to a finished file with everything in it', async (phone) => {
@@ -90,7 +90,7 @@ phoneTest('a link shared from another app opens the window, and a second file wi
     await until(async () => (await asked().catch(() => [])).some(({ address }) => address.endsWith(`v=${video}`)), 'that video to be looked at', 30_000);
     await says(phone, 'Un vídeo doblado');
     await press(phone, 'Download');
-    await says(phone, /1080p, Spanish/);
+    await says(phone, /1080p, \d+ KB/);
     await phone.window.touch('#tab-download');
   }
   await until(async () => (await saved()).length === 2, 'both files', 60_000);
@@ -133,8 +133,20 @@ phoneTest('the notification stops them, and what does not fit is not begun', asy
     await press(phone, 'Download');
     await until(service, 'the service');
     await phone.key('HOME');
-    await shell('cmd statusbar expand-notifications');
-    await phone.tapText(/^stop$/i);
+    // The slim phone has notifications, but shows them nowhere. This is what the button does.
+    if (NO_PHOTOS) await shell(`am startservice -a stop -n ${PACKAGE}/io.github.gmwester.swaydown.DownloadService`);
+    else {
+      // It may close again when the home screen comes, and a quiet notification may be folded up.
+      await until(async () => {
+        await shell('cmd statusbar expand-notifications');
+        await pause(1500);
+        const now = await phone.screen();
+        if (/^stop$/im.test(now)) return true;
+        if (/^expand$/im.test(now)) await phone.tapText(/^expand$/i);
+        return false;
+      }, 'the notification', 30_000);
+      await phone.tapText(/^stop$/i);
+    }
     await until(async () => !(await service()), 'the downloads to stop');
     await shell('cmd statusbar collapse');
   } finally {
@@ -197,7 +209,7 @@ phoneTest('another folder can be picked, for all downloads from then on, and say
   await phone.window.touch('#tab-download');
   await press(phone, 'Download');
   await says(phone, "SwayDown isn't allowed to save in that folder. Choose another one.");
-}, { site, minutes: 4, unless: API < 29 && 'an older window for picking folders' });
+}, { site, minutes: 4, unless: (API < 29 && 'an older window for picking folders') || (NO_PHOTOS && 'this phone has nothing to pick a folder with') });
 
 phoneTest('when Android ends the extensions to save memory, a download goes on by itself', async (phone) => {
   await answer();
@@ -208,11 +220,8 @@ phoneTest('when Android ends the extensions to save memory, a download goes on b
   await until(service, 'the service');
   await phone.key('HOME');
   await pause(1000);
-  // They live in one of the engine's processes, which is named after them only inside.
-  const processes = await shell(`ps -A -o PID,NAME | grep '${PACKAGE}:' | while read id name; do echo "$id $(cat /proc/$id/comm) $name"; done`);
-  const id = /^(\d+) WebExtensions/m.exec(processes)?.[1];
-  assert.ok(id, `no process for extensions among\n${processes}`);
-  await shell(`kill -9 ${id}`);
+  // They live in one of the engine's processes for pages, which do not say what they are for. So all of them go.
+  await shell(`for id in $(ps -A -o PID,NAME | grep '${PACKAGE}:sandboxed_tab' | sed 's/^ *//; s/ .*//'); do kill -9 $id; done`);
   await pause(500);
   assert.deepEqual(await saved(), []);
   await until(async () => (await saved()).length === 1, 'the file', 60_000);

@@ -46,6 +46,8 @@ export async function answer(answers: Record<string, unknown> = {}, { asks = fal
   await adb('push', folder, '/data/local/tmp/downloader');
   const to = `${OWN}/downloads/downloader/2099.1.1`;
   await shell(`mkdir -p ${to} && cp /data/local/tmp/downloader/* ${to}/ && chown -R $(stat -c %u:%g ${OWN}) ${OWN}/downloads && restorecon -R ${OWN}/downloads; content delete --uri content://media/external/video/media --where "_data LIKE '%/SwayDown/%'"; rm -rf ${MOVIES}`);
+  // Before Android 10 every app has a view of its own of the person's files, and does not see at once what is gone.
+  if (API < 29) await shell('echo 2 > /proc/sys/vm/drop_caches');
   const right = API >= 33 ? 'POST_NOTIFICATIONS' : API < 29 ? 'WRITE_EXTERNAL_STORAGE' : null;
   if (right && !asks) await shell(`pm grant ${PACKAGE} android.permission.${right}`);
 }
@@ -87,7 +89,7 @@ export const saved = async () => (await shell(`cd ${MOVIES} 2>/dev/null && find 
 
 /** Presses something in the window by its words, whatever size stands beside them. */
 export async function press(phone: Phone, words: string): Promise<void> {
-  const mark = `[...document.querySelectorAll('button:not([role=tab]), label')].find((one) => one.getClientRects().length && one.textContent.trim().replace(/\\s*[\\d.]+ [KMG]B$/, '') === ${JSON.stringify(words)})`;
+  const mark = `[...document.querySelectorAll('button:not([role=tab]), label')].find((one) => one.getClientRects().length && one.textContent.trim().replace(/\\s*[\\d.]+ [KMGT]B$/, '') === ${JSON.stringify(words)})`;
   await until(() => phone.window.evaluate(`Boolean(${mark}?.scrollIntoView({ block: 'center' }) ?? ${mark}) && !${mark}.disabled && (${mark}.id ||= 'pressed-' + Math.random().toString(36).slice(2), true)`), `"${words}" in the window`, 30_000);
   await phone.window.touch(`#${await phone.window.evaluate<string>(`${mark}.id`)}`);
 }

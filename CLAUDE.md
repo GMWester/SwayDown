@@ -109,7 +109,10 @@ the last line of `look.yml` lets it look at the real YouTube in the app, with ph
   engine takes its page for visible even when the app is not (`stayAwake`). Without a display it makes
   no calls for new frames, so `off-screen.ts` makes them.
 - Android: the engine puts a page to sleep and wakes it by the place it draws on. The upper page's stays when
-  the window goes, so `tell` in `PageFrame.kt` says it by hand. Without that a paused video comes back black.
+  the window goes, so `tell` in `PageFrame.kt` says it by hand. After floating, a page that nothing moves on is
+  black until it is asked for a new picture (`makeSure`).
+- Android: the engine starts extensions that Android has ended only when somebody looks at the app. While
+  downloads are on their way, `Host.bringBack` does it.
 - Android: the app keeps the theme and its colours (`Settings.look`, `Settings.colors`), because it needs them
   before the extension runs. The extension works them out and tells it.
 - YouTube's phone page gets one style sheet, light or dark, by a cookie. Its colour names are the desktop

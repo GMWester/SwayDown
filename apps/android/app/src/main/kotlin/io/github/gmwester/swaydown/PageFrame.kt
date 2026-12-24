@@ -97,54 +97,47 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     }
 
     /**
-     * Once more, as soon as the lower page can be drawn on again, a moment after the window has come. A video
-     * that moves renews its picture by itself.
+     * Sees to it for a while that the page is there again, after the window has come back or has stopped
+     * floating. A page that nothing moves on is not drawn anew by itself, and may be all black then.
      */
-    fun drawAgain() {
+    fun makeSure() {
         removeCallbacks(look)
-        // A video that is just beginning would be stopped by that, and draws its page in any case.
-        if (page.moving || page.begins || page.place == null) return
-        looks = LOOKS
-        tell(there = false)
-        tell(there = true)
+        looks = 0
+        tries = 0
         postDelayed(look, A_MOMENT)
     }
 
-    /** The engine misses that now and then, and leaves everything black. Then it is woken in other ways, too. */
     private var looks = 0
+    private var tries = 0
     private val look = object : Runnable {
         override fun run() {
-            // A page that is only just opening is black by nature.
-            if (page.window != this@PageFrame || page.moving || page.begins) return
-            val tried = LOOKS - looks
-            if (!isBlack() || looks == 0) {
-                if (tried > 0) (activity.application as SwayDown).diary.note(if (isBlack()) "The page stayed black" else "The page was black, and is back after $tried tries")
-                return
-            }
-            looks--
-            when (tried) {
-                0, 1 -> {
-                    tell(there = false)
-                    tell(there = true)
-                }
-                2, 3 -> {
-                    page.session.setActive(false)
-                    postDelayed({ if (page.window == this@PageFrame) page.session.setActive(true) }, 60)
-                }
-                else -> {
-                    // A new place to draw on.
-                    val place = indexOfChild(view)
-                    removeView(view)
-                    addView(view, place, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            // One that is only just opening is black by nature, and a video that moves renews its picture by itself.
+            if (page.window != this@PageFrame || page.moving || page.begins || page.place == null) return
+            val black = isBlack()
+            if (black && looks < LOOKS) {
+                when (tries++) {
+                    0, 1 -> tell(there = true)
+                    2, 3 -> {
+                        tell(there = false)
+                        postDelayed({ if (page.window == this@PageFrame) tell(there = true) }, LONG_ENOUGH_TO_NOTICE)
+                    }
+                    else -> {
+                        page.session.setActive(false)
+                        postDelayed({ if (page.window == this@PageFrame) page.session.setActive(true) }, LONG_ENOUGH_TO_NOTICE)
+                    }
                 }
             }
-            postDelayed(this, A_MOMENT)
+            if (looks++ < LOOKS) {
+                postDelayed(this, A_MOMENT)
+            } else if (tries > 0) {
+                (activity.application as SwayDown).diary.note(if (black) "The page stayed black" else "The page was black, and is back after $tries tries")
+            }
         }
     }
 
     /** Whether there is nothing at all to be seen of the page. A dark one is not quite black, and has words on it. */
     private fun isBlack(): Boolean {
-        val small = (view.getChildAt(0) as? TextureView)?.getBitmap(24, 48) ?: return false
+        val small = (view.getChildAt(0) as? TextureView)?.getBitmap(48, 96) ?: return false
         val dots = IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }
         small.recycle()
         return dots.all { it and 0xffffff == 0 }
@@ -256,7 +249,8 @@ class PageFrame(override val activity: Activity, private val page: Page, private
 
     private companion object {
         const val LONG_ENOUGH = 5_000L
-        const val A_MOMENT = 400L
-        const val LOOKS = 6
+        const val A_MOMENT = 300L
+        const val LOOKS = 7
+        const val LONG_ENOUGH_TO_NOTICE = 120L
     }
 }

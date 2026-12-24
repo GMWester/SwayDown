@@ -113,29 +113,41 @@ class Shelf(private val app: SwayDown) {
         val file = newMovie(wish)
         orElse({ resolver.delete(file, null, null) }) {
             copy(from, file)
-            resolver.update(file, ContentValues().apply { put(MediaColumns.IS_PENDING, 0) }, null, null)
+            val shown = named(wish.name) { name ->
+                val change = ContentValues().apply {
+                    put(MediaColumns.IS_PENDING, 0)
+                    if (name != wish.name) put(MediaColumns.DISPLAY_NAME, name)
+                }
+                resolver.update(file, change, null, null)
+            }
+            if (shown == 0) throw IOException("The video was gone before it was finished")
         }
         return file
     }
 
-    /**
-     * Android gives it another name by itself when there is a file with this one. It only fails when that was
-     * another app's, or SwayDown's before it was installed anew, and was deleted without Android noticing.
-     */
     @RequiresApi(29)
-    private fun newMovie(wish: Wish): Uri {
-        val name = wish.name.removeSuffix(ENDING)
+    private fun newMovie(wish: Wish): Uri = named(wish.name) { name ->
+        val about = ContentValues().apply {
+            put(MediaColumns.DISPLAY_NAME, name)
+            put(MediaColumns.MIME_TYPE, MKV)
+            put(MediaColumns.RELATIVE_PATH, listOfNotNull(USUAL, wish.subfolder).joinToString("/"))
+            // Nobody else sees it until it is whole.
+            put(MediaColumns.IS_PENDING, 1)
+        }
+        resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), about)
+    }
+
+    /**
+     * Android gives a video another name by itself when there is a file with this one. It only fails when that
+     * was another app's, or SwayDown's before it was installed anew, and was deleted without Android noticing.
+     * Some versions say so when the video is made, others when it is to be seen.
+     */
+    private fun <Result : Any> named(name: String, attempt: (String) -> Result?): Result {
+        val stem = name.removeSuffix(ENDING)
         var trouble: Exception? = null
         for (turn in 1..TURNS) {
-            val about = ContentValues().apply {
-                put(MediaColumns.DISPLAY_NAME, if (turn == 1) wish.name else "$name ($turn)$ENDING")
-                put(MediaColumns.MIME_TYPE, MKV)
-                put(MediaColumns.RELATIVE_PATH, listOfNotNull(USUAL, wish.subfolder).joinToString("/"))
-                // Nobody else sees it until it is whole.
-                put(MediaColumns.IS_PENDING, 1)
-            }
             try {
-                resolver.insert(MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), about)?.let { return it }
+                attempt(if (turn == 1) name else "$stem ($turn)$ENDING")?.let { return it }
             } catch (problem: Exception) {
                 trouble = problem
             }
@@ -147,7 +159,7 @@ class Shelf(private val app: SwayDown) {
     private fun toMoviesByPath(from: File, wish: Wish): Uri {
         @Suppress("DEPRECATION")
         val folder = listOfNotNull(Environment.getExternalStorageDirectory(), USUAL, wish.subfolder).joinToString("/").let(::File)
-        folder.mkdirs()
+        if (!folder.isDirectory && !folder.mkdirs()) throw IOException("EACCES: the folder could not be made")
         val name = wish.name.removeSuffix(ENDING)
         val file = generateSequence(1) { it + 1 }.map { File(folder, if (it == 1) wish.name else "$name ($it)$ENDING") }.first { it.createNewFile() }
         orElse({ file.delete() }) { from.copyTo(file, overwrite = true, BLOCK) }

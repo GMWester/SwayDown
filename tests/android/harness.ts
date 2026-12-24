@@ -105,6 +105,8 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
       const lines = log.split('\n').filter((line) => /START u0|[IE] Gecko {3}:|AndroidRuntime: [^V]|MediaSession|MediaKey|MediaButton|InputDispatcher.*(key|Key)|GeckoConsole.*([aA]ddon|XPI|[eE]xtension|swaydown|ublock)/.test(line) || (/Activity(Task)?Manager/.test(line) && line.includes(PACKAGE)));
       const states = [
         shell(`cat /data/data/${PACKAGE}/files/diary.txt`),
+        // The list of downloads, with what went wrong with each.
+        shell(`cat /data/data/${PACKAGE}/files/downloads/downloads/downloads.json 2>/dev/null | grep -E '"(title|state|message|detail|interrupted)"' | head -60 || true`),
         focus(),
         shell(`dumpsys input_method | grep -oE '(mInputShown|mShowRequested|mServedView|mCurMethodId|mIsInputViewShown)=[^ ]*' | sort -u`),
         shell(`dumpsys media_session | grep -iE -A2 'media button session is|audio playback'`),
@@ -119,16 +121,13 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
       const down = log.split('\n').findIndex((line) => /FATAL EXCEPTION IN SYSTEM PROCESS|WATCHDOG KILLING/.test(line));
       if (down >= 0) console.log(['Android itself went down:', ...log.split('\n').slice(down, down + 14)].join('\n'));
       console.log(`The first thing that went wrong: ${(error as Error).message.split('\n')[0]}`);
+      console.log(await phoneItself());
       console.log([`--- ${name}`, await crashLog(), ...lines.slice(-24), ...(await Promise.all(states))].join('\n'));
       console.log(`PHOTO ${name.replaceAll(/\W+/g, '-')} ${(await photo()).toString('base64')}`);
       throw error;
     } finally {
       // Whatever goes wrong with one of them, the others have to be put away, or the next test finds them still there.
-      for (const close of closing.reverse()) await Promise.resolve().then(close).catch(async (problem: Error) => {
-        // What Android itself says, should it be the reason.
-        const said = await adb('logcat', '-b', 'all', '-d').catch(() => '');
-        console.log([`Afterwards: ${problem.message}`, ...said.split('\n').filter((line) => /Watchdog|FATAL|am_crash|am_anr|system_server|tombstone|lowmemorykiller|DEBUG  /.test(line)).slice(-40).map((line) => line.slice(0, 260))].join('\n'));
-      });
+      for (const close of closing.reverse()) await Promise.resolve().then(close).catch(async (problem: Error) => console.log(`Afterwards: ${problem.message}\n${await phoneItself()}`));
     }
   });
 }
@@ -147,6 +146,21 @@ const sideways = async () => {
 /** What crashed of SwayDown. Other apps on the phone are none of its business. */
 const crashLog = async () =>
   (await adb('logcat', '-b', 'crash', '-d').catch(() => '')).split(/(?=.*(?:FATAL EXCEPTION|\*\*\* \*\*\*))/).filter((one) => one.includes(PACKAGE)).join('').split('\n').filter((line) => /FATAL|Exception|Error|signal|>>>|Abort message|#0\d pc|\bat io\.github|Caused/.test(line)).slice(0, 30).join('\n');
+
+/** How the virtual phone itself is doing: now and then a part of it crashes or gets stuck, and takes the rest with it. */
+async function phoneItself(): Promise<string> {
+  const log = await adb('logcat', '-b', 'all', '-d').catch(() => '');
+  const crashed = log.split('\n').filter((line) => (/ Watchdog *:|Fatal signal|>>> .* <<<|Abort message|EXCEPTION IN SYSTEM|init *: .*Service '(surfaceflinger|zygote|media)|lowmemorykiller: Kill|killinfo/.test(line)) && !/screencap|app_process|RuntimeInit/.test(line));
+  const ask = (command: string) => shell(`timeout 8 sh -c '${command}'`).catch((problem: Error) => problem.message.split('\n')[0]!);
+  return [
+    'The phone itself:',
+    ...crashed.slice(-90).map((line) => line.slice(0, 220)),
+    // Waiting for something that does not come.
+    `stuck: ${await ask('ps -A -o PID,STAT,WCHAN,NAME | grep -E "^ *[0-9]+ D"')}`,
+    `the person's folder: ${await ask('ls /sdcard/Movies | head -5')}`,
+    `room and memory: ${await ask('df -h /data | tail -1; head -3 /proc/meminfo')}`,
+  ].join('\n');
+}
 
 /** Whatever has to be put away afterwards goes on the list, also when the start does not work out. */
 async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise<Phone> {
