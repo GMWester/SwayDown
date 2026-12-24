@@ -5,7 +5,7 @@ name: Build
 on:
   push:
     # These do not go into the desktop app.
-    paths-ignore: ['docs/**', README.md, CLAUDE.md, 'apps/android/**', 'tests/android/**', 'tools/android/**', tools/fetch-ublock.mjs, .github/workflows/android.yml, .github/workflows/look.yml]
+    paths-ignore: ['docs/**', README.md, CLAUDE.md, 'apps/android/**', 'tests/android/**', 'tools/android/**', tools/fetch-ublock.mjs, .github/workflows/android.yml, .github/workflows/look.yml, tools/release.sh, .github/workflows/release.yml]
   workflow_dispatch:
 
 # This repository names its commits with SHA-256, which actions/checkout understands from v6.0.3.

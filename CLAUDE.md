@@ -74,6 +74,10 @@ GitHub builds all six desktop versions and tries each on a real machine of its k
 Android app on virtual phones with Android 8, 14, 16 and 17, and half an hour in deep sleep. Changing
 the last line of `look.yml` lets it look at the real YouTube in the app, with photos in the log.
 
+A tag like `v1.0.0` publishes the Windows app and the Android app (`release.yml`, `tools/release.sh`): the very files
+that the runs for that commit have built and tried, both of which must be green. The words are in `docs/releases/`.
+Tags and releases only when the owner asks for them.
+
 ## Things that are not obvious
 
 - TypeScript is only stripped, not compiled: no enums, no parameter properties, imports end in `.ts`.
