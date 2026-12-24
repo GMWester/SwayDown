@@ -98,7 +98,7 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
         fun word(name: String): String = question.getString(name)
         fun file(name: String = "path") = own(word(name))
         return when (what) {
-            "about" -> JSONObject().put("home", home.path).put("usualFolder", Shelf.USUAL)
+            "about" -> app.tools.tidy().let { JSONObject() }.put("home", home.path).put("usualFolder", Shelf.USUAL)
                 .put("downloader", JSONObject().put("path", app.tools.downloader.path).put("version", app.tools.version))
             "read" -> file().takeIf { it.isFile }?.readText()
             "save" -> save(file(), word("text"))

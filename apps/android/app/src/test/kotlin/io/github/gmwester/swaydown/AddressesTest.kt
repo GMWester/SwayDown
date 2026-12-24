@@ -73,4 +73,14 @@ class AddressesTest {
     fun `links that leave YouTube go straight to where they point`() {
         for (case in cases.getValue("external")) assertEquals(case["target"], externalTarget(case.getValue("link")))
     }
+
+    @Test
+    fun `a link to share has the video or the playlist in it and nothing else`() {
+        val video = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+        assertEquals(video, plainLink("https://m.youtube.com/watch?v=aqz-KE-bpKQ&pp=ygUE&list=PLx&index=2"))
+        assertEquals(video, plainLink("https://youtu.be/aqz-KE-bpKQ?si=tracker"))
+        assertEquals(video, plainLink("https://m.youtube.com/shorts/aqz-KE-bpKQ?feature=share"))
+        assertEquals("https://www.youtube.com/playlist?list=PLav47_x-", plainLink("https://m.youtube.com/playlist?list=PLav47_x-&si=tracker"))
+        for (other in listOf("https://m.youtube.com/@channel", "https://example.com/watch?v=aqz-KE-bpKQ", "https://m.youtube.com/watch?v=a%20b", "about:blank")) assertEquals(null, plainLink(other))
+    }
 }

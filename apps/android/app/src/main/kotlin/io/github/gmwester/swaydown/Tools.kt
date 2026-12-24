@@ -39,11 +39,8 @@ class Tools(private val app: SwayDown) {
         File(app.filesDir, "programs/$installed")
     }
 
-    /** The downloader that came with the app. */
-    val downloader: File by lazy {
-        prepare()
-        File(home, "downloader/__main__.py")
-    }
+    /** The downloader that came with the app. It is there once something has been run. */
+    val downloader get() = File(home, "downloader/__main__.py")
     val version: String by lazy { JSONObject(app.assets.open("programs/versions.json").reader().use { it.readText() }).getString("downloader") }
     private val certificates get() = File(home, "certificates.pem")
 
@@ -96,6 +93,7 @@ class Tools(private val app: SwayDown) {
     }
 
     /** Removes what older versions of the app have left. */
+    @Synchronized
     fun tidy() {
         for (old in File(app.filesDir, "programs").listFiles().orEmpty()) if (old != home) old.deleteRecursively()
     }

@@ -7,8 +7,8 @@ import { openDownloads, type PhoneDownloads } from './downloads.ts';
 import type { SavedVideo } from './host.ts';
 import type { FromWindow, PhoneActions, PhoneState, Section, ToWindow } from './window-messages.ts';
 
-/** News comes many times a second while something is on its way. */
-const AT_MOST_EVERY = 150;
+/** News comes many times a second while something is on its way, each time with the whole list. */
+const AT_MOST_EVERY = 300;
 /** For the notification that is far too often. */
 const NOTE_AT_MOST_EVERY = 1000;
 const A_MOMENT = 3000;
@@ -38,7 +38,6 @@ export class DownloadWindow {
     this.#phone ??= openDownloads(() => {
       this.#tell();
       this.#note();
-      this.#tellSaved();
     }).then(async (phone) => {
       this.#ready = phone;
       this.#folder = await phone.host.nameOf(phone.downloads.folder);
@@ -221,7 +220,9 @@ export class DownloadWindow {
     if (!this.#ready || this.#telling !== undefined) return;
     this.#telling = setTimeout(() => {
       this.#telling = undefined;
-      if (!this.#ready || !this.#lines.size) return;
+      if (!this.#ready) return;
+      this.#tellSaved();
+      if (!this.#lines.size) return;
       const state = this.#state(this.#ready);
       for (const line of this.#lines) line.postMessage({ state });
     }, AT_MOST_EVERY);
