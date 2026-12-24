@@ -1,6 +1,4 @@
-# Looks at the real YouTube in the finished Android app and puts photos of it into the log, and whether
-# YouTube's page still understands SwayDown's scripts. It runs when this file changes. Machines in data
-# centres are shown other things than people.
+# For a while: why the details do not open on Android 8.
 name: Look
 on:
   push:
@@ -9,85 +7,63 @@ permissions:
   contents: read
   actions: read
 jobs:
-  page:
-    name: YouTube's own page with a video of ours
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - run: node apps/android/build.mjs && node tools/look/phone-player.mjs
-
-  look:
-    name: Android 14, the real YouTube
+  probe:
+    name: Probe, Android ${{ matrix.version }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { version: 8, image: system-images;android-26;default;x86_64 }
+          - { version: 14, image: system-images;android-34;default;x86_64 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - name: Take the newest finished app
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          runs() { gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" -q ".workflow_runs[] | $1"; }
-          finished() { [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts" -q '[.artifacts[] | select(.name == "for-virtual-phones")] | length')" = 1 ]; }
-          # When this very version is being built, it is worth the wait.
-          own=$(runs "select(.head_sha == \"$GITHUB_SHA\") | .id")
-          for _ in $(seq 60); do [ -z "$own" ] || finished "$own" && break; sleep 5; done
-          run=$(runs .id | while read -r id; do finished "$id" && { echo "$id"; break; }; done)
-          echo "From run $run"
-          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
-      - name: Start the phone
-        run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
-      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs real.test real-pages
-  player:
-    name: YouTube's own player in the app
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - name: Take the newest finished app
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          runs() { gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" -q ".workflow_runs[] | $1"; }
-          finished() { [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts" -q '[.artifacts[] | select(.name == "for-virtual-phones")] | length')" = 1 ]; }
-          # When this very version is being built, it is worth the wait.
-          own=$(runs "select(.head_sha == \"$GITHUB_SHA\") | .id")
-          for _ in $(seq 60); do [ -z "$own" ] || finished "$own" && break; sleep 5; done
-          run=$(runs .id | while read -r id; do finished "$id" && { echo "$id"; break; }; done)
-          echo "From run $run"
-          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
-      - name: Start the phone
-        run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
-      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs real-player
-
-  update:
-    name: Installed over the test app of 23 December
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - name: Take the newest finished app
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: |
-          runs() { gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" -q ".workflow_runs[] | $1"; }
-          finished() { [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts" -q '[.artifacts[] | select(.name == "for-virtual-phones")] | length')" = 1 ]; }
-          # When this very version is being built, it is worth the wait.
-          own=$(runs "select(.head_sha == \"$GITHUB_SHA\") | .id")
-          for _ in $(seq 60); do [ -z "$own" ] || finished "$own" && break; sleep 5; done
-          run=$(runs .id | while read -r id; do finished "$id" && { echo "$id"; break; }; done)
-          echo "From run $run"
-          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
-      - name: Take the version from before
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh run download 51445056924 --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir build/before
-      - name: Start the phone
-        run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
-      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" PHONE_OLD_APK=$(ls build/before/*.apk) node tests/android/run.mjs update
-# 36
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh run download 51595403722 --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
+      - run: tools/android/start-phone.sh "${{ matrix.image }}"
+      - run: |
+          cat > tests/android/probe.test.ts <<'PROBE'
+          import { phoneTest, html, pause, shell, until, PACKAGE } from './harness.ts';
+          import { settings } from './downloading.ts';
+          import { tapAt } from './glass.ts';
+          const site = () => html('<h1>Start</h1>', '<meta name="viewport" content="width=device-width">');
+          const button = (name) => `[...document.querySelectorAll('.setting')].find((one) => one.querySelector('b')?.textContent === ${JSON.stringify(name)})?.querySelector('button')`;
+          const listen = `(() => { window.heard = []; for (const type of ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'click', 'contextmenu']) addEventListener(type, (event) => { const at = event.changedTouches?.[0] ?? event; heard.push([type, event.target.tagName + '.' + event.target.className, event.target.textContent?.slice(0, 20), Math.round(at.clientX), Math.round(at.clientY)].join(' ')); }, true); })()`;
+          async function probe(phone, name, what) {
+            await until(() => phone.window.evaluate(`Boolean(${button(name)})`), name);
+            await phone.window.evaluate(`(() => { ${button(name)}.scrollIntoView({ block: 'center' }); })()`);
+            await pause(1500);
+            await phone.window.evaluate(listen);
+            const where = await phone.window.evaluate(`(() => { const box = ${button(name)}.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height, screenX: mozInnerScreenX, screenY: mozInnerScreenY, dots: devicePixelRatio, inner: [innerWidth, innerHeight], scroll: [scrollX, scrollY, document.scrollingElement.scrollHeight], visual: [visualViewport.scale, visualViewport.offsetTop, visualViewport.height] }; })()`);
+            console.log(`PROBE ${what}, ${name}: ${JSON.stringify(where)}`);
+            const spot = { x: (where.screenX + where.x + where.width / 2) * where.dots, y: (where.screenY + where.y + where.height / 2) * where.dots };
+            console.log(`PROBE finger at ${JSON.stringify(spot)}`);
+            await tapAt(spot);
+            await pause(1500);
+            console.log(`PROBE heard: ${JSON.stringify(await phone.window.evaluate('window.heard').catch((error) => error.message))}`);
+            console.log(`PROBE in front: ${(await shell("dumpsys window | grep mCurrentFocus")).trim()}`);
+            const dump = await shell('uiautomator dump /data/local/tmp/d.xml > /dev/null; cat /data/local/tmp/d.xml');
+            console.log(`PROBE views: ${[...dump.matchAll(/class="([^"]*)"[^>]*bounds="([^"]*)"/g)].map(([, name, box]) => name.split('.').at(-1) + ' ' + box).slice(0, 40).join('; ')}`);
+            console.log(`PROBE started: ${(await shell("logcat -d | grep 'START u0' | tail -3")).trim()}`);
+          }
+          phoneTest('without the visit', async (phone) => {
+            await settings(phone);
+            await probe(phone, 'Links and details', 'without the visit');
+            await phone.keep('without');
+          }, { site, minutes: 2 });
+          phoneTest('with the visit', async (phone) => {
+            await settings(phone);
+            await probe(phone, 'uBlock Origin', 'first');
+            await pause(1500);
+            console.log(`PROBE address: ${await phone.window.address()}`);
+            await phone.key('BACK');
+            await settings(phone);
+            await probe(phone, 'Links and details', 'after the visit');
+            await phone.keep('with');
+          }, { site, minutes: 2 });
+          PROBE
+          PHONE_PHOTOS=yes PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs probe
+# 37
