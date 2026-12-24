@@ -167,7 +167,10 @@ export const playing = (phone: Phone): Promise<Playing> => phone.video.evaluate<
 /** Opens a video the way YouTube's page does when one is tapped, and waits until it plays. */
 export async function watch(phone: Phone, address: string): Promise<void> {
   await phone.page.evaluate(`void dispatchEvent(new CustomEvent('navigate', { detail: { href: ${JSON.stringify(address)} } }))`);
-  await until(async () => (await playing(phone)).played > 0.5, 'the video to play', 20_000);
+  await until(async () => {
+    const now = await playing(phone);
+    return now.played > 0.5 || Promise.reject(new Error(JSON.stringify(now)));
+  }, 'the video to play', 20_000);
 }
 
 /** Leaves only the sound when the app is left, as on a phone without floating windows. */

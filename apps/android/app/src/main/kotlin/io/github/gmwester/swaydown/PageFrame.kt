@@ -101,10 +101,15 @@ class PageFrame(override val activity: Activity, private val page: Page, private
      */
     fun drawAgain() {
         if (page.moving) return
-        tell(there = false)
-        tell(there = true)
         looks = LOOKS
         removeCallbacks(look)
+        // A video that is just beginning would be stopped by that, and draws its page in any case.
+        if (page.begins) {
+            postDelayed(look, LONG_ENOUGH)
+            return
+        }
+        tell(there = false)
+        tell(there = true)
         postDelayed(look, A_MOMENT)
     }
 
