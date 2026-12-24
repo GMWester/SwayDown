@@ -28,6 +28,7 @@ Everything can be switched off in Settings.
 | A Windows PC with a Snapdragon processor | `win-arm64-installer.exe` |
 | Windows, but you don't want to install anything | `portable.zip` |
 | An Android phone or tablet | `android.apk`, and see [below](#on-an-android-phone) |
+| Android on an Intel or AMD processor, as in some Chromebooks | `android-x86_64.apk` |
 
 **Mac and Linux:** the newest version is on the [Build page](https://github.com/GMWester/SwayDown/actions/workflows/build.yml).
 Open the topmost run with a green tick, scroll down to Artifacts, and pick yours. GitHub asks you to

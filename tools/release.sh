@@ -38,18 +38,23 @@ rm -f "$out"/*.blockmap
 
 if [ "$wanted" = newest ]; then phone=$(run_of android.yml '^Build$' 1); else phone=$(run_of android.yml . 25); fi
 echo "Android from run $phone"
-if take "$phone" SwayDown-android; then
-  apk="$out/SwayDown-$version-android.apk"
-  mv "$out"/SwayDown-arm64-v8a.apk "$apk"
+if take "$phone" SwayDown-android && take "$phone" SwayDown-android-x86_64; then
+  mv "$out/SwayDown-arm64-v8a.apk" "$out/SwayDown-$version-android.apk"
+  mv "$out/SwayDown-x86_64.apk" "$out/SwayDown-$version-android-x86_64.apk"
   tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -1)
-  about=$("$tools/aapt2" dump badging "$apk")
-  grep "^package" <<<"$about" | cut -d' ' -f1-4
-  grep -q "^package: name='io.github.gmwester.swaydown' .*versionName='$version'" <<<"$about"
-  signed=$("$tools/apksigner" verify --print-certs "$apk")
-  mine=$(grep -oE '[0-9a-f]{64}' <<<"$signed" | sed -n 1p)
-  test_key=0e7f4825f971d718e46795a5b661b8f96f085a87979e2f112ab1ae8e5ed7b89e
-  [ "$mine" != "$test_key" ] || { echo "::error::That is the key of the test app, which everybody has"; exit 1; }
-  echo "Signed with the key $mine"
+  for apk in "$out"/*.apk; do
+    about=$("$tools/aapt2" dump badging "$apk")
+    grep "^package" <<<"$about" | cut -d' ' -f1-4
+    grep "^native-code" <<<"$about"
+    grep -q "^package: name='io.github.gmwester.swaydown' .*versionName='$version'" <<<"$about"
+    signed=$("$tools/apksigner" verify --print-certs "$apk")
+    key=$(grep -oE '[0-9a-f]{64}' <<<"$signed" | sed -n 1p)
+    test_key=0e7f4825f971d718e46795a5b661b8f96f085a87979e2f112ab1ae8e5ed7b89e
+    [ "$key" != "$test_key" ] || { echo "::error::That is the key of the test app, which everybody has"; exit 1; }
+    [ "${before:-$key}" = "$key" ] || { echo "::error::The two have different keys"; exit 1; }
+    before=$key
+    echo "Signed with the key $key"
+  done
 elif [ "$wanted" = newest ]; then
   echo "::notice::The real Android app is not there yet. It needs the secret SWAYDOWN_KEY."
 else
@@ -58,7 +63,7 @@ fi
 
 ls -l "$out"
 expected="SwayDown-$version-win-arm64-installer.exe SwayDown-$version-win-arm64-portable.zip SwayDown-$version-win-x64-installer.exe SwayDown-$version-win-x64-portable.zip"
-[ "$wanted" = newest ] || expected="SwayDown-$version-android.apk $expected"
+[ "$wanted" = newest ] || expected="SwayDown-$version-android.apk SwayDown-$version-android-x86_64.apk $expected"
 # With the newest, the version may have been another one.
 [ "$wanted" = newest ] || diff <(ls "$out") <(tr ' ' '\n' <<<"$expected" | sort)
 (cd "$out" && sha256sum *)
