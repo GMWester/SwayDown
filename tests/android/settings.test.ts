@@ -1,7 +1,7 @@
 // The settings in SwayDown's window: everything that can be switched off, and what the app is made of.
 
 import assert from 'node:assert/strict';
-import { says } from './downloading.ts';
+import { says, settings } from './downloading.ts';
 import { html, PACKAGE, phoneTest, shell, until, type Phone } from './harness.ts';
 
 const site = () => html('<h1>Start</h1>', '<meta name="viewport" content="width=device-width">');
@@ -16,9 +16,7 @@ const isOn = (phone: Phone, name: string) =>
   phone.window.evaluate<boolean>(`[...document.querySelectorAll('label.setting')].find((one) => one.querySelector('b')?.textContent === ${JSON.stringify(name)}).querySelector('input').checked`);
 
 phoneTest('every switch is in the window, counts at once and everywhere, and the app says what it is made of', async (phone) => {
-  await shell(`am start -a io.github.gmwester.swaydown.DOWNLOADS -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
-  await says(phone, 'No downloads yet');
-  await phone.window.touch('#tab-settings');
+  await settings(phone);
   for (const name of ['Block ads and trackers', 'Keep playing', 'Plain links', 'Small player', 'Download button', 'No "Open App" buttons', 'Shorts', 'Subscriptions']) {
     await says(phone, name);
     assert.equal(await isOn(phone, name), true, name);

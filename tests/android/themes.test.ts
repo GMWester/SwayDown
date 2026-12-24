@@ -1,7 +1,7 @@
 // The themes: on both of YouTube's pages from their first moment, and on everything around them.
 
 import assert from 'node:assert/strict';
-import { press, says } from './downloading.ts';
+import { press, settings } from './downloading.ts';
 import { shrink } from './fingers.ts';
 import { html, NO_PHOTOS, PACKAGE, phoneTest, shell, until, type Phone } from './harness.ts';
 import { player, watch } from './player.ts';
@@ -34,9 +34,7 @@ const PLAIN = { page: 'rgb(255, 255, 255)', box: 'rgb(255, 255, 255)', text: 'rg
 
 /** Picks a theme in the settings of SwayDown's window. */
 async function pick(phone: Phone, name: string): Promise<void> {
-  await shell(`am start -a io.github.gmwester.swaydown.DOWNLOADS -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
-  await says(phone, 'No downloads yet');
-  await phone.window.touch('#tab-settings');
+  await settings(phone);
   await press(phone, name);
 }
 /** The colour of the display at a place, given in shares of it. */

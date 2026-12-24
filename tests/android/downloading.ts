@@ -117,3 +117,10 @@ export async function songs(phone: Phone, many: number): Promise<void> {
   await share('https://www.youtube.com/playlist?list=PLsongs');
   await says(phone, 'Songs: for the road');
 }
+
+/** Opens the settings in SwayDown's window. */
+export async function settings(phone: Phone): Promise<void> {
+  await shell(`am start -a io.github.gmwester.swaydown.DOWNLOADS -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+  await says(phone, 'No downloads yet');
+  await phone.window.touch('#tab-settings');
+}

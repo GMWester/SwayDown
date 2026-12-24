@@ -2,7 +2,7 @@
 // what it found instead of judging: YouTube shows machines in data centres other things than people.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { inside, MOVIES, press, saved, share } from './downloading.ts';
+import { inside, MOVIES, press, saved, settings, share } from './downloading.ts';
 import { PACKAGE, pause, phoneTest, shell, type Phone } from './harness.ts';
 
 mkdirSync('build/photos', { recursive: true });
@@ -102,3 +102,24 @@ phoneTest('the real downloader asks the real YouTube', async (phone) => {
   }
   await shell('wm size reset; wm density reset');
 }, { real: true, minutes: 8 });
+
+phoneTest('the real YouTube in the themes', async (phone) => {
+  await shell('wm size 540x1170; wm density 210');
+  for (const theme of ['Black', 'Dark gray', 'Your own colours']) {
+    const name = theme.toLowerCase().replaceAll(' ', '-');
+    await settings(phone);
+    await press(phone, theme);
+    await look(phone, `${name}-window`, 'document.title', 'page', 1500);
+    await phone.key('BACK');
+    await phone.page.open('/results?search_query=big+buck+bunny');
+    // YouTube's own light and dark gray, which should be nowhere any more.
+    await look(phone, `${name}-search`, `(() => { const left = new Map(); for (const one of document.querySelectorAll('*')) { const { width, height } = one.getBoundingClientRect(); const color = getComputedStyle(one).backgroundColor; if (width > 60 && height > 20 && one.checkVisibility() && /^rgb\\((15, 15, 15|33, 33, 33|40, 40, 40|255, 255, 255|242, 242, 242)\\)$/.test(color)) left.set(one.localName + '.' + [...one.classList].slice(0, 2).join('.') + ' ' + color, 1); } return [getComputedStyle(document.body).backgroundColor, matchMedia('(prefers-color-scheme: dark)').matches, ...left.keys()]; })()`);
+    await phone.page.touch('a[href*="/watch"]').catch((error: Error) => console.log(`STEP ${name}-watch: ${error.message}`));
+    await look(phone, `${name}-watch`, 'getComputedStyle(document.body).backgroundColor', 'video');
+    await phone.key('BACK');
+    await look(phone, `${name}-small`, 'getComputedStyle(document.body).backgroundColor', 'page', 1500);
+    await phone.tapText('Close', 5000).catch(() => {});
+  }
+  await shell('wm size reset; wm density reset');
+}, { real: true, minutes: 8 });
+

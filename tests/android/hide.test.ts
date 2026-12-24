@@ -1,9 +1,9 @@
 // Pointing at something on YouTube to hide it for good.
 
 import assert from 'node:assert/strict';
-import { press, says } from './downloading.ts';
+import { press, settings } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
-import { html, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { html, pause, phoneTest, until, type Phone } from './harness.ts';
 
 const SHELF = '<div id="shelf" style="height: 120px; background: #ccc">A shelf</div>';
 const site = () => html(`<h1>Start</h1>${SHELF}<p><a id="link" href="/@channel" style="display: block; height: 80px">A channel</a></p>`, '<meta name="viewport" content="width=device-width">');
@@ -18,11 +18,6 @@ async function choose(phone: Phone, words: string): Promise<void> {
   await tapAt(await place(phone, button(words)));
 }
 const isThere = (phone: Phone, what = '#shelf') => phone.page.evaluate<boolean>(`document.querySelector('${what}').getClientRects().length > 0`);
-async function settings(phone: Phone): Promise<void> {
-  await shell(`am start -a io.github.gmwester.swaydown.DOWNLOADS -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
-  await says(phone, 'No downloads yet');
-  await phone.window.touch('#tab-settings');
-}
 
 phoneTest('what somebody points at is gone for good, until they want it back', async (phone) => {
   await settings(phone);
