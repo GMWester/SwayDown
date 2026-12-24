@@ -101,22 +101,29 @@ async function gather(to) {
   renameSync(next, to);
 }
 
+/** From Google's mirror of Maven Central, which itself turns away machines that share an address with many others. */
 function maven(what) {
-  return `https://repo1.maven.org/maven2/com/chaquo/python/target/${PYTHON}/target-${PYTHON}-${what}.zip`;
+  return `https://maven-central.storage-download.googleapis.com/maven2/com/chaquo/python/target/${PYTHON}/target-${PYTHON}-${what}.zip`;
 }
 
 async function part(name) {
   const [address, sum] = PARTS[name];
   const path = join(cache, `${sum.slice(0, 12)}-${name}`);
   if (existsSync(path)) return path;
-  const response = await fetch(address);
-  if (!response.ok) throw new Error(`${address}: ${response.status}`);
-  const body = Buffer.from(await response.arrayBuffer());
+  const body = await get(address);
   const found = createHash('sha256').update(body).digest('hex');
   if (found !== sum) throw new Error(`${name} is not what it should be: ${found}`);
   writeFileSync(`${path}.next`, body);
   renameSync(`${path}.next`, path);
   return path;
+}
+
+async function get(address, tries = 4) {
+  const response = await fetch(address).catch((error) => ({ ok: false, status: String(error) }));
+  if (response.ok) return Buffer.from(await response.arrayBuffer());
+  if (tries <= 1) throw new Error(`${address}: ${response.status}`);
+  await new Promise((done) => setTimeout(done, 15_000));
+  return get(address, tries - 1);
 }
 
 async function unpacked(name) {
