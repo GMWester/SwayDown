@@ -283,10 +283,20 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     async touch(selector) {
       // A finger only counts on what has been drawn.
       await steering!.evaluate('Promise.race([new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 100, 0)))), new Promise((done) => setTimeout(done, 1500, 0))])', which);
-      const [x, y] = await steering!.evaluate<[number, number]>(
-        `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [mozInnerScreenX + box.x + box.width / 2, mozInnerScreenY + box.y + box.height / 2].map((one) => one * devicePixelRatio); })()`,
-        which,
-      );
+      const place = () =>
+        steering!.evaluate<[number, number]>(
+          `(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [mozInnerScreenX + box.x + box.width / 2, mozInnerScreenY + box.y + box.height / 2].map((one) => one * devicePixelRatio); })()`,
+          which,
+        );
+      // Nobody taps something that is still moving, such as a window that slides up.
+      let [x, y] = await place();
+      for (let tries = 0; tries < 20; tries += 1) {
+        await pause(150);
+        const [nowX, nowY] = await place();
+        const still = Math.abs(nowX - x) < 2 && Math.abs(nowY - y) < 2;
+        [x, y] = [nowX, nowY];
+        if (still) break;
+      }
       await tapAt({ x, y });
     },
     address: async () => (await steering!.page(which)).url,
