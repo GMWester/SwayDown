@@ -14,9 +14,8 @@ const site = (request: Request) =>
     <p><video id="short" src="/tall.webm" loop playsinline width="90" height="160"></video><button id="sound" onclick="document.querySelector('#short').play()">Play the Short</button></p>
     <div style="height: 200vh"></div><p id="last">The last entry</p>
     <ytm-pivot-bar-renderer style="position: fixed; inset: auto 0 0; height: 48px; background: #ddd; display: block"><button id="tab" onclick="this.textContent = Number(this.textContent) + 1">0</button></ytm-pivot-bar-renderer>`,
-    '<meta name="viewport" content="width=device-width, initial-scale=1"><style>body { margin: 0; background: white; }</style>',
+    '<meta name="viewport" content="width=device-width, initial-scale=1"><style>body { margin: 0; padding-bottom: 48px; background: white; }</style>',
   );
-
 
 phoneTest('swiped down, the video is small above YouTube\'s bar and plays on', async (phone) => {
   await watch(phone, '/watch?v=one&loop');
@@ -33,9 +32,9 @@ phoneTest('swiped down, the video is small above YouTube\'s bar and plays on', a
   // YouTube is as usable as ever.
   await phone.page.touch('#tab');
   await phone.page.touch('#count');
-  assert.deepEqual(await phone.page.evaluate(`[document.querySelector('#tab').textContent, document.querySelector('#count').textContent]`), ['1', '1']);
+  await until(() => phone.page.evaluate(`[document.querySelector('#tab').textContent, document.querySelector('#count').textContent].join() === '1,1'`), 'both taps to count');
   await phone.page.evaluate('scrollTo(0, 1e6)');
-  await until(() => phone.page.evaluate(`document.querySelector('#last').getBoundingClientRect().bottom < innerHeight - 48 - 64 + 24`), 'the last entry to be above the small player');
+  await until(() => phone.page.evaluate(`document.querySelector('#last').getBoundingClientRect().bottom <= innerHeight - 48 - 64`), 'the last entry to be above the small player');
   // The video has not noticed any of it.
   assert.deepEqual(await phone.video.evaluate('[window.mark, seen.length, gap < 1, document.hidden]'), [1, 0, true, false]);
 }, { site });
@@ -75,8 +74,12 @@ phoneTest('a short swipe does nothing, and everything else on the page is YouTub
   assert.ok((await phone.video.evaluate<number>('moves')) > 0, 'the swipe up is for the page');
   await swipe({ x, y: y + height * 2 }, { x, y: y + height });
   await until(() => phone.video.evaluate('scrollY > 50'), 'the page to scroll');
-  await swipe({ x, y: y + height }, { x, y: y + height * 2 });
-  await until(() => phone.video.evaluate('scrollY < 50'), 'the page to scroll back');
+  // It goes on a little by itself after a swipe, further on some phones than on others.
+  await until(async () => {
+    await swipe({ x, y: y + height }, { x, y: y + height * 2 });
+    await pause(500);
+    return phone.video.evaluate('scrollY < 50');
+  }, 'the page to scroll back');
   assert.ok(await isLarge(phone));
 }, { site });
 

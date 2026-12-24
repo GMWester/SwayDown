@@ -72,12 +72,12 @@ const at = (phone: Phone) => phone.video.evaluate<string>('location.pathname + l
 phoneTest('links to YouTube in other apps open where they belong, also those meant for YouTube\'s app', async (phone) => {
   await send('https://youtu.be/aqz-KE-bpKQ?t=9');
   await until(async () => (await at(phone)) === '/watch?v=aqz-KE-bpKQ&t=9' && !(await playing(phone)).paused, 'the video');
-  assert.ok(await isLarge(phone));
+  await until(() => isLarge(phone), 'the video to be large');
   await send('vnd.youtube:dQw4w9WgXcQ');
   await until(async () => (await at(phone)) === '/watch?v=dQw4w9WgXcQ', 'the other video');
   await send('https://www.youtube.com/@name');
   await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/@name'`), 'the channel');
-  assert.equal(await isLarge(phone), false);
+  await until(async () => !(await isLarge(phone)), 'the video to make room');
   assert.equal((await playing(phone)).paused, false);
 
   // SwayDown was not running at all.
@@ -85,7 +85,7 @@ phoneTest('links to YouTube in other apps open where they belong, also those mea
   await send('https://m.youtube.com/watch?v=aqz-KE-bpKQ');
   await phone.find();
   await until(async () => (await at(phone)) === '/watch?v=aqz-KE-bpKQ' && (await playing(phone)).played > 0.5, 'the video', 30_000);
-  assert.ok(await isLarge(phone));
+  await until(() => isLarge(phone), 'the video to be large');
   await shell(`am force-stop ${PACKAGE}`);
   await send('https://www.youtube.com/@name');
   await phone.find();
@@ -97,7 +97,7 @@ phoneTest('the way to Android\'s settings for links', async (phone) => {
   await phone.tapText('Let SwayDown open links');
   const page = API >= 31 ? 'APP_OPEN_BY_DEFAULT_SETTINGS' : 'APPLICATION_DETAILS_SETTINGS';
   await until(async () => new RegExp(`START u0.*act=android\\.settings\\.${page}`).test(await shell('logcat -d')), 'the settings');
-}, { site });
+}, { site, unless: !(await shell('pm list packages com.android.settings')) && 'this phone has no settings' });
 
 /** The ways into its own app, as YouTube's page draws them from its settings. */
 const pushy = () =>

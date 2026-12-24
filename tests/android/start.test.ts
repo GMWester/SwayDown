@@ -96,3 +96,14 @@ phoneTest('after Android ended the whole app, the page and the video are there a
   await phone.video.evaluate('void video.play()');
   await until(async () => (await playing(phone)).played > 0.5, 'the video to go on');
 }, { site: (request) => player(request) ?? site(request), minutes: 2 });
+
+phoneTest('ended in the middle of its very first start, it starts the next time', async (phone) => {
+  for (const after of [500, 1000, 1500, 2000, 3000]) {
+    await shell(`am force-stop ${PACKAGE}; pm clear ${PACKAGE}; am start -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+    await pause(after);
+    const started = Date.now();
+    // Waits for the page.
+    await phone.restart();
+    console.log(`Ended after ${after} ms, the next start took ${Date.now() - started} ms`);
+  }
+}, { site: () => html('<h1>Start</h1>'), minutes: 3 });

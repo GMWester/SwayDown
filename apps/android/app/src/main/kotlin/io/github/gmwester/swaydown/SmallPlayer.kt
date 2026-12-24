@@ -70,7 +70,7 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
 
     /** What plays has changed. */
     fun tell() {
-        title.text = sound.title
+        title.text = sound.title ?: pages.watch.title
         channel.text = sound.channel
         pause.setImageResource(if (sound.moving) R.drawable.pause else R.drawable.play)
         pause.contentDescription = context.getString(if (sound.moving) R.string.pause else R.string.play)
@@ -78,7 +78,7 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
         tick.run()
     }
 
-    /** Goes along with the video, and appears in the second half of its way. */
+    /** Goes along with the video, and appears in the second half of its way. The words begin beside the small one. */
     fun stand(video: Box, room: Float, progress: Float, aside: Float) {
         translationY = video.bottom - size - top
         translationX = aside * width
@@ -115,8 +115,10 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
     override fun onTouchEvent(event: MotionEvent): Boolean {
         follow(event)
         if (upright == null) return super.onTouchEvent(event)
+        if (event.actionMasked != MotionEvent.ACTION_CANCEL) {
+            if (upright == true) layer.drag(event.rawY - from.second) else layer.push(event.rawX - from.first)
+        }
         when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> if (upright == true) layer.drag(event.rawY) else layer.push(event.rawX - from.first)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 speeds?.computeCurrentVelocity(1000)
                 if (upright == true) layer.drop(speeds?.yVelocity ?: 0f) else layer.dropAside(speeds?.xVelocity ?: 0f)
@@ -141,7 +143,7 @@ class SmallPlayer(activity: Activity, private val pages: Pages, private val laye
                 if (maxOf(abs(across), abs(down)) > slop) {
                     upright = abs(down) > abs(across)
                     isPressed = false
-                    if (upright == true) layer.grab(from.second)
+                    if (upright == true) layer.grab()
                 }
             }
         }

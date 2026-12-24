@@ -49,6 +49,8 @@ phoneTest('a video opens above YouTube and leaves the page below as it was', asy
   // Back puts the video away, and it plays on.
   await phone.key('BACK');
   await until(() => phone.page.evaluate('!document.hidden'), 'the page below to be there again');
+  // A touch only counts on what has been drawn.
+  await pause(600);
   const before = (await playing(phone)).played;
   await phone.page.touch('#channel');
   await until(() => phone.page.evaluate(`document.querySelector('h1').textContent === '/@below'`), 'a link below to work');

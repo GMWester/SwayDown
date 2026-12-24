@@ -103,6 +103,10 @@ class Page(private val app: SwayDown, val role: Role) :
     var address = "about:blank"
         private set
 
+    /** What the page calls itself, without YouTube's name. */
+    var title = ""
+        private set
+
     /** SwayDown's part beside the page that is there now. */
     private var line: WebExtension.Port? = null
 
@@ -244,6 +248,15 @@ class Page(private val app: SwayDown, val role: Role) :
         session.loadUri(address)
     }
 
+    /** Whether its address could not be loaded. */
+    val missing get() = failed != null
+
+    /** Nobody waits for it any longer. */
+    fun giveUp() {
+        failed = null
+        window?.unreachable(false)
+    }
+
     private fun read(): GeckoSession.SessionState? = try {
         GeckoSession.SessionState.fromString(saved.readText())
     } catch (_: IOException) {
@@ -267,6 +280,11 @@ class Page(private val app: SwayDown, val role: Role) :
         } catch (_: IOException) {
             // Then it begins at the first page.
         }
+    }
+
+    override fun onTitleChange(session: GeckoSession, title: String?) {
+        this.title = title.orEmpty().removeSuffix("YouTube").removeSuffix(" - ")
+        app.player.changed()
     }
 
     override fun onLocationChange(session: GeckoSession, url: String?, perms: List<ContentPermission>, hasUserGesture: Boolean) {

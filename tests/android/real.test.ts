@@ -35,10 +35,29 @@ phoneTest('the real YouTube', async (phone) => {
   // The video itself does not play for machines like this one, but it can be moved about.
   const swipe = (from: number, to: number, time = 300) => shell(`input swipe 200 ${from} 200 ${to} ${time}`);
   await step('small', () => swipe(150, 900), PAGE, 'page', 2000);
-  await step('large-again', () => shell('input tap 200 1050'), PAGE, 'video', 2500);
-  await step('halfway', () => swipe(150, 520, 2600), PAGE, 'video', 0);
-  await step('pulled', () => swipe(420, 900), '[Boolean(document.fullscreenElement), innerWidth, innerHeight]', 'video', 2500);
+  // Halfway down, and the photo is taken before the finger is gone.
+  await step('large-again', async () => {
+    await phone.page.evaluate('scrollTo(0, 1e6)');
+    await pause(500);
+    await shell(`input tap 60 ${1170 - 63 - 63 - 42}`);
+  }, PAGE, 'video', 2500);
+  await step('halfway', async () => void swipe(150, 520, 4000), PAGE, 'video', 2500);
+  await pause(3000);
+  await step('pulled', () => swipe(500, 1000), '[Boolean(document.fullscreenElement), innerWidth, innerHeight]', 'video', 2500);
   await step('back', () => shell('input keyevent KEYCODE_BACK; sleep 1; input keyevent KEYCODE_BACK'));
+  // What YouTube's page shows about its own app, and where its data has that from.
+  await phone.page.evaluate(`{
+    window.told = [];
+    const words = /youtube app|open app|get the app/i;
+    const find = (value, path) => {
+      if (typeof value === 'string') { if (words.test(value)) told.push(path + ' = ' + value.slice(0, 80)); }
+      else if (value && typeof value === 'object') for (const key in value) if (told.length < 40) find(value[key], path + '.' + key);
+    };
+    const parse = JSON.parse;
+    JSON.parse = function (...given) { const answer = Reflect.apply(parse, this, given); find(answer, ''); return answer; };
+  }`);
+  await step('shorts', () => phone.page.touch('.pivot-shorts'), `[location.href, told, [...document.querySelectorAll('*')].filter((one) => !one.children.length && /youtube app|open app|get the app/i.test(one.textContent) && one.checkVisibility()).map((one) => { let up = one; const path = []; for (; up && up !== document.body; up = up.parentElement) path.push(up.tagName.toLowerCase() + (up.id ? '#' + up.id : '') + (typeof up.className === 'string' && up.className ? '.' + up.className.trim().split(/\\s+/).slice(0, 2).join('.') : '')); return one.textContent.slice(0, 60) + ' < ' + path.join(' < '); })]`);
+  await step('shorts-later', () => shell('input swipe 270 800 270 200 200; sleep 2; input swipe 270 800 270 200 200'), 'told');
   // Without an account this leads to Google's sign-in page.
   await step('subscriptions', () => phone.page.touch('.pivot-subs'));
   console.log(`DIARY\n${await shell(`cat /data/data/${PACKAGE}/files/diary.txt`)}`);

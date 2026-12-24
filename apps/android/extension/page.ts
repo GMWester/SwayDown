@@ -21,7 +21,8 @@ function connect(): Line {
   const line = browser.runtime.connectNative('page');
   line.onMessage.addListener((message) => {
     if (message.kind === 'rest') rest();
-    else if (message.kind === 'room') room.textContent = message.height ? `body { padding-bottom: ${message.height}px !important; }` : '';
+    // In addition to the room the page itself leaves for its bar.
+    else if (message.kind === 'room') room.textContent = message.height ? `body::after { content: ""; display: block; height: ${message.height}px; }` : '';
     else if (message.kind === 'order') tell('order', message);
     else tell(message.kind, message.kind === 'go' ? message.address : message.on);
   });

@@ -2,7 +2,6 @@ package io.github.gmwester.swaydown
 
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -137,11 +136,15 @@ class DetailsActivity : ComponentActivity() {
 
     /** Android's page about which links an app opens. Older versions have it further down on the app's own page. */
     private fun openBy(app: String) {
-        val page = if (Build.VERSION.SDK_INT >= 31) Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS else Settings.ACTION_APPLICATION_DETAILS_SETTINGS
-        try {
-            startActivity(Intent(page, Uri.fromParts("package", app, null)))
-        } catch (_: ActivityNotFoundException) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app, null)))
+        val pages = listOfNotNull(
+            Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS.takeIf { Build.VERSION.SDK_INT >= 31 },
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Settings.ACTION_SETTINGS,
+        )
+        for (page in pages) {
+            val address = if (page == Settings.ACTION_SETTINGS) null else Uri.fromParts("package", app, null)
+            // Some makers have pages of their own instead.
+            if (runCatching { startActivity(Intent(page, address)) }.isSuccess) return
         }
     }
 

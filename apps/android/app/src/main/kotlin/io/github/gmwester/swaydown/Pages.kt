@@ -83,11 +83,14 @@ class Pages(private val app: SwayDown) {
     /** Ends the video. Its page stays for the next one, asleep. */
     fun close() {
         app.player.quiet(Role.WATCH)
+        watch.giveUp()
         show(Shown.NONE)
     }
 
     /** Shows the video large, small, or not at all. */
     fun show(now: Shown, picture: String? = null) {
+        // One that could not be loaded is nothing to keep an eye on.
+        if (now == Shown.SMALL && watch.missing) return close()
         shown = now
         window?.show(now, picture)
         browse.room(if (now == Shown.SMALL) SmallPlayer.HEIGHT else 0f)

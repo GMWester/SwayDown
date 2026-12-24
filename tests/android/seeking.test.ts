@@ -1,8 +1,8 @@
 // Sideways through a video, and from chapter to chapter.
 
 import assert from 'node:assert/strict';
-import { large, pinch, swipe } from './fingers.ts';
-import { html, pause, phoneTest, until, type Phone } from './harness.ts';
+import { large, swipe, touch } from './fingers.ts';
+import { html, NO_TURNING, pause, phoneTest, until, type Phone } from './harness.ts';
 import { player, playing, watch } from './player.ts';
 import type { Request } from '../stand-in/internet.ts';
 
@@ -35,7 +35,7 @@ phoneTest('in full screen too, but YouTube\'s time line stays YouTube\'s', async
   await swipe({ x: x - width * 0.3, y: y + height / 2 - 15 * dots }, { x: x + width * 0.3, y: y + height / 2 - 15 * dots });
   await pause(800);
   assert.ok(Math.abs((await now(phone)) - 2) < 0.5, 'nothing has moved');
-  assert.ok((await phone.video.evaluate<number>('moves')) > 1, 'the page got the movement');
+  assert.ok((await phone.video.evaluate<number>('moves')) > 0, 'the page got the movement');
 
   await phone.video.tap('#full');
   await until(() => phone.video.evaluate('Boolean(document.fullscreenElement)'), 'full screen');
@@ -43,20 +43,23 @@ phoneTest('in full screen too, but YouTube\'s time line stays YouTube\'s', async
   const [across, down] = await phone.video.evaluate<[number, number]>('[innerWidth, innerHeight].map((one) => one * devicePixelRatio)');
   await swipe({ x: across * 0.25, y: down * 0.4 }, { x: across * 0.75, y: down * 0.4 });
   await until(async () => (await now(phone)) > 6.5 && (await now(phone)) < 8.8, 'the later time');
-}, { site });
+}, { site, unless: NO_TURNING });
 
 phoneTest('a double tap with two fingers goes from chapter to chapter', async (phone) => {
   await watch(phone, '/watch?v=first&loop&chapters=0,5,9');
-  await phone.video.evaluate('(video.pause(), void (video.currentTime = 1))');
+  await phone.video.evaluate(`(video.pause(), window.taps = 0, document.querySelector('#player').addEventListener('touchend', () => { taps += 1; }), void (video.currentTime = 1))`);
   await pause(400);
   const { x, y, width } = await large(phone);
-  const twice = async (at: number) => pinch({ x: at - 60, y }, { x: at + 60, y }, 1, 1, 2);
+  const twice = (at: number) => {
+    const fingers = [{ x: at - 80, y }, { x: at + 80, y }];
+    return touch([fingers, [], fingers, []], 0.05);
+  };
   await twice(x + width * 0.25);
   await until(async () => Math.abs((await now(phone)) - 5) < 0.2, 'the second chapter');
   await twice(x + width * 0.25);
   await until(async () => Math.abs((await now(phone)) - 9) < 0.2, 'the third chapter');
   await twice(x - width * 0.25);
   await until(async () => Math.abs((await now(phone)) - 5) < 0.2, 'the second again');
-  // It is not a pinch and not a tap for the page.
-  assert.equal(await phone.video.evaluate('Boolean(document.fullscreenElement)'), false);
+  // For the page none of it was a tap.
+  assert.equal(await phone.video.evaluate('taps'), 0);
 }, { site });

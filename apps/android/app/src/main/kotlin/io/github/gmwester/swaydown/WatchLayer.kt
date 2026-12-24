@@ -31,19 +31,21 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
     val bar = SmallPlayer(frame.activity, pages, this)
 
     private val density get() = resources.displayMetrics.density
-    private val fingers = Fingers(ViewConfiguration.get(context).scaledTouchSlop.toFloat(), patience = 48 * density)
+    private val fingers = Fingers(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
     private var speeds: VelocityTracker? = null
 
     /** While it moves by itself: the movement, and whether it ends large. */
     private var way: Animator? = null
     private var grows = false
 
-    /** Where the finger that moves the video began, and how small the video was then. */
-    private var grabbed = 0f
+    /** How small the video was when a finger took hold of it. */
     private var before = 0f
 
-    /** Where a finger that goes through the video began, where it is, and the time it has reached, in seconds. */
-    private var seeking: Pair<Float, Double>? = null
+    /** A pull that was over before the page had answered: how far it went, and how fast. */
+    private var late: Pair<Float, Float>? = null
+
+    /** The time at which a finger began to go through the video, and the one it has reached, in seconds. */
+    private var began = 0.0
     private var target = 0.0
     private val hint = TextView(context).apply {
         setTextColor(Color.WHITE)
@@ -260,19 +262,19 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
     }
 
     /** A finger takes hold of the video. */
-    fun grab(y: Float) {
+    fun grab() {
         way?.cancel()
         way = null
         translationY = 0f
-        grabbed = y
         before = progress
         bar.isInvisible = false
         pages.uncover()
     }
 
-    fun drag(y: Float) {
+    /** It has moved the video this far down from where that was, in dots. */
+    fun drag(by: Float) {
         val length = small.top - large.top
-        if (length > 0) progress = before + (y - grabbed) / length
+        if (length > 0) progress = before + by / length
     }
 
     fun drop(speed: Float) {
@@ -323,6 +325,15 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
     /** The page's answer to a touch. */
     fun answered(free: Boolean) {
         if (fingers.free == null) fingers.free = free
+        val (by, speed) = late ?: return
+        late = null
+        if (free) pull(by, speed)
+    }
+
+    /** The end of a pull. */
+    private fun pull(by: Float, speed: Float) {
+        pulled = by / depth
+        settle(isPulled(pulled, speed / depth))
     }
 
     // Touching
@@ -336,55 +347,106 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        follow(event)
+        return fingers.taken
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        follow(event)
+        return true
+    }
+
+    private fun follow(event: MotionEvent) {
         val (x, y) = event.x to event.y
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                speeds?.recycle()
-                speeds = VelocityTracker.obtain()
-                val video = if (pages.watch.fullScreen) Box(0f, 0f, width.toFloat(), height.toFloat()) else large
-                // YouTube's time line is at the lower edge of the video, and higher up in full screen.
-                val line = y > video.bottom - (if (pages.watch.fullScreen) 96 else 44) * density
-                fingers.down(x, y, seeks = !line && pages.sound.length > 0, on = when {
-                    // There, swiping down is YouTube's own way back.
-                    pages.watch.fullScreen -> Spot.FULL
-                    video.contains(x, y) -> Spot.VIDEO
-                    y >= video.bottom && pages.watch.place != null -> Spot.BELOW
-                    else -> Spot.ELSEWHERE
-                })
-            }
-            MotionEvent.ACTION_POINTER_DOWN -> if (event.pointerCount == 2) fingers.more(distance(event)) else fingers.more(0f)
-            MotionEvent.ACTION_MOVE -> {
-                val meaning = if (event.pointerCount == 2) fingers.apart(distance(event)) else fingers.move(x, y)
-                if (meaning != null) begin(meaning, x, y)
-                speeds?.addMovement(event)
-                return meaning != null
-            }
-            MotionEvent.ACTION_UP -> fingers.up(x, width / 2f, event.eventTime)?.let { begin(it, x, y) }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            speeds?.recycle()
+            speeds = VelocityTracker.obtain()
         }
         speeds?.addMovement(event)
-        return false
-    }
-
-    private fun begin(meaning: Meaning, x: Float, y: Float) {
-        when (meaning) {
-            Meaning.SEEK -> {
-                seeking = x to pages.sound.position.get() / 1000.0
-                seek(x)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> touch(x, y)
+            MotionEvent.ACTION_POINTER_DOWN -> fingers.more(if (event.pointerCount == 2) distance(event) else 0f)
+            MotionEvent.ACTION_MOVE -> {
+                val before = fingers.meaning
+                val meaning = if (event.pointerCount == 2) fingers.apart(distance(event)) else fingers.move(x, y)
+                if (before == null && meaning != null) begin(meaning)
+                lead(x, y)
             }
-            Meaning.NEXT_CHAPTER -> pages.watch.chapter(next = true)
-            Meaning.CHAPTER_BEFORE -> pages.watch.chapter(next = false)
-            Meaning.SHRINK -> grab(y)
-            Meaning.PULL -> grabbed = y
-            Meaning.WIDEN -> pages.watch.widen(true)
-            Meaning.NARROW -> pages.watch.widen(false)
+            MotionEvent.ACTION_UP -> {
+                lead(x, y)
+                leave(x, y, event.eventTime, let = true)
+            }
+            MotionEvent.ACTION_CANCEL -> leave(x, y, event.eventTime, let = false)
         }
     }
 
-    /** Shows where letting go would lead. */
-    private fun seek(x: Float) {
-        val (from, at) = seeking ?: return
-        target = seekTarget(at, pages.sound.length / 1000.0, (x - from) / width)
-        hint.text = "${clock(target)}\n${difference(target - at)}"
+    /** The first finger. */
+    private fun touch(x: Float, y: Float) {
+        late = null
+        val full = pages.watch.fullScreen
+        val video = if (full) Box(0f, 0f, width.toFloat(), height.toFloat()) else large
+        // YouTube's time line is at the lower edge of the video, and higher up in full screen.
+        val line = y > video.bottom - (if (full) 96 else 44) * density
+        fingers.down(x, y, seeks = !line && pages.sound.length > 0, on = when {
+            // There, swiping down is YouTube's own way back.
+            full -> Spot.FULL
+            video.contains(x, y) -> Spot.VIDEO
+            y >= video.bottom && pages.watch.place != null -> Spot.BELOW
+            else -> Spot.ELSEWHERE
+        })
+    }
+
+    /** It is clear now what the fingers want. */
+    private fun begin(meaning: Meaning) {
+        when (meaning) {
+            Meaning.SHRINK -> grab()
+            Meaning.SEEK -> began = pages.sound.position.get() / 1000.0
+            Meaning.WIDEN -> pages.watch.widen(true)
+            Meaning.NARROW -> pages.watch.widen(false)
+            Meaning.PULL, Meaning.NEXT_CHAPTER, Meaning.CHAPTER_BEFORE -> {}
+        }
+    }
+
+    /** What the finger moves goes along with it. */
+    private fun lead(x: Float, y: Float) {
+        when (fingers.meaning) {
+            Meaning.SHRINK -> drag(fingers.gone(y, fingers.from.second))
+            Meaning.PULL -> pulled = fingers.gone(y, fingers.from.second) / depth
+            Meaning.SEEK -> seek(fingers.gone(x, fingers.from.first) / width)
+            else -> {}
+        }
+    }
+
+    /** The last finger is gone, or Android wants it for something else and nothing of it is to count. */
+    private fun leave(x: Float, y: Float, time: Long, let: Boolean) {
+        speeds?.computeCurrentVelocity(1000)
+        val speed = if (let) speeds?.yVelocity ?: 0f else 0f
+        when (fingers.meaning) {
+            Meaning.SHRINK -> drop(speed)
+            Meaning.PULL -> if (let) pull(fingers.gone(y, fingers.from.second), speed) else settle(false)
+            Meaning.SEEK -> {
+                hint.isVisible = false
+                if (let) pages.sound.seek(target)
+            }
+            null -> if (let) {
+                if (fingers.waits(x, y)) late = fingers.gone(y, fingers.from.second) to speed
+                when (fingers.up(x, width / 2f, time)) {
+                    Meaning.NEXT_CHAPTER -> pages.watch.chapter(next = true)
+                    Meaning.CHAPTER_BEFORE -> pages.watch.chapter(next = false)
+                    else -> {}
+                }
+            }
+            else -> {}
+        }
+        speeds?.recycle()
+        speeds = null
+    }
+
+    /** Shows where letting go would lead, after this share of the display's width. */
+    private fun seek(share: Float) {
+        target = seekTarget(began, pages.sound.length / 1000.0, share)
+        hint.text = "${clock(target)}\n${difference(target - began)}"
         hint.translationY = (if (pages.watch.fullScreen) 0f else large.top) + 24 * density
         hint.isVisible = true
     }
@@ -392,37 +454,7 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages) : Frame
     private fun distance(event: MotionEvent) = hypot(event.getX(1) - event.getX(0), event.getY(1) - event.getY(0))
 
     /** How far a pulled video has to go. */
-    private val depth get() = large.let { middleBox(it, width.toFloat(), height.toFloat()).top - it.top }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        speeds?.addMovement(event)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> when (fingers.meaning) {
-                Meaning.SHRINK -> drag(event.y)
-                Meaning.PULL -> pulled = (event.y - grabbed) / depth.coerceAtLeast(1f)
-                Meaning.SEEK -> seek(event.x)
-                else -> {}
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                speeds?.computeCurrentVelocity(1000)
-                val speed = speeds?.yVelocity ?: 0f
-                when (fingers.meaning) {
-                    Meaning.SHRINK -> drop(speed)
-                    Meaning.PULL -> settle(event.actionMasked == MotionEvent.ACTION_UP && isPulled(pulled, speed / depth.coerceAtLeast(1f)))
-                    Meaning.SEEK -> {
-                        if (event.actionMasked == MotionEvent.ACTION_UP) pages.sound.seek(target)
-                        seeking = null
-                        hint.isVisible = false
-                    }
-                    else -> {}
-                }
-                speeds?.recycle()
-                speeds = null
-            }
-        }
-        return true
-    }
+    private val depth get() = large.let { middleBox(it, width.toFloat(), height.toFloat()).top - it.top }.coerceAtLeast(1f)
 
     private companion object {
         const val SHORTEST = 120

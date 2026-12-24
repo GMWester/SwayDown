@@ -92,6 +92,8 @@ phoneTest('a phone call pauses, and the video goes on after it', async (phone) =
 }, { site });
 
 phoneTest('swiping the app away ends it', async (phone) => {
+  // While it floats, it is not among the other apps.
+  await phone.turn('Floating window');
   await watch(phone, '/watch?v=first&loop');
   await phone.key('HOME');
   await shows(PLAYING);

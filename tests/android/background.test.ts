@@ -59,6 +59,7 @@ phoneTest('back in the app the picture moves again', async (phone) => {
 
 phoneTest('with that switched off the video stops when the app is left', async (phone) => {
   await phone.flick('Keep playing');
+  await phone.turn('Floating window');
   await watch(phone, '/watch?v=first&loop');
   await phone.key('HOME');
   await until(async () => (await playing(phone)).paused, 'the video to stop');

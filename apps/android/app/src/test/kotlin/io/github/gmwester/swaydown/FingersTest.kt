@@ -1,11 +1,13 @@
 package io.github.gmwester.swaydown
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FingersTest {
-    private val fingers = Fingers(slop = 8f, patience = 48f)
+    private val fingers = Fingers(slop = 8f)
 
     @Test
     fun `down on the video makes it small, and nothing before that is clear`() {
@@ -13,6 +15,17 @@ class FingersTest {
         assertNull(fingers.move(101f, 105f))
         assertEquals(Meaning.SHRINK, fingers.move(103f, 115f))
         assertEquals("and it stays that", Meaning.SHRINK, fingers.move(300f, 90f))
+    }
+
+    @Test
+    fun `what a finger moves follows it from where it began, however late the phone notices`() {
+        fingers.down(100f, 100f, Spot.VIDEO)
+        fingers.move(105f, 900f)
+        assertEquals("less the little that made it a movement", 792f, fingers.gone(900f, fingers.from.second), 0.01f)
+        fingers.down(500f, 100f, Spot.VIDEO)
+        fingers.move(100f, 110f)
+        assertEquals(-392f, fingers.gone(100f, fingers.from.first), 0.01f)
+        assertEquals("back where it began", 0f, fingers.gone(503f, fingers.from.first), 0.01f)
     }
 
     @Test
@@ -52,6 +65,27 @@ class FingersTest {
         assertEquals(Meaning.CHAPTER_BEFORE, tap(200f, 1700))
         assertNull(tap(200f, 3000))
         assertNull("too slow", tap(200f, 3600))
+    }
+
+    @Test
+    fun `two fingers on the video are nothing for the page, and one is until it is clear`() {
+        for (spot in listOf(Spot.VIDEO, Spot.FULL)) {
+            fingers.down(100f, 100f, spot)
+            assertFalse(fingers.taken)
+            fingers.more(200f)
+            assertTrue(fingers.taken)
+            fingers.apart(500f)
+            assertTrue("also when they move", fingers.taken)
+        }
+        fingers.down(100f, 900f, Spot.BELOW)
+        fingers.more(200f)
+        assertFalse(fingers.taken)
+        fingers.down(100f, 100f, Spot.VIDEO)
+        fingers.move(100f, 80f)
+        assertFalse("up is YouTube's", fingers.taken)
+        fingers.down(100f, 100f, Spot.VIDEO)
+        fingers.move(100f, 120f)
+        assertTrue(fingers.taken)
     }
 
     @Test
@@ -95,17 +129,28 @@ class FingersTest {
     }
 
     @Test
-    fun `with something left to scroll back, or no answer in time, the page scrolls`() {
+    fun `with something left to scroll back the page scrolls`() {
         fingers.down(100f, 900f, Spot.BELOW)
         fingers.free = false
         assertNull(fingers.move(100f, 920f))
         fingers.free = true
         assertNull(fingers.move(100f, 990f))
+    }
+
+    @Test
+    fun `a pull may be faster than the page's answer`() {
+        fingers.down(100f, 900f, Spot.BELOW)
+        assertNull(fingers.move(100f, 1200f))
+        assertTrue("the finger is gone, and only the answer is missing", fingers.waits(100f, 1300f))
+        fingers.free = true
+        assertEquals(Meaning.PULL, fingers.move(100f, 1300f))
 
         fingers.down(100f, 900f, Spot.BELOW)
-        assertNull(fingers.move(100f, 960f))
-        fingers.free = true
-        assertNull("too late", fingers.move(100f, 990f))
+        assertFalse("a tap", fingers.waits(101f, 903f))
+        fingers.move(400f, 950f)
+        assertFalse("sideways", fingers.waits(400f, 950f))
+        fingers.down(100f, 900f, Spot.VIDEO)
+        assertFalse(fingers.waits(100f, 1300f))
     }
 
     @Test

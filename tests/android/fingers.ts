@@ -1,7 +1,11 @@
 // Fingers on the page with the video, and what is to be seen of it.
 
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { readPng } from '../packaging/picture.ts';
-import { pause, shell, until, type Phone } from './harness.ts';
+import { displaySize, pause, shell, until, type Phone } from './harness.ts';
+import { adb } from './phone.ts';
 
 export interface Spot {
   x: number;
@@ -42,14 +46,78 @@ export async function shrink(phone: Phone): Promise<void> {
   await pause(600);
 }
 
+/** The glass of the phone, as its driver knows it: where to write to, and how far it counts. */
+interface Glass {
+  device: string;
+  across: number;
+  down: number;
+  pressure: boolean;
+}
+
+let glass: Glass | undefined;
+async function findGlass(): Promise<Glass> {
+  const devices = (await shell('getevent -p')).split(/(?=add device)/);
+  // A virtual phone has several of them, for further displays.
+  const touching = devices.filter((one) => /\b0035 /.test(one) && /\b002f /.test(one));
+  const order = (one: string) => Number(/name: .*?(\d+)"/.exec(one)?.[1] ?? 0);
+  const [found] = touching.sort((one, other) => order(one) - order(other));
+  if (!found) throw new Error(`There is no glass for several fingers among\n${devices.join('')}`);
+  const reach = (axis: string) => Number(new RegExp(`\\b${axis} .*?max (\\d+)`).exec(found)![1]);
+  return { device: /\/dev\/input\/event\d+/.exec(found)![0], across: reach('0035'), down: reach('0036'), pressure: /\b003a /.test(found) };
+}
+
+const [SYNC, KEY, ABSOLUTE] = [0, 1, 3];
+const event = (type: number, code: number, value: number) => {
+  const bytes = Buffer.alloc(24);
+  bytes.writeUInt16LE(type, 16);
+  bytes.writeUInt16LE(code, 18);
+  bytes.writeInt32LE(value, 20);
+  return bytes;
+};
+
 /**
- * Two fingers that move apart or together, along the line between two places, in shares of that line.
- * Without moving it is a tap. Several of them follow each other closely.
+ * Several fingers on the glass itself, where Android's own tests know only one. Every step says where all
+ * of them are, and none of them for lifting them all.
  */
-export async function pinch(one: Spot, two: Spot, from: number, to: number, times = 1): Promise<void> {
+export async function touch(steps: Spot[][], pace = 0.016): Promise<void> {
+  glass ??= await findGlass();
+  const { device, across, down, pressure } = glass;
+  const [width, height] = await displaySize();
+  const turned = Number(/mRotation=(?:ROTATION_)?(\d+)/.exec(await shell('dumpsys window'))?.[1] ?? 0);
+  // The glass does not turn with the display.
+  const place = ({ x, y }: Spot): [number, number] => (turned === 1 || turned === 90 ? [width - y, x] : turned === 3 || turned === 270 ? [y, height - x] : [x, y]);
+  let there = 0;
+  let id = 1;
+  const written = steps.map((spots) => {
+    const events = spots.flatMap((spot, at) => {
+      const [x, y] = place(spot);
+      return [
+        event(ABSOLUTE, 0x2f, at),
+        ...(there ? [] : [event(ABSOLUTE, 0x39, (id += 1)), ...(pressure ? [event(ABSOLUTE, 0x3a, 100)] : [])]),
+        event(ABSOLUTE, 0x35, Math.round((x / width) * across)),
+        event(ABSOLUTE, 0x36, Math.round((y / height) * down)),
+      ];
+    });
+    if (spots.length && !there) events.push(event(KEY, 0x14a, 1));
+    if (!spots.length) events.push(...Array.from({ length: there }, (_, at) => [event(ABSOLUTE, 0x2f, at), event(ABSOLUTE, 0x39, -1)]).flat(), event(KEY, 0x14a, 0));
+    there = spots.length;
+    return Buffer.concat([...events, event(SYNC, 0, 0)]);
+  });
+  const folder = mkdtempSync(join(tmpdir(), 'sway-fingers-'));
+  try {
+    written.forEach((bytes, at) => writeFileSync(join(folder, `step-${String(at).padStart(3, '0')}`), bytes));
+    await shell('rm -rf /data/local/tmp/fingers');
+    await adb('push', folder, '/data/local/tmp/fingers');
+    await shell(`for step in /data/local/tmp/fingers/step-*; do cat $step > ${device}; sleep ${pace}; done`);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+}
+
+/** Two fingers that move apart or together, along the line between two places, in shares of that line. */
+export async function pinch(one: Spot, two: Spot, from: number, to: number): Promise<void> {
   const [x, y] = [(one.x + two.x) / 2, (one.y + two.y) / 2];
-  const at = (end: Spot, share: number) => [x + (end.x - x) * share, y + (end.y - y) * share].map(Math.round);
-  const places = [...at(one, from), ...at(one, to), ...at(two, from), ...at(two, to), from === to ? 1 : 20].join(',');
-  const lines = ['type= raw events', 'count= 1', 'speed= 1.0', 'start data >>', ...Array.from({ length: times }, () => [`PinchZoom(${places})`, 'UserWait(60)']).flat()];
-  await shell(`printf '%s\\n' ${lines.map((line) => `'${line}'`).join(' ')} > /data/local/tmp/pinch.txt; monkey -f /data/local/tmp/pinch.txt 1`);
+  const at = (end: Spot, share: number) => ({ x: x + (end.x - x) * share, y: y + (end.y - y) * share });
+  const steps = Array.from({ length: 13 }, (_, step) => from + ((to - from) * step) / 12);
+  await touch([...steps.map((share) => [at(one, share), at(two, share)]), []]);
 }

@@ -168,6 +168,8 @@ phoneTest('otherwise the page keeps clear of the bars and of the keyboard', asyn
 
 phoneTest('the display stays on for a video, and goes dark when only the sound is left', async (phone) => {
   const dark = async () => /mWakefulness=(Asleep|Dozing)/.test(await shell('dumpsys power | grep mWakefulness='));
+  // A floating video is there to be seen, too.
+  await phone.turn('Floating window');
   await watch(phone, '/watch?v=first&loop');
   await shell('svc power stayon false; settings put system screen_off_timeout 5000');
   try {

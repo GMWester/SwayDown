@@ -108,6 +108,7 @@ class Engine(private val app: SwayDown) {
                 placed(BLOCKER)
             },
         )
+        main.postDelayed({ if (!ready) app.diary.note("Still waiting for $missing") }, LONG)
         // YouTube without the additions is better than no YouTube.
         main.postDelayed({
             if (!ready) {
@@ -203,6 +204,7 @@ class Engine(private val app: SwayDown) {
     private companion object {
         const val BESIDE = "page@swaydown"
         const val BLOCKER = "uBlock0@raymondhill.net"
+        const val LONG = 6_000L
         const val PATIENCE = 30_000L
     }
 }

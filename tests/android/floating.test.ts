@@ -2,33 +2,53 @@
 
 import assert from 'node:assert/strict';
 import { readPng } from '../packaging/picture.ts';
-import { shrink } from './fingers.ts';
-import { NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { shrink, swipe } from './fingers.ts';
+import { API, displaySize, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { playing, press, site, watch } from './player.ts';
 
 const CAN = /picture_in_picture/.test(await shell('pm list features'));
 const unless = !CAN && 'this phone has no floating windows';
 
-/** Where SwayDown's floating window is, if there is one. */
-async function floating(): Promise<{ left: number; top: number; right: number; bottom: number } | undefined> {
-  const activities = await shell('dumpsys activity activities');
-  const mine = activities.split(/\n(?=\s*(?:\* )?(?:Root)?(?:Task|Stack)[ {#])/).find((one) => one.includes(PACKAGE) && /pinned|windowingMode=2\b|mode=pinned/i.test(one));
-  const [, ...edges] = /[bB]ounds=(?:Rect\(|\[)(-?\d+), ?(-?\d+)(?: - |\]\[)(-?\d+), ?(-?\d+)/.exec(mine ?? '') ?? [];
-  if (edges.length !== 4) return undefined;
-  const [left, top, right, bottom] = edges.map(Number) as [number, number, number, number];
-  return { left, top, right, bottom };
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
+/** Where SwayDown's floating window is, if there is one. */
+async function floating(): Promise<Box | undefined> {
+  const stacks = (await shell('am stack list')).split(/(?=(?:RootTask|Stack) id=)/);
+  // The oldest versions have one for floating windows, with a number of its own.
+  const mine = stacks.find((one) => one.includes(PACKAGE) && (/mWindowingMode=pinned/.test(one) || (API < 28 && /^Stack id=4 /.test(one))));
+  const [left, top, right, bottom] = (/taskId=\d+: \S+ bounds=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(mine ?? '') ?? []).slice(1).map(Number);
+  return bottom === undefined ? undefined : { left: left!, top: top!, right: right!, bottom };
+}
+
+/** Once it has stopped moving. */
+async function settled(): Promise<Box> {
+  let last = await until(floating, 'the floating window');
+  return until(async () => {
+    const now = await floating();
+    const still = now && JSON.stringify(now) === JSON.stringify(last) && now;
+    if (now) last = now;
+    if (!still) await pause(400);
+    return still;
+  }, 'the floating window to come to rest');
+}
+
+const shape = ({ left, top, right, bottom }: Box) => (right - left) / (bottom - top);
+
 /** The share of the floating window that shows the video. */
-async function share(phone: Phone): Promise<number> {
-  const box = (await floating())!;
+async function share(phone: Phone, box: Box): Promise<number> {
   const photo = readPng(await phone.photo());
   let [green, all] = [0, 0];
-  for (let x = box.left + 12; x < box.right - 12; x += 7) {
-    for (let y = box.top + 12; y < box.bottom - 12; y += 7) {
+  // Newer versions round its corners.
+  for (let x = box.left + 30; x < box.right - 30; x += 7) {
+    for (let y = box.top + 30; y < box.bottom - 30; y += 7) {
       const [r, g, b] = photo.at(x, y);
       all += 1;
-      if (Math.abs(r - 2) < 16 && Math.abs(g - 159) < 16 && Math.abs(b - 66) < 16) green += 1;
+      if (Math.abs(r - 2) < 24 && Math.abs(g - 159) < 24 && Math.abs(b - 66) < 24) green += 1;
     }
   }
   return green / all;
@@ -40,14 +60,14 @@ for (const from of ['large', 'small'] as const) {
     if (from === 'small') await shrink(phone);
     await phone.video.evaluate('(gap = 0, window.mark = [innerWidth, innerHeight].join())');
     await phone.key('HOME');
-    const box = await until(floating, 'the floating window');
-    await pause(1500);
-    const { left, top, right, bottom } = (await floating()) ?? box;
-    assert.ok(Math.abs((right - left) / (bottom - top) - 16 / 9) < 0.08, `its shape is ${right - left} x ${bottom - top}`);
+    const box = await settled();
+    assert.ok(Math.abs(shape(box) - 16 / 9) < 0.08, `its shape is ${JSON.stringify(box)}`);
+    // Android shows its own buttons on it for the first few seconds.
+    await pause(4000);
     // All but the number in the middle of the stand-in's video.
-    if (!NO_PHOTOS) assert.ok((await share(phone)) > 0.85, `${await share(phone)} of it is the video`);
+    if (!NO_PHOTOS) assert.ok((await share(phone, box)) > 0.85, `${await share(phone, box)} of it is the video`);
     // The page has kept its size and has not noticed anything.
-    assert.deepEqual(await phone.video.evaluate('[window.mark === [innerWidth, innerHeight].join(), seen.length, gap < 1.5]'), [true, 0, true]);
+    assert.deepEqual(await phone.video.evaluate('[window.mark === [innerWidth, innerHeight].join(), seen.length, gap < 1.5, document.hidden]'), [true, 0, true, false]);
     await phone.open();
     await until(async () => !(await floating()), 'the app to be back');
     await pause(800);
@@ -66,13 +86,14 @@ phoneTest('locked, there is only the sound, and closing the window ends the vide
   await shell('wm dismiss-keyguard');
   await phone.open();
   await phone.key('HOME');
-  await until(floating, 'the floating window');
+  const { left, top, right, bottom } = await settled();
   await pause(1000);
-  // As when somebody drags it to the cross at the bottom.
-  await shell('cmd activity task remove-all-visible-recent-tasks 2>/dev/null; cmd statusbar remove-pip 2>/dev/null; input keyevent KEYCODE_WINDOW').catch(() => '');
-  const task = /taskId=(\d+)[^\n]*swaydown/.exec(await shell('am stack list 2>/dev/null || true'))?.[1];
-  if (await floating()) await shell(`am stack remove $(am stack list | grep -B4 'taskId=${task}:' | grep -oE '(RootTask|Stack) id=[0-9]+' | tail -1 | grep -oE '[0-9]+')`);
+  // Dragged to the cross that appears at the bottom. The oldest versions want it over the edge.
+  const [width, height] = await displaySize();
+  const dots = Number((await shell('wm density')).match(/\d+/g)!.at(-1)) / 160;
+  await swipe({ x: (left + right) / 2, y: (top + bottom) / 2 }, { x: width / 2, y: height - (API < 30 ? 4 : 100 * dots) }, 1500);
   await until(async () => !(await floating()), 'the window to be gone');
+  await until(async () => (await playing(phone)).paused, 'the video to end');
 }, { site, unless });
 
 phoneTest('paused, or with the floating window switched off, nothing floats', async (phone) => {
@@ -93,11 +114,10 @@ phoneTest('paused, or with the floating window switched off, nothing floats', as
   assert.equal((await playing(phone)).paused, false, 'the sound goes on');
 }, { site, unless });
 
-phoneTest('a tall video floats tall', async (phone) => {
-  await watch(phone, '/watch?v=first&loop&shape=tall');
+phoneTest('a tall video floats tall, and one without sound floats, too', async (phone) => {
+  await watch(phone, '/watch?v=first&loop&shape=tall&muted');
   await phone.key('HOME');
-  await until(floating, 'the floating window');
-  await pause(1500);
-  const { left, top, right, bottom } = (await floating())!;
-  assert.ok(Math.abs((right - left) / (bottom - top) - 9 / 16) < 0.08, `its shape is ${right - left} x ${bottom - top}`);
+  const box = await settled();
+  assert.ok(Math.abs(shape(box) - 9 / 16) < 0.08, `its shape is ${JSON.stringify(box)}`);
+  assert.equal((await playing(phone)).paused, false);
 }, { site, unless });

@@ -105,8 +105,11 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
         shell(`dumpsys media_session | grep -iE -A2 'media button session is|audio playback'`),
         shell(`dumpsys audio | grep -E 'AudioPlaybackConfiguration.*(started|muted)' | tail -4`),
         shell(`dumpsys power | grep -E 'mWakefulness='`),
+        shell(`am stack list | grep -B3 ${PACKAGE} | cut -c1-700`),
         where(),
       ].map((state) => state.then((text) => text.trim(), (problem: Error) => problem.message.split('\n')[0]));
+      const down = log.split('\n').findIndex((line) => /FATAL EXCEPTION IN SYSTEM PROCESS|WATCHDOG KILLING/.test(line));
+      if (down >= 0) console.log(['Android itself went down:', ...log.split('\n').slice(down, down + 14)].join('\n'));
       console.log([`--- ${name}`, await crashLog(), ...lines.slice(-24), ...(await Promise.all(states))].join('\n'));
       console.log(`PHOTO ${name.replaceAll(/\W+/g, '-')} ${(await photo()).toString('base64')}`);
       throw error;
@@ -117,6 +120,9 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
 }
 
 const focus = () => shell('dumpsys window | grep mCurrentFocus');
+
+/** Width and height of the display when it is upright. A test may have changed them. */
+export const displaySize = async () => (await shell('wm size')).match(/\d+x\d+/g)!.at(-1)!.split('x').map(Number) as [number, number];
 
 /** What crashed of SwayDown. Other apps on the phone are none of its business. */
 const crashLog = async () =>
@@ -205,9 +211,12 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
     const place = await until(async () => {
       // Older versions of Android add to a switch's name whether it is on.
       const found = (await words()).find(({ text }) => text.replace(/ (ON|OFF)$/, '') === wanted);
-      // The page with the switches is longer than the display.
-      if (!found && (await focus()).includes('DetailsActivity')) await shell('input swipe 500 1500 500 700 400; sleep 0.4');
-      return found;
+      if (!(await focus()).includes('DetailsActivity')) return found;
+      // That page is longer than the display, and at its end lie the phone's own buttons.
+      const [width, height] = await displaySize();
+      if (found && found.y < height * 0.85) return found;
+      await shell(`input swipe ${width / 2} ${Math.round(height * 0.7)} ${width / 2} ${Math.round(height * 0.35)} 400; sleep 0.4`);
+      return undefined;
     }, `"${wanted}" on the display`, timeout);
     await shell(`input tap ${place.x} ${place.y}`);
   };
@@ -284,7 +293,8 @@ function noting(site: Site): Site {
 /** What is written on the display, and where. */
 async function words(): Promise<{ text: string; x: number; y: number }[]> {
   const file = '/data/local/tmp/display.xml';
-  const xml = await shell(`rm -f ${file}; uiautomator dump ${file} > /dev/null; cat ${file}`);
+  // Only what would be read out. Below the small player lies a whole page with a Play button of its own.
+  const xml = await shell(`rm -f ${file}; uiautomator dump --compressed ${file} > /dev/null; cat ${file}`);
   return [...xml.matchAll(/<node [^>]*>/g)].flatMap(([node]) => {
     const text = /(?<= text=")[^"]+/.exec(node)?.[0] ?? /(?<= content-desc=")[^"]+/.exec(node)?.[0];
     const [left, top, right, bottom] = (/(?<= bounds=")[^"]+/.exec(node)?.[0].match(/\d+/g) ?? []).map(Number);

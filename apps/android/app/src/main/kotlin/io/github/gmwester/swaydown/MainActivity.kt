@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.util.Rational
 import android.view.OrientationEventListener
 import android.view.Surface
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
@@ -67,6 +68,8 @@ class MainActivity : ComponentActivity(), Pages.Window {
             for (frame in listOf(below, above)) {
                 if (fullScreen) frame.updatePadding(0, 0, 0, 0) else frame.updatePadding(taken.left, taken.top, taken.right, taken.bottom)
             }
+            // Sideways, the camera and the phone's buttons are at its ends.
+            layer.bar.updatePadding(left = taken.left, right = taken.right)
             bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
             stand()
             WindowInsetsCompat.CONSUMED
@@ -163,6 +166,11 @@ class MainActivity : ComponentActivity(), Pages.Window {
         if (picture != null) above.coverWith(picture)
         layer.rest(now)
         look()
+        // Keys go to what is to be seen, and only that is read out.
+        val (seen, covered) = if (now == Shown.LARGE) above to below else below to above
+        seen.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        covered.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        seen.takeFocus()
         if (now == Shown.LARGE) sensor.enable() else sensor.disable()
         describe()
     }
@@ -201,6 +209,7 @@ class MainActivity : ComponentActivity(), Pages.Window {
         super.onPictureInPictureModeChanged(now, changed)
         (application as SwayDown).diary.note(if (now) "The video floats above other apps" else "The video no longer floats")
         below.isInvisible = now
+        if (now) above.takeFocus()
         layer.bar.isInvisible = now || pages.shown != Shown.SMALL
         // Somebody closed the window instead of coming back.
         if (!now && lifecycle.currentState == Lifecycle.State.CREATED) pages.sound.order("pause")
@@ -234,11 +243,12 @@ class MainActivity : ComponentActivity(), Pages.Window {
 
     /** Light or dark, as the phone is and YouTube with it. */
     private fun look() {
-        val style = if (resources.getBoolean(R.bool.light)) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
-        enableEdgeToEdge(style, style)
+        val dark = SystemBarStyle.dark(Color.TRANSPARENT)
+        val style = if (resources.getBoolean(R.bool.light)) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else dark
+        // Above a large video it is dark in any case. This has to be said here, and not only afterwards:
+        // the library does the same again by itself whenever the phone was turned.
+        enableEdgeToEdge(if (pages.shown == Shown.LARGE) dark else style, style)
         window.decorView.setBackgroundColor(getColor(R.color.background))
-        // Above a large video it is dark in any case.
-        if (pages.shown == Shown.LARGE) WindowCompat.getInsetsController(window, root).isAppearanceLightStatusBars = false
         below.look()
         above.look()
         layer.bar.look()

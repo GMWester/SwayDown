@@ -66,6 +66,8 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         page.window = this
     }
 
+    fun takeFocus() = view.requestFocus()
+
     /** The window goes off the display. The page may go on. */
     fun leave() {
         page.window = null

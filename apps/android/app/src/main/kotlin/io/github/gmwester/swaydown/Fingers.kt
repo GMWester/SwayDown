@@ -34,11 +34,14 @@ enum class Spot { VIDEO, BELOW, FULL, ELSEWHERE }
  * every touch until then, and keeps those that are its own: taps, holding, scrolling, and swiping up and
  * down for full screen. In dots of the window. Nothing in here knows Android.
  */
-class Fingers(private val slop: Float, private val patience: Float) {
+class Fingers(private val slop: Float) {
     private var began = Spot.ELSEWHERE
     private var spot = Spot.ELSEWHERE
-    private var from = 0f to 0f
     private var distance = 0f
+
+    /** Where the first finger began. */
+    var from = 0f to 0f
+        private set
     private var seeks = false
 
     /** Two fingers are down and have not moved. */
@@ -52,6 +55,21 @@ class Fingers(private val slop: Float, private val patience: Float) {
 
     var meaning: Meaning? = null
         private set
+
+    /** Whether the page has nothing to do with it any more. */
+    val taken get() = meaning != null || (distance > 0 && (began == Spot.VIDEO || began == Spot.FULL))
+
+    /**
+     * How far a finger is from where it began, less the little that makes a movement of it. A phone may
+     * notice a fast finger only when it is nearly there. What follows it must not lose that part.
+     */
+    fun gone(now: Float, from: Float): Float = (now - from).let { if (abs(it) <= slop) 0f else it - if (it > 0) slop else -slop }
+
+    /** Whether a finger that leaves here may have pulled the video, and only the page's answer is missing. */
+    fun waits(x: Float, y: Float): Boolean {
+        val down = y - from.second
+        return meaning == null && spot == Spot.BELOW && free == null && down >= slop && down > abs(x - from.first)
+    }
 
     /** The first finger. [seeks] says whether it may go sideways through the video from here. */
     fun down(x: Float, y: Float, on: Spot, seeks: Boolean = true) {
@@ -77,8 +95,8 @@ class Fingers(private val slop: Float, private val patience: Float) {
             abs(across) >= abs(down) && spot != Spot.BELOW && seeks -> meaning = Meaning.SEEK
             down <= abs(across) || spot == Spot.FULL -> spot = Spot.ELSEWHERE
             spot == Spot.VIDEO -> meaning = Meaning.SHRINK
-            free == true && down < patience -> meaning = Meaning.PULL
-            free != null || down >= patience -> spot = Spot.ELSEWHERE
+            free == true -> meaning = Meaning.PULL
+            free == false -> spot = Spot.ELSEWHERE
         }
         return meaning
     }
