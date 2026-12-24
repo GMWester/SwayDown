@@ -8,6 +8,7 @@ build/
 local.properties
 # parts that are fetched or built into the Android app
 apps/android/app/src/main/assets/
+apps/android/app/src/main/jniLibs/
 # data of a development run
 .swaydown-dev/
 .superpowers/

@@ -35,6 +35,9 @@ import java.util.Locale
 class DetailsActivity : ComponentActivity() {
     private val app get() = application as SwayDown
 
+    /** What the programs for downloads say of themselves. */
+    private var programs = "Not known yet"
+
     override fun onCreate(before: Bundle?) {
         super.onCreate(before)
         resources.getBoolean(R.bool.light).let { drawBehindBars(darkClock = it, darkButtons = it) }
@@ -68,7 +71,14 @@ class DetailsActivity : ComponentActivity() {
                 addView(button(R.string.copy_details) { copy() })
                 addView(button(R.string.send_details) { send() })
             })
-            addView(text(details(), 12f).apply { setTextIsSelectable(true) })
+            addView(text(details(), 12f).apply {
+                setTextIsSelectable(true)
+                // Starting them all takes a moment.
+                app.tools.about { about ->
+                    programs = about
+                    post { text = details() }
+                }
+            })
             addView(text(getString(R.string.licence), 14f).apply {
                 autoLinkMask = Linkify.WEB_URLS
                 text = getString(R.string.licence)
@@ -93,6 +103,7 @@ class DetailsActivity : ComponentActivity() {
         return listOf(
             "${getString(R.string.app_name)} $name",
             "Engine ${EngineBuild.MOZILLA_VERSION}, uBlock Origin ${app.engineIfStarted?.blockerVersion ?: "not running"}",
+            "Downloads: $programs",
             "Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.VERSION.SECURITY_PATCH}",
             "${getString(R.string.blocking)}: ${on(Switch.BLOCKING)}",
             "${getString(R.string.background)}: ${on(Switch.BACKGROUND)}",

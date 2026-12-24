@@ -1,30 +1,11 @@
 // Puts SwayDown's page scripts beside YouTube, as the app's switches say. The app waits for the answer
 // before it opens a page, so that they are there before YouTube's own scripts.
 
+import browser, { type Script } from './browser.ts';
 import type { Ready, Switches } from './messages.ts';
 import { EXCLUDE_MATCHES, MATCHES } from './where.ts';
 
-interface Script {
-  id: string;
-  js?: string[];
-  css?: string[];
-  matches: string[];
-  excludeMatches: string[];
-  runAt: 'document_start';
-  world: 'MAIN' | 'ISOLATED';
-  persistAcrossSessions: false;
-}
-
-interface Event<Message> {
-  addListener(listener: (message: Message) => void): void;
-}
-
-declare const browser: {
-  runtime: { connectNative(name: string): { postMessage(message: Ready): void; onMessage: Event<Switches> } };
-  scripting: { unregisterContentScripts(): Promise<void>; registerContentScripts(scripts: Script[]): Promise<void> };
-};
-
-const app = browser.runtime.connectNative('swaydown');
+const app = browser.runtime.connectNative<Ready, Switches>('swaydown');
 
 // One after the other, should somebody flick a switch faster than this works.
 let last = Promise.resolve();

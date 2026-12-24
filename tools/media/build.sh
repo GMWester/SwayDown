@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 # Builds the small ffmpeg that writes SwayDown's .mkv files, into build/media/<target>/.
 #
-#   tools/media/build.sh linux-x64|linux-arm64|mac-x64|mac-arm64|win-x64|win-arm64
+#   tools/media/build.sh linux-x64|linux-arm64|mac-x64|mac-arm64|win-x64|win-arm64|android-x64|android-arm64
 #
 # It holds only what SwayDown uses: reading the formats YouTube serves, and writing Matroska,
 # SRT and WebVTT. It copies pictures and sound as they are, so it needs no codecs.
 #
 # Every target is built with the Zig compiler, on any system. Its folder goes in ZIG
-# (pip install ziglang puts it at <site-packages>/ziglang).
+# (pip install ziglang puts it at <site-packages>/ziglang). Only Android has a toolkit of its own, the NDK:
+# it ends programs that speak to its kernel in other ways than its own library. That folder goes in
+# ANDROID_NDK_HOME.
 set -euo pipefail
 
 target=${1:?usage: build.sh <target>}
 version=8.0.1
 source_sha256=679aa13a19415d5ddab91e580084e3ab20c963c8240001e5cbb955a97bdd81b1
-zig=${ZIG:?set ZIG to the folder of the Zig compiler}/zig
 
 cd "$(dirname "$0")/../.."
 root=$PWD
@@ -40,6 +41,8 @@ case $target in
   mac-arm64) cpu=aarch64 system=darwin triple=aarch64-macos.12.0 ;;
   win-x64) cpu=x86_64 system=mingw32 triple=x86_64-windows-gnu name=ffmpeg.exe ;;
   win-arm64) cpu=aarch64 system=mingw32 triple=aarch64-windows-gnu name=ffmpeg.exe ;;
+  android-x64) cpu=x86_64 system=android ;;
+  android-arm64) cpu=aarch64 system=android ;;
   *) echo "Unknown target: $target" >&2; exit 1 ;;
 esac
 
@@ -47,8 +50,16 @@ build=$work/$target
 rm -rf "$build" && mkdir -p "$build/source" "$build/tools"
 tar -xzf "$archive" -C "$build/source" --strip-components=1
 echo "$version" >"$build/source/RELEASE"
-for tool in ar ranlib; do printf '#!/bin/sh\nexec "%s" %s "$@"\n' "$zig" "$tool" >"$build/tools/$tool"; done
-cat >"$build/tools/cc" <<COMPILER
+if [ "$system" = android ]; then
+  ndk=$(echo "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the folder of the NDK}"/toolchains/llvm/prebuilt/*/bin)
+  for tool in ar ranlib; do ln -s "$ndk/llvm-$tool" "$build/tools/$tool"; done
+  # The oldest Android that SwayDown runs on is 8, which programs know as 26. The newest ones may have
+  # memory in pages of 16 KB.
+  printf '#!/bin/sh\nexec "%s" -Wno-unused-command-line-argument -Wl,-z,max-page-size=16384 "$@"\n' "$ndk/$cpu-linux-android26-clang" >"$build/tools/cc"
+else
+  zig=${ZIG:?set ZIG to the folder of the Zig compiler}/zig
+  for tool in ar ranlib; do printf '#!/bin/sh\nexec "%s" %s "$@"\n' "$zig" "$tool" >"$build/tools/$tool"; done
+  cat >"$build/tools/cc" <<COMPILER
 #!/bin/sh
 # ffmpeg always passes these for macOS and Windows. Zig's linker does not know them, and
 # already does what they ask for.
@@ -58,6 +69,7 @@ for word; do
 done
 exec "$zig" cc -target $triple "\$@"
 COMPILER
+fi
 chmod +x "$build"/tools/*
 
 cd "$build/source"

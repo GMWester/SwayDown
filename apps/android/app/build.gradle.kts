@@ -51,7 +51,13 @@ dependencies {
 }
 
 // Without these it would open YouTube with nothing added, and nobody would notice before using it.
-val parts = files("src/main/assets/extensions/swaydown/manifest.json", "src/main/assets/extensions/ublock/manifest.json")
+val parts = files(
+    "src/main/assets/extensions/swaydown/manifest.json",
+    "src/main/assets/extensions/ublock/manifest.json",
+    "src/main/assets/programs/yt-dlp",
+    "src/main/jniLibs/arm64-v8a/libpython-run.so",
+    "src/main/jniLibs/x86_64/libpython-run.so",
+)
 tasks.named("preBuild") {
     val missing = provider { parts.filterNot { it.exists() }.map { it.path } }
     doLast { check(missing.get().isEmpty()) { "Missing: ${missing.get()}. Run: npm run build:android" } }

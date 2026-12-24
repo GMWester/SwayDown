@@ -11,6 +11,8 @@ on:
       - tests/stand-in/**
       - tests/fixtures/**
       - tools/fetch-ublock.mjs
+      - tools/android/**
+      - tools/media/build.sh
       - package.json
       - .github/workflows/android.yml
   workflow_dispatch:
@@ -34,7 +36,11 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run check
-      - run: npm run build:android
+      - uses: actions/cache@v6
+        with:
+          path: build/android-programs
+          key: programs-${{ hashFiles('tools/android/programs.mjs', 'tools/android/python.c', 'tools/media/build.sh') }}
+      - run: ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME npm run build:android
       - uses: actions/cache@v6
         with:
           path: |
@@ -80,7 +86,7 @@ jobs:
           # the emulator's do not agree.
           - { version: 17, image: system-images;android-37.2;aosp_atd;x86_64 }
           - { part: sound, files: background controls floating }
-          - { part: page, files: bar blocking details links share start }
+          - { part: page, files: bar blocking details links share start tools }
           - { part: video, files: full-screen layers seeking small-player }
     steps:
       - uses: actions/checkout@v7

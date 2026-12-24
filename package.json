@@ -19,7 +19,7 @@
     "build": "node build.mjs",
     "start": "npm run build && electron .",
     "test:app": "npm run build && node tests/app/run.mjs",
-    "build:android": "node tools/fetch-ublock.mjs && node apps/android/build.mjs",
+    "build:android": "node tools/fetch-ublock.mjs && node tools/android/programs.mjs && node apps/android/build.mjs",
     "test:phone": "node tests/android/run.mjs",
     "test:integration": "node --test --test-concurrency=1 \"tests/integration/**/*.test.ts\""
   },
