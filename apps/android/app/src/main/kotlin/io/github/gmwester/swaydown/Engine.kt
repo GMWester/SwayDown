@@ -87,7 +87,6 @@ class Engine(private val app: SwayDown) {
             { extension ->
                 if (extension != null) {
                     extension.setMessageDelegate(Beside(), "swaydown")
-                    extension.setMessageDelegate(app.host, "downloads")
                     for (page in app.pages.all) page.session.webExtensionController.setMessageDelegate(extension, page, "page")
                 }
             },
@@ -237,7 +236,7 @@ class Engine(private val app: SwayDown) {
         }
         session.open(runtime)
         session.loadUri(TINY)
-        main.postDelayed(go, LONG / 2)
+        main.postDelayed(go, LONG)
     }
 
     private fun switches() = JSONObject()
