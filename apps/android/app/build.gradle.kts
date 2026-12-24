@@ -41,7 +41,11 @@ android {
             isUniversalApk = false
         }
     }
-    lint { textReport = true }
+    lint {
+        textReport = true
+        // Some parts of the libraries may change with their next version. Which version it is, is said below.
+        disable += "UnsafeOptInUsageError"
+    }
     // Half the size to download.
     packaging { jniLibs { useLegacyPackaging = true } }
     // By itself it would leave out every folder whose name begins with "_". uBlock Origin has one.
