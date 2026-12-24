@@ -52,7 +52,7 @@ tar -xzf "$archive" -C "$build/source" --strip-components=1
 echo "$version" >"$build/source/RELEASE"
 if [ "$system" = android ]; then
   ndk=$(echo "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the folder of the NDK}"/toolchains/llvm/prebuilt/*/bin)
-  for tool in ar ranlib; do ln -s "$ndk/llvm-$tool" "$build/tools/$tool"; done
+  for tool in ar ranlib; do printf '#!/bin/sh\nexec "%s" "$@"\n' "$ndk/llvm-$tool" >"$build/tools/$tool"; done
   # The oldest Android that SwayDown runs on is 8, which programs know as 26. The newest ones may have
   # memory in pages of 16 KB.
   printf '#!/bin/sh\nexec "%s" -Wno-unused-command-line-argument -Wl,-z,max-page-size=16384 "$@"\n' "$ndk/$cpu-linux-android26-clang" >"$build/tools/cc"
