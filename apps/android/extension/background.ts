@@ -32,6 +32,7 @@ browser.runtime.onMessage.addListener((message) => {
   if (wanted.kind === 'downloads') void downloads.showDownloads();
   if (wanted.kind === 'hide') void hidden.then((it) => it.hide(wanted.rule));
   if (wanted.kind === 'show') void hidden.then((it) => it.show(wanted.rule));
+  if (wanted.kind === 'back') for (const one of [appearance, hidden]) void one.then((it) => it.again());
 });
 
 // One after the other, should somebody flick a switch faster than this works.
@@ -56,7 +57,9 @@ app.onMessage.addListener((message) => {
 let latest: Switches | null = null;
 /** Looks once a day whether there are custom feeds, after YouTube itself has had its turn. */
 async function lookDaily(): Promise<void> {
-  if (await (await daily).look(latest?.feeds ?? false)) next(() => setUp(latest!));
+  const it = await daily;
+  if (await it.look(latest?.feeds ?? false)) next(() => setUp(latest!));
+  if (it.feeds && latest?.feeds) app.postMessage({ kind: 'feeds' });
 }
 
 async function use(switches: Switches): Promise<void> {

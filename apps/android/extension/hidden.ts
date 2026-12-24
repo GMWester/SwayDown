@@ -39,10 +39,15 @@ export class Hidden {
       sites.set(host!, [...(sites.get(host!) ?? []), selector!]);
     }
     for (const [host, selectors] of sites) {
-      if (!this.#styles.has(host)) this.#styles.set(host, new Styles([`https://${host}/*`]));
+      if (!this.#styles.has(host)) this.#styles.set(host, new Styles('hidden', [`https://${host}/*`]));
       // Each for itself: one that the engine does not understand takes no other along.
       await this.#styles.get(host)!.set(selectors.length ? selectors.map((selector) => `${selector} { display: none !important; }`).join('\n') : null);
     }
+  }
+
+  /** For a page that comes back and may have missed a change. */
+  async again(): Promise<void> {
+    for (const styles of this.#styles.values()) await styles.again();
   }
 
   async #keep(rules: string[]): Promise<void> {

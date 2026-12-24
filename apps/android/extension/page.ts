@@ -58,6 +58,7 @@ let app = connect();
 addEventListener('pageshow', ({ persisted }) => {
   if (!persisted) return;
   app = connect();
+  ask({ kind: 'back' });
   if (about) send({ kind: 'about', ...about });
 });
 
@@ -78,6 +79,8 @@ if (location.pathname === '/watch') {
 // come too late. From the next time on they are in place. One of them watches over this name.
 // By the time the first element arrives, whatever is meant to be there from the start has run.
 const first = new MutationObserver(() => {
+  // SwayDown's own styles are there even before.
+  if (!document.head) return;
   first.disconnect();
   const page = (window as unknown as { wrappedJSObject: object }).wrappedJSObject;
   send({ kind: 'fixes', there: Boolean(Object.getOwnPropertyDescriptor(page, 'ytInitialPlayerResponse')?.get) });

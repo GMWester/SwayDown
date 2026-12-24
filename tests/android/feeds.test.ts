@@ -30,6 +30,7 @@ const site = (feeds: boolean) => (request: Request) => {
 
 const has = (phone: Phone, what: string) => phone.page.evaluate<boolean>(`Boolean(document.querySelector('${what}'))`);
 async function tap(phone: Phone, what: string): Promise<void> {
+  await until(() => has(phone, what), `${what} on the page`);
   const place = await phone.page.evaluate<{ x: number; y: number }>(`(() => { const box = document.querySelector('${what}').getBoundingClientRect(); return { x: (mozInnerScreenX + box.x + box.width / 2) * devicePixelRatio, y: (mozInnerScreenY + box.y + box.height / 2) * devicePixelRatio }; })()`);
   await tapAt(place);
 }
@@ -43,9 +44,14 @@ phoneTest('whoever has custom feeds finds them beside "All", and what is opened 
     return has(phone, 'ytm-chip-cloud-chip-renderer + sway-button');
   }, 'the button', 40_000);
   await phone.keep('feeds-button');
+  // uBlock Origin gets to know that page beforehand, so that it need not be loaded twice.
+  await until(() => phone.requests.some(({ url }) => url.href === 'https://www.youtube.com/robots.txt'), 'uBlock Origin to meet the other page');
+  await pause(1000);
   await tap(phone, 'sway-button');
   await until(() => phone.page.evaluate(`location.hostname === 'www.youtube.com' && Boolean(document.querySelector('sway-feeds'))`), 'the custom feeds');
   await phone.keep('feeds-page');
+  await pause(1500);
+  assert.equal(phone.requests.filter(({ url }) => url.searchParams.get('app') === 'desktop').length, 2, 'looked at once, and opened once');
 
   await tap(phone, '#video');
   await until(() => phone.video.evaluate(`location.pathname + location.search === '/watch?v=fed&loop'`), 'the video above it');

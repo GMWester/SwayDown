@@ -14,7 +14,7 @@ const DESKTOP = 'https://www.youtube.com/';
 export class PhoneAppearance {
   readonly #appearance: Appearance;
   #look: Look = repairSettings(null).look;
-  readonly #styles = new Styles(MATCHES);
+  readonly #styles = new Styles('theme', MATCHES);
 
   static async open(): Promise<PhoneAppearance> {
     const { colorNames } = await browser.storage.local.get('colorNames').catch((): Record<string, unknown> => ({}));
@@ -48,6 +48,11 @@ export class PhoneAppearance {
   async use(wanted: unknown): Promise<void> {
     this.#look = repairSettings({ look: wanted }).look;
     await this.#wear();
+  }
+
+  /** For a page that comes back and may have missed a change. */
+  again(): Promise<void> {
+    return this.#styles.again();
   }
 
   /** Learns what YouTube calls its colours now, from its desktop page. */

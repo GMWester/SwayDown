@@ -50,6 +50,7 @@ class Engine(private val app: SwayDown) {
     private val missing = mutableSetOf(BESIDE, BLOCKER)
     private var ready = false
     private var meets = false
+    private var meetsFeeds = false
 
     /** A switch was turned, and the page does not show it yet. */
     private var turned = false
@@ -213,7 +214,7 @@ class Engine(private val app: SwayDown) {
     private fun begin() {
         if (meets) return
         meets = true
-        meet {
+        meet(PHONE) {
             ready = true
             waiting.forEach { it() }
             waiting.clear()
@@ -225,7 +226,7 @@ class Engine(private val app: SwayDown) {
      * that very page. So it meets YouTube on a tiny file that nobody sees. Without internet, or should this
      * take long, YouTube opens all the same.
      */
-    private fun meet(then: () -> Unit) {
+    private fun meet(file: String, then: () -> Unit) {
         if (!app.settings[Switch.BLOCKING]) return then()
         val session = GeckoSession()
         var over = false
@@ -238,14 +239,14 @@ class Engine(private val app: SwayDown) {
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             private var there = false
             override fun onPageStart(session: GeckoSession, url: String) {
-                there = url == TINY
+                there = url == file
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 if (there) main.postDelayed(go, A_MOMENT)
             }
         }
         session.open(runtime)
-        session.loadUri(TINY)
+        session.loadUri(file)
         main.postDelayed(go, LONG)
     }
 
@@ -310,6 +311,11 @@ class Engine(private val app: SwayDown) {
                     app.pages.pick()
                 }
                 "blocker" -> blocker?.metaData?.optionsPageUrl?.let(app.downloads::visit)
+                // Custom feeds are on another site of YouTube's.
+                "feeds" -> if (!meetsFeeds) {
+                    meetsFeeds = true
+                    meet(DESKTOP) {}
+                }
                 "details" -> app.downloads.window?.activity?.let { it.startActivity(Intent(it, DetailsActivity::class.java)) }
                 "look" -> {
                     app.settings.look = message.optJSONObject("look")?.toString()
@@ -327,7 +333,8 @@ class Engine(private val app: SwayDown) {
     private companion object {
         const val BESIDE = "page@swaydown"
         const val BLOCKER = "uBlock0@raymondhill.net"
-        const val TINY = "https://m.youtube.com/robots.txt"
+        const val PHONE = "https://m.youtube.com/robots.txt"
+        const val DESKTOP = "https://www.youtube.com/robots.txt"
 
         /** What is prepared for a site is there a moment after its first page. */
         const val A_MOMENT = 100L

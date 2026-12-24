@@ -81,7 +81,19 @@ phoneTest('own colours change everything at once, and "Same as YouTube" takes th
   })()`);
   await looks(phone, { page: 'rgb(230, 230, 230)', dark: false });
   await phone.keep('theme-own-window');
-  await press(phone, 'Same as YouTube');
+
+  // What has been on a page from its beginning goes as well, and it is gone on the page before, too, which the
+  // engine had kept for going back to.
+  await phone.restart();
+  await looks(phone, { page: 'rgb(230, 230, 230)', first: '#e6e6e6' });
+  await phone.page.open('/another');
+  await looks(phone, { page: 'rgb(230, 230, 230)' });
+  await pick(phone, 'Same as YouTube');
   await looks(phone, PLAIN);
-  assert.equal(await phone.window.evaluate(`document.documentElement.classList.contains('themed')`), false);
-}, { site, minutes: 2 });
+  await until(async () => !(await phone.window.evaluate(`document.documentElement.classList.contains('themed')`)), 'the window to be plain');
+  await phone.key('BACK');
+  await until(async () => /window for downloads closed/.test(await shell(`dumpsys activity ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`)), 'the window to close');
+  await phone.key('BACK');
+  await until(() => phone.page.evaluate(`location.pathname === '/'`), 'the page before');
+  await looks(phone, PLAIN);
+}, { site, minutes: 2.5 });

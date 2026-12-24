@@ -67,7 +67,9 @@ export type FromBackground =
   /** Somebody wants to point at something on the page to hide it. */
   | { kind: 'pick' }
   /** uBlock Origin's own settings. */
-  | { kind: 'blocker' };
+  | { kind: 'blocker' }
+  /** There are custom feeds, and somebody may soon open their page. */
+  | { kind: 'feeds' };
 
 /** One of the app's switches, with its words. */
 export interface AppSwitch {
@@ -104,7 +106,9 @@ export type Wanted =
   | { kind: 'download'; address: string }
   | { kind: 'downloads' }
   /** Never to be seen again, or to be there again after all. */
-  | { kind: 'hide' | 'show'; rule: string };
+  | { kind: 'hide' | 'show'; rule: string }
+  /** The engine had kept this page for going back to. Meanwhile somebody may have changed what it looks like. */
+  | { kind: 'back' };
 
 /** Which additions are switched on. */
 export interface Switches {

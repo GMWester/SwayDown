@@ -6,6 +6,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
@@ -105,19 +106,31 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
         bar.isInvisible = true
     }
 
-    /** Android shows the whole app in a small window. Only the video is to be seen of it then. */
-    private val floats: Boolean
+    /**
+     * Android shows the whole app in a small window. Only the video is to be seen of it then.
+     *
+     * Since Android 11 the app hears of that before its window becomes small. Asked, Android says yes as soon as
+     * somebody leaves, and says so for good when they are back before anything has become small. Older versions
+     * make the window small first, so there the app has to ask.
+     */
+    val floats: Boolean
         get() {
+            if (Build.VERSION.SDK_INT >= 30) return told
             val said = frame.activity.isInPictureInPictureMode
             if (!said) over = false
             return said && !over
         }
 
-    /** Before Android 12 that still says yes for a moment when the app has heard already that it is over. */
+    /** The app has heard that it floats, and not yet that this is over. */
+    var told = false
+        private set
+
+    /** Older versions still say yes for a moment when the app has heard already that it is over. */
     private var over = false
 
     /** The app has heard that it floats, or no longer. */
     fun floated(now: Boolean) {
+        told = now
         over = !now
         requestLayout()
         place()

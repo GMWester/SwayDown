@@ -9,13 +9,21 @@ const asked: { address: string; account: string | undefined }[] = [];
 let cookies: string[] = [];
 let page: string | null = '';
 
+/** What a script puts into a page. */
+function rulesIn(code: string): string {
+  let rules = '';
+  const document = { getElementById: () => null, createElement: () => ({}), documentElement: { append: (style: { textContent: string }) => (rules = style.textContent) } };
+  new Function('document', code)(document);
+  return rules;
+}
 (globalThis as Record<string, unknown>)['browser'] = {
   storage: { local: { get: async (name: string) => ({ [name]: structuredClone(kept[name]) }), set: async (values: object) => void Object.assign(kept, structuredClone(values)) } },
   cookies: { getAll: async () => cookies.map((name) => ({ name })) },
   contentScripts: {
-    register: async ({ css: [{ code }], matches: [where] }: { css: [{ code: string }]; matches: [string] }) => {
-      onPage.set(where, code);
-      return { unregister: async () => void (onPage.get(where) === code && onPage.delete(where)) };
+    register: async ({ js: [{ code }], matches: [where] }: { js: [{ code: string }]; matches: [string] }) => {
+      const rules = rulesIn(code);
+      onPage.set(where, rules);
+      return { unregister: async () => void (onPage.get(where) === rules && onPage.delete(where)) };
     },
   },
   tabs: { query: async () => [] },

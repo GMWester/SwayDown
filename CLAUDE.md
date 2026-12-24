@@ -115,8 +115,9 @@ Tags and releases only when the owner asks for them.
 - Android: the engine puts a page to sleep and wakes it by the place it draws on. The upper page's stays when
   the window goes, so `tell` in `PageFrame.kt` says it by hand. After floating, a page that nothing moves on is
   black until it is asked for a new picture (`makeSure`).
-- Android: before Android 12, `isInPictureInPictureMode` asks Android itself, which still says yes for a moment
-  after it has told the app that floating is over. What the app was told counts (`floated` in `WatchLayer.kt`).
+- Android: `isInPictureInPictureMode` is not to be trusted. Since Android 11 it says yes as soon as somebody leaves,
+  and for good when they are back before the window has become small. Before that it says yes for a moment after the
+  end. `floats` in `WatchLayer.kt` knows.
 - Android: the engine starts extensions that Android has ended only when somebody looks at the app. While
   downloads are on their way, `Host.bringBack` does it.
 - Android: the app keeps the theme and its colours (`Settings.look`, `Settings.colors`), because it needs them

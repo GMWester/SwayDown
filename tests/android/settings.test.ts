@@ -12,6 +12,12 @@ async function flip(phone: Phone, name: string): Promise<void> {
   const id = await phone.window.evaluate<string>(`(() => { const one = ${mark}; one.scrollIntoView({ block: 'center' }); return one.id ||= 'switch-' + Math.random().toString(36).slice(2); })()`);
   await phone.window.touch(`#${id}`);
 }
+/** Presses the button beside one of the entries. */
+async function open(phone: Phone, name: string): Promise<void> {
+  const button = `[...document.querySelectorAll('.setting')].find((one) => one.querySelector('b')?.textContent === ${JSON.stringify(name)}).querySelector('button')`;
+  await phone.window.evaluate(`(${button}.scrollIntoView({ block: 'center' }), ${button}.id = 'the-button')`);
+  await phone.window.touch('#the-button');
+}
 const isOn = (phone: Phone, name: string) =>
   phone.window.evaluate<boolean>(`[...document.querySelectorAll('label.setting')].find((one) => one.querySelector('b')?.textContent === ${JSON.stringify(name)}).querySelector('input').checked`);
 
@@ -31,9 +37,12 @@ phoneTest('every switch is in the window, counts at once and everywhere, and the
   assert.match(await shell(`cat /data/data/${PACKAGE}/shared_prefs/settings.xml`), /name="plainLinks" value="false"/);
 
   await says(phone, /Version \d+\.\d+\.\d+[^]*Firefox's engine 162[^]*uBlock Origin 1\.\d+/);
-  const open = `[...document.querySelectorAll('button')].find((one) => one.textContent === 'Open')`;
-  await phone.window.evaluate(`(${open}.scrollIntoView({ block: 'center' }), ${open}.id = 'open-details')`);
-  await phone.window.touch('#open-details');
+  await open(phone, 'uBlock Origin');
+  await until(async () => /^moz-extension:.*dashboard\.html/.test(await phone.window.address()), "uBlock Origin's own settings");
+  await phone.keep('settings-ublock');
+  await phone.key('BACK');
+  await settings(phone);
+  await open(phone, 'Links and details');
   await until(async () => /DetailsActivity/.test(await shell('dumpsys window | grep mCurrentFocus')), 'the details');
   await until(async () => /Plain links/.test(await phone.screen()), 'the switches there');
 }, { site, minutes: 2 });

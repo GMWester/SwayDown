@@ -25,16 +25,9 @@ export interface Script {
   persistAcrossSessions: false;
 }
 
-/** Style rules that are in every page from its beginning, until they are taken back. */
+/** A script that runs in every page from its beginning, until it is taken back. */
 export interface Registered {
   unregister(): Promise<void>;
-}
-
-/** Style rules for a page that is open. */
-interface Styles {
-  code: string;
-  allFrames: boolean;
-  runAt?: 'document_start';
 }
 
 interface Browser {
@@ -48,12 +41,11 @@ interface Browser {
   };
   scripting: { unregisterContentScripts(): Promise<void>; registerContentScripts(scripts: Script[]): Promise<void> };
   contentScripts: {
-    register(about: { css: { code: string }[]; matches: string[]; excludeMatches: string[]; runAt: 'document_start'; allFrames: boolean }): Promise<Registered>;
+    register(about: { js: { code: string }[]; matches: string[]; excludeMatches: string[]; runAt: 'document_start'; allFrames: boolean }): Promise<Registered>;
   };
   tabs: {
     query(about: { url: string[] }): Promise<{ id: number; url?: string }[]>;
-    insertCSS(id: number, styles: Styles): Promise<void>;
-    removeCSS(id: number, styles: Styles): Promise<void>;
+    executeScript(id: number, script: { code: string; allFrames: boolean; runAt: 'document_start' }): Promise<unknown>;
   };
   storage: { local: { get(name: string): Promise<Record<string, unknown>>; set(values: object): Promise<void> } };
   cookies: { getAll(about: { url: string }): Promise<Cookie[]> };

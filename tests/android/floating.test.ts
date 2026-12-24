@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { readPng } from '../packaging/picture.ts';
-import { shrink, swipe } from './fingers.ts';
+import { edges, showsVideo, shrink, small, swipe } from './fingers.ts';
 import { API, displaySize, FLOATS, NO_PHOTOS, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { playing, press, site, watch } from './player.ts';
 
@@ -147,3 +147,35 @@ phoneTest('the switches can be reached while a video floats', async (phone) => {
   await until(async () => !(await floating()), 'the app to be back');
   assert.equal((await playing(phone)).video, 'first');
 }, { site, unless });
+
+phoneTest('whoever comes back at once finds everything as it was', async (phone) => {
+  // The phone does it by itself, before Android has made a floating window of the app.
+  const away = (seconds: number) =>
+    shell(`input keyevent HOME; sleep ${seconds}; am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PACKAGE}/io.github.gmwester.swaydown.MainActivity`);
+  await watch(phone, '/watch?v=one&loop');
+  await pause(1000);
+  const before = await edges(phone);
+  const asBefore = (when: string) =>
+    until(async () => {
+      const now = await edges(phone);
+      return (['left', 'top', 'right', 'bottom'] as const).every((side) => Math.abs(now[side] - before[side]) <= 8) || Promise.reject(new Error(JSON.stringify(now)));
+    }, `the video to be where it was, ${when}`);
+  for (const seconds of [0, 0.3, 1]) {
+    await phone.video.evaluate('video.play()');
+    await pause(700);
+    await away(seconds);
+    await asBefore(`after ${seconds} s`);
+    // Paused in the very moment in which somebody leaves.
+    await phone.video.evaluate('video.pause()');
+    await away(seconds);
+    await asBefore(`paused, after ${seconds} s`);
+  }
+  await shrink(phone);
+  const spot = await small(phone);
+  await phone.video.evaluate('video.play()');
+  await pause(700);
+  await phone.video.evaluate('video.pause()');
+  await away(0.3);
+  await until(() => showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 }), 'the small video');
+  assert.match(await phone.screen(), /Video one/);
+}, { site, unless: unless || NO_PHOTOS, minutes: 2.5 });

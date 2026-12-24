@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         // video gets all of it.
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             // The page keeps its size while it floats, and with it its edges.
-            if (isInPictureInPictureMode) return@setOnApplyWindowInsetsListener WindowInsetsCompat.CONSUMED
+            if (layer.floats) return@setOnApplyWindowInsetsListener WindowInsetsCompat.CONSUMED
             val taken = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             edges = if (fullScreen) Insets.NONE else taken
             above.updatePadding(edges.left, edges.top, edges.right, edges.bottom)
@@ -166,6 +166,15 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         look()
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Whoever is back at once is here before the app has heard that it floats. Then it never does, and the
+        // page may have lost its picture all the same.
+        if (layer.told) return
+        layer.floated(false)
+        above.makeSure()
+    }
+
     override fun onStop() {
         super.onStop()
         (application as SwayDown).player.changed = {}
@@ -187,7 +196,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     override fun onConfigurationChanged(changed: Configuration) {
         super.onConfigurationChanged(changed)
-        if (isInPictureInPictureMode) return
+        if (layer.floats) return
         look()
         // Two apps on one display are often wider than high without anybody having turned the phone.
         val ready = pages.shown == Shown.LARGE && pages.stage.wide && pages.stage.place != null && !isInMultiWindowMode
@@ -279,7 +288,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
 
     /** Tells Android what would float, should the app be left now. */
     private fun describe() {
-        if (Build.VERSION.SDK_INT < 31 || layer.width == 0 || isInPictureInPictureMode) return
+        if (Build.VERSION.SDK_INT < 31 || layer.width == 0 || layer.floats) return
         // Some makers leave it out of their phones, and say so only now.
         runCatching { setPictureInPictureParams(window()) }
     }
