@@ -99,7 +99,6 @@ jobs:
         version: [8, 14, 16, 17]
         part: [sound, page, video, downloads, saved]
         include:
-          # Now and then the program that plays the graphics card gets stuck, and the phone with it.
           - { version: 8, image: system-images;android-26;default;x86_64, gpu: swiftshader }
           - { version: 14, image: system-images;android-34;default;x86_64, gpu: swangle }
           - { version: 16, image: system-images;android-36;default;x86_64, gpu: lavapipe }
@@ -119,7 +118,7 @@ jobs:
         with: { name: for-virtual-phones, path: apps/android/app/build/outputs/apk/release }
       - name: Start the phone
         env: { PHONE_GPU: '${{ matrix.gpu }}' }
-        run: tools/android/start-phone.sh "${{ matrix.image }}" && { grep -i "gpu\|graphics\|render" emulator.log | head -12 || true; }
+        run: tools/android/start-phone.sh "${{ matrix.image }}"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs ${{ inputs.only || matrix.files }}
         # Some photos for looking at, in the log of one of the phones.
         env: { PHONE_PHOTOS: "${{ matrix.version == 14 && (matrix.part == 'downloads' || matrix.part == 'saved') && 'yes' || '' }}" }
@@ -138,5 +137,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: for-virtual-phones, path: apps/android/app/build/outputs/apk/release }
       - name: Start the phone
+        env: { PHONE_GPU: lavapipe }
         run: tools/android/start-phone.sh "system-images;android-36;default;x86_64"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs long
