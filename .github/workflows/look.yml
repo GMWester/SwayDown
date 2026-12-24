@@ -64,4 +64,30 @@ jobs:
       - name: Start the phone
         run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs real-player
-# 26
+
+  update:
+    name: Installed over the test app of 23 December
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Take the newest finished app
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          runs() { gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" -q ".workflow_runs[] | $1"; }
+          finished() { [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts" -q '[.artifacts[] | select(.name == "for-virtual-phones")] | length')" = 1 ]; }
+          # When this very version is being built, it is worth the wait.
+          own=$(runs "select(.head_sha == \"$GITHUB_SHA\") | .id")
+          for _ in $(seq 60); do [ -z "$own" ] || finished "$own" && break; sleep 5; done
+          run=$(runs .id | while read -r id; do finished "$id" && { echo "$id"; break; }; done)
+          echo "From run $run"
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir apps/android/app/build/outputs/apk/release
+      - name: Take the version from before
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh run download 51445056924 --repo "$GITHUB_REPOSITORY" --name for-virtual-phones --dir build/before
+      - name: Start the phone
+        run: tools/android/start-phone.sh "system-images;android-34;default;x86_64"
+      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" PHONE_OLD_APK=$(ls build/before/*.apk) node tests/android/run.mjs update
+# 28

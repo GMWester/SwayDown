@@ -8,7 +8,7 @@ import { prepare } from './phone.ts';
 
 const chosen = process.argv.slice(2);
 const files = globSync('tests/android/*.test.ts')
-  .filter((file) => (chosen.length ? chosen.some((name) => file.includes(name)) : !/long|real/.test(file)))
+  .filter((file) => (chosen.length ? chosen.some((name) => file.includes(name)) : !/long|real|update/.test(file)))
   .sort();
 
 await prepare();

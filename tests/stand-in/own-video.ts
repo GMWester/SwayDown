@@ -12,10 +12,23 @@ export const LENGTH = 12;
 const film = readFileSync(new URL('../fixtures/media/wide.webm', import.meta.url));
 const bar = readFileSync(new URL('../fixtures/phone-guide.json', import.meta.url), 'utf8');
 
-/** YouTube's start page as a phone with Firefox gets it. */
+/**
+ * YouTube's start page as a phone with Firefox gets it. YouTube puts it together in more than one way, and
+ * only one of them can be turned into the page of a video.
+ */
 export async function startPage(): Promise<string> {
   const agent = 'Mozilla/5.0 (Android 14; Mobile; rv:162.0) Gecko/162.0 Firefox/162.0';
-  return (await fetch(START, { headers: { 'user-agent': agent, 'accept-language': 'en' } })).text();
+  for (let tries = 1; ; tries += 1) {
+    const home = await (await fetch(START, { headers: { 'user-agent': agent, 'accept-language': 'en' } })).text();
+    try {
+      videoPage(home, 'none');
+      return home;
+    } catch (problem) {
+      const at = home.indexOf('ytInitialData');
+      if (tries === 6) throw new Error(`${(problem as Error).message}. It has ${home.length} characters, and there: ${at < 0 ? home.slice(0, 300) : home.slice(at - 40, at + 160)}`);
+      await new Promise((done) => setTimeout(done, 1000 * tries));
+    }
+  }
 }
 
 const words = (text: string) => ({ runs: [{ text }] });

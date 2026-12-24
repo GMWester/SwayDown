@@ -27,6 +27,7 @@ Its published phone page, run with data and a video of ours, showed:
 - A double tap jumps 10 seconds, holding plays at double speed, a swipe up fills the screen and a swipe down leaves it. All of that is YouTube's own and works by touch. **Left to the page.**
 - Missing: swiping down outside full screen, pulling down on the description, sideways to seek, pinching, two fingers for chapters. **These are SwayDown's.**
 - In upright full screen the page shows controls made for it, but leaves the picture at the top. The picture has to be given the whole height.
+- A page that is opened as a whole only puts its video ready and waits for a tap on its big button. Its player says "cued" (state 5) then, and starts with `playVideo()`.
 - Every move inside the page is announced as the event `navigate` on `window`, with `detail.href`. Whoever listens first can stop it. The same event with only an `href` opens a video in place.
 - The bar above the video is `ytm-mobile-topbar-renderer`; the video is `#player-container-id`, fixed at 48 px, and stays in place when the page scrolls. With the bar hidden both can start at 0.
 

@@ -21,7 +21,7 @@ async function floating(): Promise<Box | undefined> {
   const stacks = (await shell('am stack list')).split(/(?=(?:RootTask|Stack) id=)/);
   // The oldest versions have one for floating windows, with a number of its own.
   const mine = stacks.find((one) => one.includes(PACKAGE) && (/mWindowingMode=pinned/.test(one) || (API < 28 && /^Stack id=4 /.test(one))));
-  const [left, top, right, bottom] = (/taskId=\d+: \S+ bounds=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(mine ?? '') ?? []).slice(1).map(Number);
+  const [left, top, right, bottom] = (/ bounds=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/.exec(mine ?? '') ?? []).slice(1).map(Number);
   // On its way there it is as large as the display for a moment.
   return bottom === undefined || right! - left! >= DISPLAY[0] ? undefined : { left: left!, top: top!, right: right!, bottom };
 }

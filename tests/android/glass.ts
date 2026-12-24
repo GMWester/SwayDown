@@ -58,9 +58,10 @@ const event = (type: number, code: number, value: number) => {
 export async function touch(steps: Spot[][], pace = 0.016): Promise<void> {
   const { device, across, down, pressure } = GLASS!;
   const [width, height] = await displaySize();
-  const turned = Number(/mRotation=(?:ROTATION_)?(\d+)/.exec(await shell('dumpsys window'))?.[1] ?? 0);
+  // In quarters.
+  const turned = Number(/mOverrideDisplayInfo=DisplayInfo\{.*?rotation (\d)/.exec(await shell('dumpsys display'))![1]);
   // The glass does not turn with the display.
-  const place = ({ x, y }: Spot): [number, number] => (turned === 1 || turned === 90 ? [width - y, x] : turned === 3 || turned === 270 ? [y, height - x] : [x, y]);
+  const place = ({ x, y }: Spot): [number, number] => (turned === 1 ? [width - y, x] : turned === 3 ? [y, height - x] : [x, y]);
   let there = 0;
   let id = 1;
   const written = steps.map((spots) => {

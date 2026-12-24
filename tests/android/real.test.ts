@@ -63,13 +63,11 @@ phoneTest('the real YouTube', async (phone) => {
   await phone.page.evaluate(RECORD);
   await step('shorts', () => phone.page.touch('.pivot-shorts'), SEEN);
   await step('shorts-later', () => shell('input swipe 270 800 270 200 200; sleep 4; input swipe 270 800 270 200 200'), SEEN);
-  // The same with YouTube's buttons for its app, to know what is gone without them.
-  await phone.key('BACK');
-  await phone.turn('No "Open App" buttons');
-  await pause(6000);
-  await phone.page.evaluate(RECORD);
-  await step('shorts-as-they-come', () => phone.page.touch('.pivot-shorts'), SEEN);
-  await step('shorts-as-they-come-later', () => shell('input swipe 270 800 270 200 200; sleep 4; input swipe 270 800 270 200 200'), SEEN);
+  await step('shorts-after-home', async () => {
+    await phone.key('HOME');
+    await pause(1500);
+    await phone.open();
+  }, SEEN, 'page', 4000);
   await phone.key('BACK');
   await pause(2000);
   // Without an account this leads to Google's sign-in page.
