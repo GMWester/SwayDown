@@ -2,13 +2,13 @@
 
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { safeFileName } from '../../../../../packages/core/src/file-names.ts';
-import { duration } from '../../../../../packages/core/src/format.ts';
-import { LANGUAGES } from '../../../../../packages/core/src/languages.ts';
-import type { Preferences } from '../../../../../packages/core/src/settings.ts';
-import { languageName } from '../../../../../packages/core/src/video-options.ts';
-import { parseYouTubeUrl } from '../../../../../packages/core/src/youtube-url.ts';
-import type { AppState, Subject } from '../../shared/contract.ts';
+import { safeFileName } from '../../../core/src/file-names.ts';
+import { duration } from '../../../core/src/format.ts';
+import { LANGUAGES } from '../../../core/src/languages.ts';
+import type { Preferences } from '../../../core/src/settings.ts';
+import { languageName } from '../../../core/src/video-options.ts';
+import { parseYouTubeUrl } from '../../../core/src/youtube-url.ts';
+import type { Subject, WindowState } from '../contract.ts';
 import { Pick, SaveBar } from '../parts.tsx';
 import { sway } from '../sway.ts';
 
@@ -26,7 +26,7 @@ const PICTURES: [Preferences['maxHeight'], string][] = [
 ];
 const ORIGINAL = 'original';
 
-export function PlaylistSection({ subject, state }: { subject: OnShow; state: AppState }) {
+export function PlaylistSection({ subject, state }: { subject: OnShow; state: WindowState }) {
   const { playlist, usesAccount } = subject;
   const { entries, title } = playlist;
   const saved = new Set(

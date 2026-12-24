@@ -1,7 +1,7 @@
 // The panel's first section: a video, a whole playlist, or why there is neither.
 
-import type { ProblemKind } from '../../../../../packages/core/src/problems.ts';
-import type { AppState, Subject } from '../../shared/contract.ts';
+import type { ProblemKind } from '../../../core/src/problems.ts';
+import type { Subject, WindowState } from '../contract.ts';
 import { sway } from '../sway.ts';
 import { PlaylistSection } from './playlist.tsx';
 import { VideoSection } from './video.tsx';
@@ -19,12 +19,12 @@ const HEADLINES: Record<ProblemKind, string> = {
   unknown: "That didn't work",
 };
 
-export function isAboutPlaylist({ subject, onScreen }: AppState): boolean {
+export function isAboutPlaylist({ subject, onScreen }: WindowState): boolean {
   if (subject.state === 'none') return onScreen === 'playlist';
   return subject.state === 'playlist' || ('at' in subject && subject.at === 'playlist');
 }
 
-export function SubjectSection({ state }: { state: AppState }) {
+export function SubjectSection({ state }: { state: WindowState }) {
   const { subject, places } = state;
   if (subject.state === 'video') return <VideoSection key={subject.options.id} subject={subject} folder={places.downloads} />;
   if (subject.state === 'playlist') return <PlaylistSection key={subject.id} subject={subject} state={state} />;

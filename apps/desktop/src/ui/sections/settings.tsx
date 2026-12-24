@@ -2,7 +2,7 @@
 
 import { useState } from 'preact/hooks';
 import type { AppState } from '../../shared/contract.ts';
-import { Pick, Switch } from '../parts.tsx';
+import { Pick, Switch } from '../../../../../packages/window/src/parts.tsx';
 import { sway } from '../sway.ts';
 import { LookSettings } from './look.tsx';
 

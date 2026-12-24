@@ -1,76 +1,9 @@
-// How SwayDown's own pages talk to the app.
+// How the bar and the panel talk to the app. They may ask for more than the window for downloads does.
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { sway as asked, useAppState as useState, type Answered } from '../../../../packages/window/src/sway.ts';
 import type { AppActions, AppState } from '../shared/contract.ts';
 
-declare global {
-  interface Window {
-    sway: {
-      do(name: string, ...values: unknown[]): Promise<unknown>;
-      state(): Promise<AppState>;
-      onState(listener: (state: AppState) => void): void;
-      onOrder(listener: (order: 'toggle' | 'pause') => void): () => void;
-    };
-  }
-}
+export { useOrders, usePicked } from '../../../../packages/window/src/sway.ts';
 
-type Answered<T> = {
-  [Name in keyof T]: T[Name] extends (...values: infer Values) => infer Answer
-    ? (...values: Values) => Promise<Awaited<Answer>>
-    : never;
-};
-
-/** Asks the app to do something: `sway.reload()`. */
-export const sway = new Proxy({} as Answered<AppActions>, {
-  get: (_target, name: string) => (...values: unknown[]) => window.sway.do(name, ...values),
-});
-
-/** The app's state, kept up to date. Null for the instant before the first answer. */
-export function useAppState(): AppState | null {
-  const [state, setState] = useState<AppState | null>(null);
-  useEffect(() => {
-    const take = (next: AppState) => {
-      wear(next);
-      setState(next);
-    };
-    window.sway.onState(take);
-    void window.sway.state().then(take);
-  }, []);
-  return state;
-}
-
-/**
- * Shows what somebody just picked, while the app is still hearing about it. News about other
- * things keeps coming in the meantime, with the old value in it.
- */
-export function usePicked<Value>(value: Value, tell: (value: Value) => unknown): [Value, (value: Value) => void] {
-  const [picked, setPicked] = useState<{ value: Value } | null>(null);
-  const latest = useRef(0);
-  return [
-    picked ? picked.value : value,
-    (next) => {
-      const turn = (latest.current += 1);
-      setPicked({ value: next });
-      // The news that has the new value in it follows shortly after the answer.
-      const done = () => setTimeout(() => latest.current === turn && setPicked(null), 250);
-      void Promise.resolve(tell(next)).then(done, done);
-    },
-  ];
-}
-
-/** Hears what the app wants from the player. */
-export function useOrders(act: (order: 'toggle' | 'pause') => void): void {
-  useEffect(() => window.sway.onOrder(act));
-}
-
-let worn: string[] = [];
-
-/** Puts the theme on this page, or takes it off again. */
-function wear({ colors, dark }: AppState): void {
-  const page = document.documentElement;
-  page.classList.toggle('dark', dark);
-  for (const name of worn) page.style.removeProperty(name);
-  worn = Object.keys(colors ?? {});
-  for (const [name, value] of Object.entries(colors ?? {})) page.style.setProperty(name, value);
-  page.classList.toggle('themed', colors !== null);
-}
+export const sway = asked as unknown as Answered<AppActions>;
+export const useAppState = () => useState<AppState>();

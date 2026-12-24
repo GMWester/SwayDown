@@ -4,9 +4,9 @@
 import { render } from 'preact';
 import { useEffect } from 'preact/hooks';
 import type { AppState, Section } from '../shared/contract.ts';
-import './theme.css';
+import '../../../../packages/window/src/theme.css';
 import './bar.css';
-import { Glyph, Mark } from './glyphs.tsx';
+import { Glyph, Mark } from '../../../../packages/window/src/glyphs.tsx';
 import { Library } from './library.tsx';
 import { Player } from './player.tsx';
 import { sway, useAppState } from './sway.ts';

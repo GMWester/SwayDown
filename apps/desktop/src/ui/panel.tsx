@@ -3,13 +3,13 @@
 import { render } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { AppState, Section } from '../shared/contract.ts';
-import './theme.css';
-import './panel.css';
-import { Glyph } from './glyphs.tsx';
+import '../../../../packages/window/src/theme.css';
+import '../../../../packages/window/src/panel.css';
+import { Glyph } from '../../../../packages/window/src/glyphs.tsx';
 import { BlockingSection } from './sections/blocking.tsx';
-import { DownloadsSection } from './sections/downloads.tsx';
+import { DownloadsSection } from '../../../../packages/window/src/sections/downloads.tsx';
 import { SettingsSection } from './sections/settings.tsx';
-import { isAboutPlaylist, SubjectSection } from './sections/subject.tsx';
+import { isAboutPlaylist, SubjectSection } from '../../../../packages/window/src/sections/subject.tsx';
 import { sway, useAppState } from './sway.ts';
 
 const SECTIONS: { id: Section; name: string; show: (props: { state: AppState }) => preact.JSX.Element }[] = [

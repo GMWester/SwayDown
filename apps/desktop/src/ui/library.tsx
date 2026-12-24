@@ -5,7 +5,7 @@ import { duration } from '../../../../packages/core/src/format.ts';
 import type { AppState } from '../shared/contract.ts';
 import { shelves } from '../shared/shelves.ts';
 import './library.css';
-import { pictureOf, Seen, type Item } from './saved.tsx';
+import { pictureOf, Seen, type Item } from '../../../../packages/window/src/saved.tsx';
 import { sway } from './sway.ts';
 
 /** From this many on, looking for one by eye takes too long. */

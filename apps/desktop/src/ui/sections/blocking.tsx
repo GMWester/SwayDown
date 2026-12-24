@@ -3,7 +3,7 @@
 import { useState } from 'preact/hooks';
 import { ago } from '../../../../../packages/core/src/format.ts';
 import type { AppState } from '../../shared/contract.ts';
-import { Switch, Tick } from '../parts.tsx';
+import { Switch, Tick } from '../../../../../packages/window/src/parts.tsx';
 import { sway } from '../sway.ts';
 
 export function BlockingSection({ state }: { state: AppState }) {

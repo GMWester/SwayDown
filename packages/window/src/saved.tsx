@@ -1,8 +1,8 @@
 // What the panel, the library and the player show about a saved video.
 
-import type { AppState } from '../shared/contract.ts';
+import type { WindowState } from './contract.ts';
 
-export type Item = AppState['downloads'][number];
+export type Item = WindowState['downloads'][number];
 
 export const pictureOf = ({ id }: Item) => `media/${id}/picture`;
 

@@ -1,11 +1,11 @@
 // What a video can be saved as.
 
 import { useEffect, useState } from 'preact/hooks';
-import { estimateBytes } from '../../../../../packages/core/src/choices.ts';
-import { bytes, duration } from '../../../../../packages/core/src/format.ts';
-import type { AudioTrack, Choice, SubtitleTrack, VideoOptions, VideoQuality } from '../../../../../packages/core/src/video-options.ts';
-import { playlistUrl } from '../../../../../packages/core/src/youtube-url.ts';
-import type { Subject } from '../../shared/contract.ts';
+import { estimateBytes } from '../../../core/src/choices.ts';
+import { bytes, duration } from '../../../core/src/format.ts';
+import type { AudioTrack, Choice, SubtitleTrack, VideoOptions, VideoQuality } from '../../../core/src/video-options.ts';
+import { playlistUrl } from '../../../core/src/youtube-url.ts';
+import type { Subject } from '../contract.ts';
 import { SaveBar } from '../parts.tsx';
 import { sway } from '../sway.ts';
 

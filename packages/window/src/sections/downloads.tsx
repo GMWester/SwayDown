@@ -2,21 +2,21 @@
 
 import { memo } from 'preact/compat';
 import { useState } from 'preact/hooks';
-import { bytes } from '../../../../../packages/core/src/format.ts';
-import { parseYouTubeUrl } from '../../../../../packages/core/src/youtube-url.ts';
-import type { AppState } from '../../shared/contract.ts';
+import { bytes } from '../../../core/src/format.ts';
+import { parseYouTubeUrl } from '../../../core/src/youtube-url.ts';
+import type { WindowState } from '../contract.ts';
 import { Glyph } from '../glyphs.tsx';
 import { pictureOf, Seen } from '../saved.tsx';
 import { sway } from '../sway.ts';
 
-type Item = AppState['downloads'][number];
+type Item = WindowState['downloads'][number];
 
 const ACTIVE = ['waiting', 'preparing', 'downloading', 'saving'];
 /** How many rows of each kind show before somebody asks for all of them. */
 const MOST_WAITING = 10;
 const MOST_ENDED = 60;
 
-export function DownloadsSection({ state }: { state: AppState }) {
+export function DownloadsSection({ state }: { state: WindowState }) {
   const { downloads, paused, heldUp } = state;
   const active = downloads.filter((item) => ACTIVE.includes(item.state));
   const running = active.filter((item) => item.state !== 'waiting');

@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { duration } from '../../../../packages/core/src/format.ts';
 import { neighbours } from '../shared/shelves.ts';
-import { Glyph } from './glyphs.tsx';
+import { Glyph } from '../../../../packages/window/src/glyphs.tsx';
 import './player.css';
-import type { Item } from './saved.tsx';
+import type { Item } from '../../../../packages/window/src/saved.tsx';
 import { sway, useOrders } from './sway.ts';
 
 /** The engine can switch between sounds, but its types do not say so. */
