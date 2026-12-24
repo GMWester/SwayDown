@@ -72,7 +72,6 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     /** Puts the page into the frame, once there is one. */
     fun attach() {
         if (page.session.isOpen && view.session == null) view.setSession(page.session)
-        if (page.window != this) drawAgain()
         page.window = this
     }
 
@@ -81,14 +80,27 @@ class PageFrame(override val activity: Activity, private val page: Page, private
      * paused video, draws no new one by itself. The engine does so when it is told of a new size, also when
      * that is the old one.
      */
-    private fun drawAgain() {
-        val picture = view.getChildAt(0) as? TextureView ?: return
-        val ask = Runnable {
-            val place = picture.surfaceTexture ?: return@Runnable
-            picture.surfaceTextureListener?.onSurfaceTextureSizeChanged(place, picture.width, picture.height)
+    fun attempt(what: String): String {
+        val picture = view.getChildAt(0) as? TextureView ?: return "no picture"
+        val place = picture.surfaceTexture ?: return "no place for a picture"
+        val listener = picture.surfaceTextureListener ?: return "nobody listens"
+        when (what) {
+            "show" -> {
+                picture.visibility = View.INVISIBLE
+                picture.visibility = View.VISIBLE
+            }
+            "nudge" -> listener.onSurfaceTextureSizeChanged(place, picture.width, picture.height)
+            "blink" -> {
+                listener.onSurfaceTextureDestroyed(place)
+                listener.onSurfaceTextureAvailable(place, picture.width, picture.height)
+            }
+            "wake" -> {
+                page.session.setActive(false)
+                page.session.setActive(true)
+            }
         }
-        // Once there is something to draw on again, and once more for slow phones.
-        for (time in listOf(50L, 400L)) picture.postDelayed(ask, time)
+        val dot = picture.getBitmap(picture.width / 8, picture.height / 8)?.let { "%08x".format(it.getPixel(it.width / 4, it.height * 15 / 100)) }
+        return "$what, frame of ${place.timestamp / 1_000_000}, ${picture.isAvailable}, ${picture.isShown}, inside $dot"
     }
 
     fun takeFocus() = view.requestFocus()
