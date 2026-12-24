@@ -159,7 +159,9 @@ class Shelf(private val app: SwayDown) {
     private fun toMoviesByPath(from: File, wish: Wish): Uri {
         @Suppress("DEPRECATION")
         val folder = listOfNotNull(Environment.getExternalStorageDirectory(), USUAL, wish.subfolder).joinToString("/").let(::File)
-        if (!folder.isDirectory && !folder.mkdirs()) throw IOException("EACCES: the folder could not be made")
+        // Another video may be making it in this very moment.
+        folder.mkdirs()
+        if (!folder.isDirectory) throw IOException("EACCES: the folder could not be made")
         val name = wish.name.removeSuffix(ENDING)
         val file = generateSequence(1) { it + 1 }.map { File(folder, if (it == 1) wish.name else "$name ($it)$ENDING") }.first { it.createNewFile() }
         orElse({ file.delete() }) { from.copyTo(file, overwrite = true, BLOCK) }

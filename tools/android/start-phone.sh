@@ -1,6 +1,7 @@
 #!/bin/bash
 # start-phone.sh IMAGE: makes a virtual phone from one of Google's system images, starts it and
-# waits until it is ready. For Linux with KVM.
+# waits until it is ready. For Linux with KVM. PHONE_GPU is the program that plays its graphics card. With
+# the usual one, swiftshader, newer phones get stuck now and then, and everything on them.
 set -euo pipefail
 image=$1
 sdk=$ANDROID_HOME/cmdline-tools/latest/bin
@@ -15,7 +16,7 @@ mkdir -p "$ANDROID_AVD_HOME"
 "$sdk/sdkmanager" emulator platform-tools "$image" > /dev/null
 echo no | "$sdk/avdmanager" create avd --force --name tests --package "$image" --device pixel_5 > /dev/null
 nohup "$ANDROID_HOME/emulator/emulator" -avd tests -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-  -gpu "${PHONE_GPU:-swiftshader}" -memory 4096 -cores 4 ${EMULATOR_OPTIONS:-} > emulator.log 2>&1 &
+  -gpu "${PHONE_GPU:-swangle}" -memory 4096 -cores 4 ${EMULATOR_OPTIONS:-} > emulator.log 2>&1 &
 
 timeout 60 adb wait-for-device || { tail -20 emulator.log; exit 1; }
 for _ in $(seq 150); do
