@@ -90,20 +90,19 @@ export async function touch(steps: Spot[][], pace = 0.016): Promise<void> {
   }
 }
 
-/**
- * Before Android 9 its own tool for fingers says of every movement that it began just now, which no finger
- * does. The engine then takes none of them for a part of the same touch.
+/*
+ * Android has a tool of its own for fingers, but on a busy machine it leaves out the way between the two ends
+ * of a swipe. And before Android 9 it says of every movement that it began just now, which no finger does: the
+ * engine then takes none of them for a part of the same touch. So it is only for phones without a glass.
  */
-const REAL = Boolean(GLASS) && Number(process.env['PHONE_API']) < 28;
-
 export async function swipe(from: Spot, to: Spot, time = 250): Promise<void> {
-  if (!REAL) return void (await shell(`input swipe ${[from.x, from.y, to.x, to.y, time].map(Math.round).join(' ')}`));
+  if (!GLASS) return void (await shell(`input swipe ${[from.x, from.y, to.x, to.y, time].map(Math.round).join(' ')}`));
   // Every step takes a little longer than its pace.
   const steps = Math.max(5, Math.round(time / 25));
   await touch([...Array.from({ length: steps + 1 }, (_, step) => [{ x: from.x + ((to.x - from.x) * step) / steps, y: from.y + ((to.y - from.y) * step) / steps }]), []]);
 }
 
 export async function tapAt(spot: Spot): Promise<void> {
-  if (!REAL) return void (await shell(`input tap ${Math.round(spot.x)} ${Math.round(spot.y)}`));
+  if (!GLASS) return void (await shell(`input tap ${Math.round(spot.x)} ${Math.round(spot.y)}`));
   await touch([[spot], []], 0.05);
 }

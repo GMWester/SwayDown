@@ -92,6 +92,8 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
                 }
             } catch (problem: Exception) {
                 running.remove(id)
+                // Without its words, which may name a video.
+                app.diary.note("${question.optString("what")} did not work: ${problem.javaClass.simpleName}")
                 answer("error", problem.toString())
             }
         }

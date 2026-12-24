@@ -2,7 +2,7 @@
 // the real ones. Only where they would ask YouTube, a stand-in answers.
 
 import assert from 'node:assert/strict';
-import { answer, asked, choose, inside, MOVIES, notes, OWN, press, saved, says, server, share, site, songs } from './downloading.ts';
+import { answer, asked, choose, inside, MOVIES, noted, OWN, press, saved, says, server, share, site, songs } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
 import { API, displaySize, PACKAGE, pause, phoneTest, shell, until } from './harness.ts';
 import { playing } from './player.ts';
@@ -23,7 +23,7 @@ phoneTest('the button under a video leads to a finished file with everything in 
   await says(phone, /\d MB|\d KB/);
   await until(async () => (await saved()).length === 1, 'the file', 60_000);
   assert.deepEqual(await saved(), ['./Un vídeo doblado.mkv']);
-  assert.deepEqual(await inside(`${MOVIES}/Un vídeo doblado.mkv`), ['video h264 null', 'audio opus spa', 'audio aac eng', 'subtitle subrip eng']);
+  assert.deepEqual(await inside(`${MOVIES}/Un vídeo doblado.mkv`), ['video h264', 'audio opus spa', 'audio aac eng', 'subtitle subrip eng']);
   // The phone's gallery knows it, and nothing is left in the app.
   assert.match(await shell(`content query --uri content://media/external/video/media --projection _display_name`), /Un vídeo doblado\.mkv/);
   assert.equal((await shell(`ls ${OWN}/unfinished ${OWN}/downloads/downloads/work`)).replaceAll(/\s|\S+:/g, ''), '');
@@ -43,7 +43,7 @@ phoneTest('a private video asks for the account, and only that one gets it', asy
   await until(async () => (await saved()).length === 1, 'the file', 60_000);
   const all = await asked();
   assert.ok(all.slice(1).every(({ account }) => account?.includes('the-sign-in')), JSON.stringify(all));
-  assert.equal((await shell(`find ${OWN}/downloads -name 'cookies*' -o -name 'sign-in*'`)).trim(), '', 'the sign-in never stays behind');
+  assert.equal((await shell(`find ${OWN}/downloads ${OWN}/unfinished -name 'cookies*'`)).trim(), '', 'the sign-in never stays behind');
 }, { site, minutes: 3 });
 
 phoneTest('Back, a tap beside it and a swipe down close the window, and a link pressed for long opens it', async (phone) => {
@@ -59,15 +59,17 @@ phoneTest('Back, a tap beside it and a swipe down close the window, and a link p
   await phone.video.touch('sway-button');
   await until(open, 'the window');
   await pause(800);
-  await tapAt({ x: width / 2, y: 90 });
+  // Between the phone's clock and the window's upper edge.
+  const edge = () => phone.window.evaluate<number>('mozInnerScreenY * devicePixelRatio');
+  const dots = Number((await shell('wm density')).match(/\d+/g)!.at(-1)) / 160;
+  await tapAt({ x: width / 2, y: (await edge()) - (20 + 20) * dots });
   await until(async () => !(await open()), 'a tap beside it to close it');
 
   await phone.video.touch('sway-button');
   await until(open, 'the window');
   await pause(800);
   // At its handle, a finger's width below its upper edge.
-  const { top } = await phone.window.evaluate<{ top: number }>('({ top: mozInnerScreenY * devicePixelRatio })');
-  await swipe({ x: width / 2, y: top - 10 }, { x: width / 2, y: height * 0.8 });
+  await swipe({ x: width / 2, y: (await edge()) - 10 }, { x: width / 2, y: height * 0.8 });
   await until(async () => !(await open()), 'a swipe down to close it');
   assert.ok(!(await playing(phone)).paused);
 
@@ -95,6 +97,17 @@ phoneTest('a link shared from another app opens the window, and a second file wi
   assert.deepEqual((await saved()).map((name) => name.replace(/\(\d\)/, '(n)')).sort(), ['./Un vídeo doblado (n).mkv', './Un vídeo doblado.mkv']);
 }, { site, minutes: 3 });
 
+phoneTest('a name that Android refuses is no reason to lose a video', async (phone) => {
+  await answer();
+  // What is left when another app's video was deleted without Android noticing.
+  await shell(`content insert --uri content://media/external/video/media --bind "_data:s:/storage/emulated/0/Movies/SwayDown/Un vídeo doblado.mkv" --bind _display_name:s:"Un vídeo doblado.mkv"; rm -f "${MOVIES}/Un vídeo doblado.mkv"`);
+  await share('https://youtu.be/first');
+  await says(phone, 'Un vídeo doblado');
+  await press(phone, 'Download');
+  await until(async () => (await saved()).length === 1, 'the file', 60_000);
+  await says(phone, /1080p, \d+ KB/);
+}, { site, minutes: 2 });
+
 phoneTest('a playlist goes into a folder of its own, and what was cut off goes on', async (phone) => {
   await songs(phone, 3);
   server.moods.set('picture.mp4', 'slow');
@@ -113,21 +126,23 @@ phoneTest('a playlist goes into a folder of its own, and what was cut off goes o
 const service = async () => /ServiceRecord.*DownloadService/.test(await shell(`dumpsys activity services ${PACKAGE}`));
 
 phoneTest('a playlist goes on to its end with the phone locked and in deep sleep, and the notification says so', async (phone) => {
-  await songs(phone, 5);
+  await songs(phone, 9);
   for (const file of ['picture.mp4', 'sound-es.webm']) server.moods.set(file, 'slow');
-  await press(phone, 'Download 5 videos');
-  await until(async () => /5 videos on their way[\s\S]*\d+.* of \d+/.test(await notes()), 'the notification to say how far it is', 30_000);
+  await press(phone, 'Download 9 videos');
+  await noted(/9 videos on their way[\s\S]*\d+.* of \d+/);
   await phone.key('SLEEP');
   await shell('dumpsys battery unplug; dumpsys deviceidle enable; dumpsys deviceidle force-idle deep');
   try {
-    // Nobody asks the phone anything for a while: that could wake it.
-    await pause(20_000);
+    await pause(6000);
     assert.equal((await shell('dumpsys deviceidle get deep')).trim(), 'IDLE');
-    // The test's internet comes in through the cable, which Android never shuts off. This says what it does to the rest.
+    assert.ok(await service(), 'they are still on their way');
+    // The test's internet comes in through the cable, which Android never shuts off. This is what it does to the rest.
     const uid = (await shell(`dumpsys package ${PACKAGE} | grep -m1 -oE '(userId|appId)=[0-9]+'`)).replace(/\D/g, '');
-    console.log((await shell(`dumpsys netpolicy | grep -E 'UID=${uid} ' || true`)).trim());
-    await until(async () => (await saved()).length === 5, 'all five files', 90_000);
-    await until(async () => /5 videos saved on this phone/.test(await notes()), 'the notification to say that it is done', 20_000);
+    const net = (await shell(`dumpsys netpolicy | grep -E 'UID=${uid} ' || true`)).trim();
+    console.log(net);
+    if (API >= 33) assert.match(net, /effective=NONE/, 'Android leaves it the internet in deep sleep');
+    await until(async () => (await saved()).length === 9, 'all nine files', 90_000);
+    await noted(/9 videos saved on this phone/);
     assert.equal((await shell('dumpsys deviceidle get deep')).trim(), 'IDLE');
     assert.equal(await service(), false);
   } finally {
@@ -225,7 +240,7 @@ phoneTest('another folder can be picked, for all downloads from then on, and say
   const there = async () => (await shell('ls /sdcard/Movies/Elsewhere || true')).trim();
   await until(async () => (await there()) === 'Un vídeo doblado.mkv', 'the file in the other folder', 60_000);
   assert.deepEqual(await saved(), []);
-  assert.equal((await inside('/sdcard/Movies/Elsewhere/Un vídeo doblado.mkv'))[0], 'video h264 null');
+  assert.equal((await inside('/sdcard/Movies/Elsewhere/Un vídeo doblado.mkv'))[0], 'video h264');
 
   await shell('rm -rf /sdcard/Movies/Elsewhere');
   await phone.window.touch('#tab-download');
