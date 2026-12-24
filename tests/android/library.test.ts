@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { answer, choose, MOVIES, press, saved, says, server, site, songs } from './downloading.ts';
 import { swipe, tapAt } from './glass.ts';
-import { displaySize, FLOATS, NO_TURNING, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
+import { API, displaySize, FLOATS, NO_TURNING, PACKAGE, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { press as pressOutside } from './player.ts';
 
 /** What the app says of its player and its layer. */
@@ -64,9 +64,15 @@ phoneTest('a saved video plays in the app with the same movements, in every lang
   }
 
   // Another language, in the player's own menu.
+  const dots = Number(/\d+/.exec(await shell('wm density'))![0]) / 160;
   const menu = async () => {
     await tapAt({ x: width * 0.5, y: height * 0.15 });
-    await phone.tapText('Settings', 5000);
+    if (API >= 28) await phone.tapText('Settings', 5000);
+    else {
+      // The oldest version's tool for reading the display crashes on these buttons. They always have the same places.
+      const [, right, bottom] = /large Box\(.*?right=([\d.]+), bottom=([\d.]+)/.exec((await doing()).text)!.map(Number);
+      await tapAt({ x: right! - 78 * dots, y: bottom! - 30 * dots });
+    }
     await phone.tapText('Audio', 5000);
   };
   // The buttons go away by themselves after five seconds, which is little on a busy phone.
@@ -126,7 +132,7 @@ phoneTest('without internet the saved videos are in the place of YouTube', async
   await plays();
   if (FLOATS) {
     await phone.key('HOME');
-    await until(async () => /mode=pinned|WINDOWING_MODE_PINNED|windowingMode=pinned|pinned/.test(await shell('dumpsys activity activities | grep -i pinned || true')), 'the floating window');
+    await until(async () => /floats above other apps/.test(await shell(`cat /data/data/${PACKAGE}/files/diary.txt`)), 'the floating window');
     await pause(1500);
     assert.ok((await doing()).playing);
     await phone.open();

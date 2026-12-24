@@ -99,7 +99,7 @@ jobs:
         version: [8, 14, 16, 17]
         part: [sound, page, video, downloads, saved]
         include:
-          - { version: 8, image: system-images;android-26;default;x86_64, gpu: swiftshader }
+          - { version: 8, image: system-images;android-26;default;x86_64, gpu: swangle }
           - { version: 14, image: system-images;android-34;default;x86_64, gpu: swangle }
           - { version: 16, image: system-images;android-36;default;x86_64, gpu: lavapipe }
           # The full image of Android 17 crashes by itself whenever an app is left: its graphics and
