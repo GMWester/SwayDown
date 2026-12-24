@@ -105,6 +105,8 @@ export function phoneTest(name: string, run: (phone: Phone) => Promise<void>, op
       const lines = log.split('\n').filter((line) => /START u0|[IE] Gecko {3}:|AndroidRuntime: [^V]|MediaSession|MediaKey|MediaButton|InputDispatcher.*(key|Key)|GeckoConsole.*([aA]ddon|XPI|[eE]xtension|swaydown|ublock)/.test(line) || (/Activity(Task)?Manager/.test(line) && line.includes(PACKAGE)));
       const states = [
         shell(`cat /data/data/${PACKAGE}/files/diary.txt`),
+        // The list of downloads, with what went wrong with each.
+        shell(`cat /data/data/${PACKAGE}/files/downloads/downloads/downloads.json 2>/dev/null | grep -E '"(title|state|message|detail|interrupted)"' | head -60 || true`),
         focus(),
         shell(`dumpsys input_method | grep -oE '(mInputShown|mShowRequested|mServedView|mCurMethodId|mIsInputViewShown)=[^ ]*' | sort -u`),
         shell(`dumpsys media_session | grep -iE -A2 'media button session is|audio playback'`),

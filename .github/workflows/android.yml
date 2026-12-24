@@ -87,7 +87,7 @@ jobs:
           - { version: 17, image: system-images;android-37.2;aosp_atd;x86_64 }
           - { part: sound, files: background controls floating }
           - { part: page, files: bar blocking details links share start }
-          - { part: video, files: full-screen layers seeking small-player }
+          - { part: video, files: black full-screen layers seeking small-player }
           - { part: downloads, files: tools downloads library asleep }
     steps:
       - uses: actions/checkout@v7

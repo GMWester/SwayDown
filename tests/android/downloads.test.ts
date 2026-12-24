@@ -136,7 +136,15 @@ phoneTest('the notification stops them, and what does not fit is not begun', asy
     // The slim phone has notifications, but shows them nowhere. This is what the button does.
     if (NO_PHOTOS) await shell(`am startservice -a stop -n ${PACKAGE}/io.github.gmwester.swaydown.DownloadService`);
     else {
-      await shell('cmd statusbar expand-notifications');
+      // It may close again when the home screen comes, and a quiet notification may be folded up.
+      await until(async () => {
+        await shell('cmd statusbar expand-notifications');
+        await pause(1500);
+        const now = await phone.screen();
+        if (/^stop$/im.test(now)) return true;
+        if (/^expand$/im.test(now)) await phone.tapText(/^expand$/i);
+        return false;
+      }, 'the notification', 30_000);
       await phone.tapText(/^stop$/i);
     }
     await until(async () => !(await service()), 'the downloads to stop');

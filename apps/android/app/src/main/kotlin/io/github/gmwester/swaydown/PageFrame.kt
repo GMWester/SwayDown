@@ -103,6 +103,25 @@ class PageFrame(override val activity: Activity, private val page: Page, private
         removeCallbacks(look)
         // A video that is just beginning would be stopped by that, and draws its page in any case.
         if (page.moving || page.begins || page.place == null) return
+        // Only for finding out: which way to wake the page is the right one.
+        val cure = runCatching { java.io.File(activity.filesDir, "cure.txt").readText().trim() }.getOrNull()
+        if (cure != null) {
+            when (cure) {
+                "both" -> { tell(there = false); tell(there = true) }
+                "slowly" -> { tell(there = false); postDelayed({ tell(there = true) }, 150) }
+                "sleep" -> { page.session.setActive(false); postDelayed({ page.session.setActive(true) }, 150) }
+                "here" -> tell(there = true)
+            }
+            var seen = if (isBlack()) "#" else "."
+            val record = object : Runnable {
+                override fun run() {
+                    seen += if (isBlack()) "#" else "."
+                    if (seen.length < 30) postDelayed(this, 100) else (activity.application as SwayDown).diary.note("Cure $cure: $seen")
+                }
+            }
+            postDelayed(record, 100)
+            return
+        }
         looks = LOOKS
         tell(there = false)
         tell(there = true)
