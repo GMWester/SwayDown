@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.view.Gravity
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -71,7 +72,23 @@ class PageFrame(override val activity: Activity, private val page: Page, private
     /** Puts the page into the frame, once there is one. */
     fun attach() {
         if (page.session.isOpen && view.session == null) view.setSession(page.session)
+        if (page.window != this) drawAgain()
         page.window = this
+    }
+
+    /**
+     * Android throws the last picture away while nobody looks, and a page on which nothing moves, such as a
+     * paused video, draws no new one by itself. The engine does so when it is told of a new size, also when
+     * that is the old one.
+     */
+    private fun drawAgain() {
+        val picture = view.getChildAt(0) as? TextureView ?: return
+        val ask = Runnable {
+            val place = picture.surfaceTexture ?: return@Runnable
+            picture.surfaceTextureListener?.onSurfaceTextureSizeChanged(place, picture.width, picture.height)
+        }
+        // Once there is something to draw on again, and once more for slow phones.
+        for (time in listOf(50L, 400L)) picture.postDelayed(ask, time)
     }
 
     fun takeFocus() = view.requestFocus()

@@ -155,7 +155,11 @@ try {
     check('upright full screen gives the picture the whole height', full.place.join() === '0,0,412,800' && full.fit === 'contain', full);
     await order('fill', true);
     await page.waitForTimeout(300);
-    check('it can fill every edge', (await state()).fit === 'cover', await state());
+    const whole = await state();
+    await page.setViewportSize({ width: 800, height: 412 });
+    await page.waitForTimeout(500);
+    check('sideways it can fill every edge, and upright it stays whole', whole.fit === 'contain' && (await state()).fit === 'cover', [whole, await state()]);
+    await page.setViewportSize({ width: 412, height: 800 });
     await order('fill', false);
     await order('full', false);
     await page.waitForTimeout(700);

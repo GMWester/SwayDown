@@ -95,6 +95,8 @@ the last line of `look.yml` lets it look at the real YouTube in the app, with ph
 - Android: the pages belong to the app (`SwayDown.kt`), not to its window. While something plays, the
   engine takes its page for visible even when the app is not (`stayAwake`). Without a display it makes
   no calls for new frames, so `off-screen.ts` makes them.
+- Android: the last picture of the upper page is thrown away while the app is out of sight, and a paused video
+  draws no new one by itself. `drawAgain` in `PageFrame.kt` asks for it.
 - Android: anything the engine does for a visible page, it then does in the background too. That is why
   its way of keeping the display on is switched off.
 - Android: uBlock Origin prepares its fixes for a site when it meets it for the first time after it started

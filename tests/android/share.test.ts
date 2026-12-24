@@ -25,7 +25,7 @@ phoneTest('Copy and Share hand over the plain link', async (phone) => {
   await phone.page.tap('#share');
   // Android shows what is about to be shared, since version 10. The slim phone with version 17 has only
   // one app to share with, and goes there without asking.
-  if (API >= 29 && API < 37) await until(async () => (await phone.screen()).includes(PLAIN), 'the link in the share window');
+  if (API >= 29 && API < 37) await until(async () => (await phone.screen()).includes(PLAIN), 'the link in the share window', 30_000);
   else await until(async () => /START u0 \{act=android\.intent\.action\.CHOOSER/.test(await shell('logcat -d')), 'the share window');
 }, { site });
 

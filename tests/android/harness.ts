@@ -180,11 +180,6 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
   ].join('; ') + ' || true';
   // The oldest phone drops the line now and then. Doing all of this twice does no harm.
   await shell(ready).catch(() => pause(2000).then(() => shell(ready)));
-  // While an app is going, Android may miss that it is to turn the display back.
-  for (let tries = 0; tries < 5 && !NO_TURNING && (await sideways()); tries += 1) {
-    if (tries === 4) console.log(await shell(`dumpsys window displays | grep -iE 'rotat|orient' | head -40; settings get system accelerometer_rotation; settings get system user_rotation`));
-    await shell('settings put system user_rotation 1; sleep 0.5; settings put system user_rotation 0; sleep 1.5');
-  }
   await adb('push', join(folder, 'config.yaml'), `/data/local/tmp/${PACKAGE}-geckoview-config.yaml`);
   // The engine refuses orders that seem to be for another port, so it is the same one here.
   await adb('forward', 'tcp:9222', 'tcp:9222');
@@ -206,9 +201,20 @@ async function start(options: PhoneOptions, closing: (() => unknown)[]): Promise
       }
     }
   };
+  // While an app is going, Android may miss that it is to turn the display back. That shows only now,
+  // because the home screen stands upright in any case.
+  const standUp = async () => {
+    for (let tries = 0; !NO_TURNING && (await sideways()); tries += 1) {
+      const why = await shell(`dumpsys window displays | grep -iE 'UserRotation|mRotation=|LastOrientation|AppOrientation|DeferredRotation|FixedRotation' | head -20; settings get system accelerometer_rotation; settings get system user_rotation`);
+      console.log(`The display is sideways: ${why}`);
+      if (tries === 4) throw new Error('The display stays sideways');
+      await shell('settings put system user_rotation 1; sleep 0.5; settings put system user_rotation 0; sleep 1.5');
+    }
+  };
   const connect = async () => {
     steering?.close();
     await open();
+    await standUp();
     steering = await until(() => Steering.connect(9222), 'the engine to start', 20_000);
     if (!internet && !options.real) return;
     await until(async () => (await steering!.evaluate(`location.protocol === 'https:' && document.readyState === 'complete'`)), 'the first page');

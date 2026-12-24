@@ -101,6 +101,25 @@ phoneTest('pause, play and close in the small player', async (phone) => {
   assert.ok(await isLarge(phone));
 }, { site });
 
+phoneTest('a paused video is still to be seen when the app comes back, large and small', async (phone) => {
+  await watch(phone, '/watch?v=one&loop');
+  const { x, y } = await large(phone);
+  await phone.video.evaluate('video.pause()');
+  const comeBack = async () => {
+    await phone.key('HOME');
+    await pause(2500);
+    await phone.open();
+  };
+  await comeBack();
+  await until(() => showsVideo(phone, { x: x * 0.5, y }), 'the large video');
+  await shrink(phone);
+  await comeBack();
+  await until(async () => {
+    const spot = await small(phone);
+    return showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 });
+  }, 'the small video');
+}, { site, unless: NO_PHOTOS });
+
 phoneTest('a Short makes room for it, with its title and buttons at the edge', async (phone) => {
   const height = () => phone.page.evaluate<number>('innerHeight');
   await phone.page.evaluate(`document.querySelector('ytm-pivot-bar-renderer').remove()`);

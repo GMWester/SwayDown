@@ -138,7 +138,8 @@ phoneTest('YouTube\'s own player does everything with fingers that it should', a
     await swipe(below, { x: below.x, y: below.y + height * 2.2 }, 300);
     await until(async () => (await state(phone)).full, 'full screen');
     await pause(1200);
-    const { y: middle } = await state(phone);
+    const { y: middle, fit } = await state(phone);
+    assert.equal(fit, 'contain', 'all of the video, though it fills every edge sideways');
     const [, tall] = await displaySize();
     assert.ok(Math.abs(middle - tall / 2) < 40, `its middle is at ${middle} of ${tall}`);
     if (!NO_PHOTOS) console.log(`PHOTO upright ${(await phone.photo()).toString('base64')}`);

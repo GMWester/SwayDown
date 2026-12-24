@@ -25,8 +25,25 @@ export const isLarge = (phone: Phone) => phone.page.evaluate<boolean>('document.
 
 /** Whether the video is to be seen at a place. The slim phone with Android 17 takes no photos. */
 export async function showsVideo(phone: Phone, { x, y }: Spot): Promise<boolean> {
-  const [red, green, blue] = readPng(await phone.photo()).at(Math.round(x), Math.round(y));
-  return Math.abs(red - 2) < 14 && Math.abs(green - 159) < 14 && Math.abs(blue - 66) < 14;
+  return isVideo(readPng(await phone.photo()).at(Math.round(x), Math.round(y)));
+}
+
+const isVideo = ([red, green, blue]: readonly number[]) => Math.abs(red! - 2) < 14 && Math.abs(green! - 159) < 14 && Math.abs(blue! - 66) < 14;
+
+/** What the video takes up on the display, to four dots, and how large the display is. */
+export async function edges(phone: Phone) {
+  const photo = readPng(await phone.photo());
+  const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (let y = 0; y < photo.height; y += 4) {
+    for (let x = 0; x < photo.width; x += 4) {
+      if (!isVideo(photo.at(x, y))) continue;
+      box.left = Math.min(box.left, x);
+      box.right = Math.max(box.right, x + 4);
+      box.top = Math.min(box.top, y);
+      box.bottom = Math.max(box.bottom, y + 4);
+    }
+  }
+  return { ...box, width: photo.width, height: photo.height };
 }
 
 /** A swipe down on the video, until it is small. */

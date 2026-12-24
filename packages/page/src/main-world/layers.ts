@@ -96,14 +96,28 @@ hear<boolean>('full', async (on) => {
   dispatchEvent(new Event('resize'));
 });
 
-hear<boolean>('fill', (on) => mark('fill', on));
+const picture = () => document.querySelector<HTMLVideoElement>('#movie_player video') ?? document.querySelector('video');
+
+// Two fingers apart: no bars. That takes a little off the edges, but a wide video would lose most of itself
+// on an upright display, and a tall one on a wide display. There it stays whole.
+let fills = false;
+function fill(): void {
+  const { videoWidth: width = 0, videoHeight: height = 0 } = picture() ?? {};
+  mark('fill', fills && width > 0 && width > height === innerWidth > innerHeight);
+}
+hear<boolean>('fill', (on) => {
+  fills = on;
+  fill();
+});
+addEventListener('resize', fill);
+for (const kind of ['loadedmetadata', 'resize', 'fullscreenchange']) document.addEventListener(kind, fill, true);
 
 // Where the chapters of the video begin. They come with the data for its page.
 let chapters: number[] = [];
 if (watches) changeData((answer) => (chapters = chaptersIn(answer) ?? chapters));
 
 hear<boolean>('chapter', (next) => {
-  const video = document.querySelector<HTMLVideoElement>('#movie_player video') ?? document.querySelector('video');
+  const video = picture();
   const start = video && chapterFrom(chapters, video.currentTime, next);
   if (start !== undefined && start !== null) video!.currentTime = start;
 });
@@ -112,6 +126,7 @@ hear<boolean>('chapter', (next) => {
 const marks = new Set<string>(watches ? ['watch'] : []);
 
 function mark(name: string, on: boolean): void {
+  if (marks.has(name) === on) return;
   if (on) marks.add(name);
   else marks.delete(name);
   write();

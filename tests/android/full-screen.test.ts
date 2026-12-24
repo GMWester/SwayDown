@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readPng, strangeEdges } from '../packaging/picture.ts';
-import { large, pinch, showsVideo, shrink, small, swipe } from './fingers.ts';
+import { edges, large, pinch, shrink, swipe } from './fingers.ts';
 import { html, NO_PHOTOS, NO_TURNING, pause, phoneTest, shell, until, type Phone } from './harness.ts';
 import { onlySound, playing, site, watch } from './player.ts';
 
@@ -77,9 +77,14 @@ phoneTest('turning the phone fills the display with the video, and turning it ba
   await until(async () => !(await upright()), 'the display to turn');
   await pause(1500);
   assert.equal(await phone.video.evaluate('Boolean(document.fullscreenElement)'), false);
+  // 64 high, at the left edge or beside the camera there, and as far down as there is room.
+  const dots = await phone.page.evaluate<number>('devicePixelRatio');
+  console.log(await phone.page.evaluate('[mozInnerScreenX, mozInnerScreenY, innerWidth, innerHeight, screen.width, screen.height, visualViewport.width, visualViewport.height].join()'));
   await until(async () => {
-    const spot = await small(phone);
-    return showsVideo(phone, { ...spot, x: spot.x - spot.width * 0.3 });
+    const box = await edges(phone);
+    const fits = Math.abs(box.bottom - box.top - 64 * dots) < 9 && Math.abs(box.right - box.left - (64 * dots * 16) / 9) < 9 && box.left < 60 * dots && box.bottom > box.height - 30 * dots;
+    if (!fits) throw new Error(JSON.stringify([dots, box]));
+    return true;
   }, 'the small video, sideways');
   await shell('settings put system user_rotation 0');
   await until(upright, 'the display to turn back');
@@ -96,6 +101,8 @@ phoneTest('a swipe up on the video fills the display', async (phone) => {
 
 phoneTest('pulled down on the description, the video fills the display upright', async (phone) => {
   await watch(phone, '/watch?v=first&loop');
+  // As after two fingers apart in full screen, which is for a phone that is held sideways.
+  await phone.video.evaluate(`void document.dispatchEvent(new CustomEvent('sway-fill', { detail: 'true' }))`);
   await phone.video.evaluate('(gap = 0, window.mark = 1)');
   const { x, y, height, dots } = await large(phone);
   const below = { x: x * 1.5, y: y + height * 1.4 };
@@ -165,10 +172,15 @@ phoneTest('otherwise the page keeps clear of the bars and of the keyboard', asyn
   await phone.page.touch('#field');
   // As in Firefox, the page keeps its size. The part of it that can be seen gets smaller.
   await until(async () => (await phone.page.evaluate<number>('visualViewport.height * devicePixelRatio')) < before - 200, 'the keyboard to take its place');
-  // Letter by letter, as a person types. All at once they can overtake each other in the engine.
-  for (const letter of 'hello') await shell(`input text ${letter}`);
+  // Letter by letter, as a person types. Android's keyboard takes a moment to look at what others have
+  // typed, and puts the caret back where it was then.
+  for (const typed of ['h', 'he', 'hel', 'hell', 'hello']) {
+    await shell(`input text ${typed.at(-1)}`);
+    await until(() => phone.page.evaluate(`document.querySelector('#field').value === '${typed}'`), `"${typed}" in the field`);
+    await pause(400);
+  }
   await until(
-    () => phone.page.evaluate(`document.querySelector('#field').value === 'hello' && document.querySelector('#field').getBoundingClientRect().bottom <= visualViewport.offsetTop + visualViewport.height + 10`),
+    () => phone.page.evaluate(`document.querySelector('#field').getBoundingClientRect().bottom <= visualViewport.offsetTop + visualViewport.height + 10`),
     'the field to be in sight',
   );
 }, { site: () => html('<div style="height: 90vh">Above</div><input id="field"><div style="height: 50vh">Below</div>', '<meta name="viewport" content="width=device-width">'), unless: NO_TURNING });

@@ -428,8 +428,8 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
                 began = pages.sound.position.get() / 1000.0
                 reach = pages.sound.length
             }
-            Meaning.WIDEN -> pages.watch.widen(true)
-            Meaning.NARROW -> pages.watch.widen(false)
+            // Upright, a wide video stays whole in any case.
+            Meaning.WIDEN, Meaning.NARROW -> if (pages.watch.wide == width > height) pages.watch.widen(meaning == Meaning.WIDEN)
             Meaning.PULL, Meaning.NEXT_CHAPTER, Meaning.CHAPTER_BEFORE -> {}
         }
     }
