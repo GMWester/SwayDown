@@ -18,7 +18,7 @@ android {
         // Android 17 is stricter about sound in the background with apps made for it.
         targetSdk = 36
         // One more with every version somebody gets to install.
-        versionCode = 3
+        versionCode = 4
         versionName = version
     }
     signingConfigs {
