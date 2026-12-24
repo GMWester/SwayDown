@@ -8,7 +8,6 @@ import android.graphics.Outline
 import android.graphics.Paint
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -113,7 +112,7 @@ class Sheet(activity: Activity, private val page: DownloadPage) : FrameLayout(ac
         private val slop = ViewConfiguration.get(activity).scaledTouchSlop
         private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HANDLE }
         private var from = 0f
-        private var speed: VelocityTracker? = null
+        private var pace = Pace()
 
         init {
             setBackgroundColor(GROUND)
@@ -138,20 +137,18 @@ class Sheet(activity: Activity, private val page: DownloadPage) : FrameLayout(ac
 
         /** A swipe down that begins at the handle or the names of the sections takes the sheet along. */
         override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> from = if (event.y < (TOP + TABS) * dot) event.rawY else Float.NaN
-                MotionEvent.ACTION_MOVE -> return !from.isNaN() && event.rawY - from > slop
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                from = if (event.y < (TOP + TABS) * dot) event.rawY else Float.NaN
+                pace = Pace()
             }
-            return false
+            pace.follow(event)
+            return event.actionMasked == MotionEvent.ACTION_MOVE && !from.isNaN() && event.rawY - from > slop
         }
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(event: MotionEvent): Boolean {
             if (from.isNaN()) return true
-            val moved = MotionEvent.obtain(event).apply { setLocation(rawX, rawY) }
-            val tracker = speed ?: VelocityTracker.obtain().also { speed = it }
-            tracker.addMovement(moved)
-            moved.recycle()
+            pace.follow(event)
             when (event.actionMasked) {
                 MotionEvent.ACTION_MOVE -> {
                     animate().cancel()
@@ -159,10 +156,7 @@ class Sheet(activity: Activity, private val page: DownloadPage) : FrameLayout(ac
                     shadeBy()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    tracker.computeCurrentVelocity(1000)
-                    val fast = tracker.yVelocity / dot
-                    tracker.recycle()
-                    speed = null
+                    val fast = pace.down / dot
                     val goes = event.actionMasked == MotionEvent.ACTION_UP && (fast > FAST || (translationY > height * FAR && fast > -FAST))
                     if (goes) page.show(false) else if (abs(translationY) > 0) slide(0f, ::arrived)
                 }

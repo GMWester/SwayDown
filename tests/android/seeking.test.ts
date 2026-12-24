@@ -15,7 +15,8 @@ phoneTest('swiping sideways goes to another time when the finger lets go, and sh
   await watch(phone, '/watch?v=first&loop');
   await phone.video.evaluate('video.pause()');
   await phone.video.evaluate('void (video.currentTime = 2)');
-  await pause(500);
+  // The app hears of it a moment later, on a busy phone more than one.
+  await pause(1500);
   const { x, y, width } = await large(phone);
   // Half the display is six seconds. The first bit of a swipe goes into finding out that it is one.
   const swiped = swipe({ x: x - width * 0.3, y }, { x: x + width * 0.2, y }, 1500);

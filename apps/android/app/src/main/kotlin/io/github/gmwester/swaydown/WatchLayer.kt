@@ -8,7 +8,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -32,7 +31,7 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
 
     private val density get() = resources.displayMetrics.density
     private val fingers = Fingers(ViewConfiguration.get(context).scaledTouchSlop.toFloat())
-    private var speeds: VelocityTracker? = null
+    private var pace = Pace()
 
     /** While it moves by itself: the movement, and whether it ends large. */
     private var way: Animator? = null
@@ -382,11 +381,8 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
 
     private fun follow(event: MotionEvent) {
         val (x, y) = event.x to event.y
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            speeds?.recycle()
-            speeds = VelocityTracker.obtain()
-        }
-        speeds?.addMovement(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) pace = Pace()
+        pace.follow(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> touch(x, y)
             MotionEvent.ACTION_POINTER_DOWN -> fingers.more(if (event.pointerCount == 2) distance(event) else 0f)
@@ -445,8 +441,7 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
 
     /** The last finger is gone, or Android wants it for something else and nothing of it is to count. */
     private fun leave(x: Float, y: Float, time: Long, let: Boolean) {
-        speeds?.computeCurrentVelocity(1000)
-        val speed = if (let) speeds?.yVelocity ?: 0f else 0f
+        val speed = if (let) pace.down else 0f
         when (fingers.meaning) {
             Meaning.SHRINK -> drop(speed)
             Meaning.PULL -> if (let) pull(fingers.gone(y, fingers.from.second), speed) else settle(false)
@@ -464,8 +459,6 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
             }
             else -> {}
         }
-        speeds?.recycle()
-        speeds = null
     }
 
     /** Shows where letting go would lead, after this share of the display's width. */
@@ -485,4 +478,11 @@ class WatchLayer(private val frame: PageFrame, private val pages: Pages, private
         const val SHORTEST = 120
         const val LONGEST = 320
     }
+}
+
+/** Takes along the whole way of the first finger since the last event, in the display's own places. */
+fun Pace.follow(event: MotionEvent) {
+    val (across, down) = event.rawX - event.x to event.rawY - event.y
+    for (step in 0 until event.historySize) at(event.getHistoricalEventTime(step), event.getHistoricalX(step) + across, event.getHistoricalY(step) + down)
+    at(event.eventTime, event.rawX, event.rawY)
 }
