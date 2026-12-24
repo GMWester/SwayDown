@@ -43,27 +43,28 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
     override fun onDisconnect(port: WebExtension.Port) {
         // Nobody would hear how they end.
         running.values.forEach { it.stop() }
-        if (DownloadService.busy) bringBack(TRIES)
+        if (DownloadService.busy) bringBack(1)
     }
 
     /**
      * Android ends the extensions now and then to save memory. The engine starts them again when somebody looks
-     * at the app, which is too late for a download that goes on in the background.
+     * at the app, or when a page asks them something. Neither happens to a download that goes on in the background.
      */
-    private fun bringBack(tries: Int) {
+    private fun bringBack(turn: Int) {
+        // Longer each time, because a slow phone needs a while to start them.
         main.postDelayed({
             when {
                 app.engine.hasExtension -> {}
-                tries > 0 -> {
+                turn <= TURNS -> {
                     app.downloads.wake()
-                    bringBack(tries - 1)
+                    bringBack(turn + 1)
                 }
                 else -> {
                     app.diary.note("The downloads wait until SwayDown is opened")
                     DownloadService.tell(app, Busy(0, "", 0, 0, 0))
                 }
             }
-        }, A_MOMENT)
+        }, turn * A_MOMENT)
     }
 
     override fun onPortMessage(message: Any, port: WebExtension.Port) {
@@ -236,7 +237,7 @@ class Host(private val app: SwayDown) : WebExtension.MessageDelegate, WebExtensi
     private companion object {
         val PROGRAMS = setOf("downloader", "media")
         const val TIMEOUT = 120_000L
-        const val TRIES = 6
+        const val TURNS = 5
         const val A_MOMENT = 3_000L
 
         /** In dots, about twice what the list shows. */

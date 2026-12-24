@@ -96,12 +96,13 @@ export class Downloads {
     return this.#subject;
   }
 
-  /** The folder every download goes to. */
+  /** What comes first when several versions of a video look the same. */
   get #prefer(): Prefer {
     const { prefer } = this.#options.settings.get().downloads;
     return prefer === 'smallest' && this.#options.playsAv1 === false ? 'smallest-without-av1' : prefer;
   }
 
+  /** The folder every download goes to. */
   get folder(): string {
     return this.#folder;
   }

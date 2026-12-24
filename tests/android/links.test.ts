@@ -64,6 +64,7 @@ phoneTest('lists to choose from open and take the choice', async (phone) => {
   await until(() => phone.page.evaluate(`document.querySelector('#quality').value === 'hd'`), 'the choice');
 }, { site });
 
+const ACTIVITY = `${PACKAGE}/io.github.gmwester.swaydown.MainActivity`;
 /** A link that another app hands to Android. Naming SwayDown stands for the person's choice in Android's settings. */
 const send = (link: string) => shell(`am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '${link}' -p ${PACKAGE}`);
 const videos = (request: Request) => player(request) ?? html(`<h1>${request.url.pathname}</h1><script>addEventListener('navigate', ({ detail }) => { history.pushState(null, '', detail.href); document.querySelector('h1').textContent = location.pathname; })</script>`);
@@ -79,6 +80,9 @@ phoneTest('links to YouTube in other apps open where they belong, also those mea
   await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/@name'`), 'the channel');
   await until(async () => !(await isLarge(phone)), 'the video to make room');
   assert.equal((await playing(phone)).paused, false);
+  // Shared with SwayDown, but nothing that could be downloaded.
+  await shell(`am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Look: https://youtube.com/@shared?si=tracker' -n ${ACTIVITY}`);
+  await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/@shared'`), 'the shared channel');
   // Also when a video fills the whole display.
   if (!NO_TURNING) {
     await send('vnd.youtube:dQw4w9WgXcQ');
@@ -100,7 +104,14 @@ phoneTest('links to YouTube in other apps open where they belong, also those mea
   await send('https://www.youtube.com/@name');
   await phone.find();
   await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/@name'`), 'the channel', 30_000);
-}, { site: videos, minutes: 2 });
+
+  // Taken from the list of recent apps, after the phone was started anew. That link has had its turn.
+  await shell(`am force-stop ${PACKAGE}`);
+  await shell(`am start -f 0x10100000 -a android.intent.action.VIEW -d 'https://m.youtube.com/watch?v=aqz-KE-bpKQ' -n ${ACTIVITY}`);
+  await phone.find();
+  await until(() => phone.page.evaluate(`document.querySelector('h1')?.textContent === '/'`), 'the start page', 30_000);
+  assert.equal(await isLarge(phone), false);
+}, { site: videos, minutes: 2.5 });
 
 phoneTest('the way to Android\'s settings for links', async (phone) => {
   await shell(`am start -n ${PACKAGE}/io.github.gmwester.swaydown.DetailsActivity`);
