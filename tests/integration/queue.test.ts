@@ -87,3 +87,22 @@ test('goes on after SwayDown was closed in the middle', { timeout: 40_000 }, asy
   if (asksFirst) assert.ok(server.asked.some(({ path, range }) => path === 'sound-es.webm' && /^bytes=[1-9]/.test(range ?? '')));
   assert.equal(lookInside(item().file!).streams.length, 5);
 });
+
+test('goes on when a part was complete at the very moment SwayDown was closed', { timeout: 40_000 }, async () => {
+  server.moods.set('sound-es.webm', 'crawl');
+  server.asked.length = 0;
+  const first = await make();
+  const id = first.queue.add({ url: 'x', title: 'x', wishes });
+  await until(() => server.asked.some(({ path }) => path === 'sound-es.webm'), 'the sound to begin', 15_000);
+  await first.queue.stopAll();
+  // All of it is there. Only its name still says otherwise.
+  writeFileSync(join(first.folder, 'work', id, '251-1.webm.part'), readFileSync('tests/fixtures/media/sound-es.webm'));
+
+  server.moods.clear();
+  const second = await make(first.folder, first.save);
+  second.queue.retry(id);
+  const item = () => second.queue.list().find((one) => one.id === id)!;
+  await until(() => ['done', 'failed'].includes(item().state), 'it to finish', 20_000);
+  assert.deepEqual(item().problem, null);
+  assert.equal(lookInside(item().file!).streams.length, 5);
+});

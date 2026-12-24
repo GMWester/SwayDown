@@ -169,28 +169,12 @@ async function stuckGraphics(): Promise<string[]> {
     const all = await shell(`timeout 25 debuggerd -b $(pidof ${program}) 2>&1`).catch((problem: Error) => problem.message);
     return all.split(/\n\s*\n/).filter((one) => wanted.test(one.trim().split('\n')[0]!)).map((one) => one.trim().split('\n').slice(0, 13).map((line) => line.slice(0, 150)).join('\n')).slice(0, 40);
   };
-  let host = '';
-  try {
-    const id = execFileSync('pgrep', ['-f', 'qemu-system.*-avd'], { encoding: 'utf8' }).trim().split('\n').at(-1)!;
-    const all = execFileSync('sudo', ['-n', 'gdb', '-p', id, '-batch', '-ex', 'thread apply all bt 9'], { encoding: 'utf8', timeout: 90_000, maxBuffer: 64_000_000, stdio: ['ignore', 'pipe', 'ignore'] });
-    // Most of them wait for work, all in the same way.
-    const alike = new Map<string, { name: string; times: number }>();
-    for (const one of all.split(/\n(?=Thread \d+ )/).slice(1)) {
-      const [name, ...frames] = one.trim().split('\n');
-      const course = frames.filter((line) => line.startsWith('#')).map((line) => line.replace(/0x[0-9a-f]+ in /, '').replace(/\(.*?\) from .*\//, ' ').slice(0, 130)).join('\n');
-      alike.set(course, { name: name!.slice(0, 90), times: (alike.get(course)?.times ?? 0) + 1 });
-    }
-    host = [...alike].map(([course, { name, times }]) => `${times} x ${name}\n${course}`).join('\n').slice(0, 24_000);
-  } catch (problem) {
-    host = (problem as Error).message.split('\n')[0]!;
-  }
   return [
     'The display does not answer.',
     ...(await threads('surfaceflinger', /./)),
     'SwayDown:',
     ...(await threads(PACKAGE, /"(\S*swaydown\S*|main|RenderThread|Compositor|Renderer\S*|hwuiTask\d|SwRenderer|Gecko)"/)),
     'The program that plays the graphics card:',
-    host,
     existsSync('emulator.log') ? readFileSync('emulator.log', 'utf8').split('\n').slice(-25).map((line) => line.slice(0, 220)).join('\n') : 'no log of the virtual phone here',
   ];
 }

@@ -196,6 +196,8 @@ phoneTest('another folder can be picked, for all downloads from then on, and say
   await says(phone, 'Un vídeo doblado');
   await press(phone, 'Change folder');
   await phone.tapText('Elsewhere', 30_000);
+  // Only then is it inside that folder.
+  await until(async () => /No items/.test(await phone.screen()), 'the empty folder', 15_000);
   await phone.tapText('Use this folder'.toUpperCase(), 10_000).catch(() => phone.tapText('Use this folder'));
   await phone.tapText('ALLOW', 10_000).catch(() => phone.tapText('Allow'));
   await says(phone, 'Movies/Elsewhere');

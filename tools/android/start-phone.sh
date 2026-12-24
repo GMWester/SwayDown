@@ -15,7 +15,7 @@ mkdir -p "$ANDROID_AVD_HOME"
 "$sdk/sdkmanager" emulator platform-tools "$image" > /dev/null
 echo no | "$sdk/avdmanager" create avd --force --name tests --package "$image" --device pixel_5 > /dev/null
 nohup "$ANDROID_HOME/emulator/emulator" -avd tests -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics \
-  -gpu swiftshader_indirect -memory 4096 -cores 4 ${EMULATOR_OPTIONS:-} > emulator.log 2>&1 &
+  -gpu "${PHONE_GPU:-swiftshader}" -memory 4096 -cores 4 ${EMULATOR_OPTIONS:-} > emulator.log 2>&1 &
 
 timeout 60 adb wait-for-device || { tail -20 emulator.log; exit 1; }
 for _ in $(seq 150); do

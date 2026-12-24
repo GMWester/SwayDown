@@ -115,6 +115,9 @@ class Page(private val app: SwayDown, val role: Role) :
     /** The address that could not be loaded. */
     private var failed: String? = null
 
+    /** Another address was asked for, and is not there yet. */
+    private var leaving = false
+
     /** How often in a row uBlock Origin was late. */
     private var late = 0
     private var painted = false
@@ -191,6 +194,7 @@ class Page(private val app: SwayDown, val role: Role) :
             else -> {
                 failed = null
                 outdated = false
+                leaving = true
                 session.loadUri(full)
             }
         }
@@ -297,6 +301,7 @@ class Page(private val app: SwayDown, val role: Role) :
 
     override fun onLocationChange(session: GeckoSession, url: String?, perms: List<ContentPermission>, hasUserGesture: Boolean) {
         address = url ?: "about:blank"
+        leaving = false
         window?.moved()
         if (signs) app.pages.signedIn(this)
         signs = false
@@ -375,6 +380,7 @@ class Page(private val app: SwayDown, val role: Role) :
         // Only the kind of problem, not the address.
         app.diary.note("YouTube could not be loaded (${error.category}, ${error.code})")
         failed = uri ?: START
+        leaving = false
         window?.unreachable(true)
         return null
     }
@@ -437,8 +443,9 @@ class Page(private val app: SwayDown, val role: Role) :
             late = 0
         } else if (app.settings[Switch.BLOCKING]) {
             app.diary.note(if (late < 3) "uBlock Origin was late, the page is loaded again" else "The page is without uBlock Origin's fixes")
-            // The next page has them. Should they ever go by another name, this must not go on for ever.
-            if (late++ < 3) Handler(Looper.getMainLooper()).postDelayed(::reload, 100)
+            // The next page has them, and it may be on its way already. Should they ever go by another name,
+            // this must not go on for ever.
+            if (late++ < 3) Handler(Looper.getMainLooper()).postDelayed({ if (!leaving) reload() }, 100)
         }
     }
 
