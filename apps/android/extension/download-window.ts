@@ -23,11 +23,12 @@ export class DownloadWindow {
   #folder = '';
   #telling: ReturnType<typeof setTimeout> | undefined;
   #noting: ReturnType<typeof setTimeout> | undefined;
-  #active = 0;
+  /** Whether the app knows of downloads that are on their way. */
+  #busy = false;
   /** What the app was told of saved videos last. */
   #saved = '';
   /** Since when a row of downloads is going on. */
-  #since = 0;
+  #since = Date.now();
 
   constructor(show: (open: boolean) => void) {
     this.#show = show;
@@ -49,9 +50,14 @@ export class DownloadWindow {
     return this.#phone;
   }
 
-  /** Goes on with what was cut off, once YouTube itself has had its turn. */
+  /** Goes on with what was cut off, once YouTube itself has had its turn, and says how things are. */
   goOnSoon(): void {
-    setTimeout(() => void this.open().then(({ downloads }) => downloads.queue.resume()), this.#ready ? 0 : A_MOMENT);
+    const goOn = async () => {
+      const { downloads } = await this.open();
+      downloads.queue.resume();
+      this.#say();
+    };
+    setTimeout(goOn, this.#ready ? 0 : A_MOMENT);
   }
 
   async showDownloads(): Promise<void> {
@@ -192,35 +198,32 @@ export class DownloadWindow {
   /** Tells the app, at once when something begins or ends, and otherwise now and then. */
   #note(): void {
     if (!this.#ready) return;
-    const { downloads, host } = this.#ready;
-    const { active } = downloads.queue;
-    const changed = Boolean(active) !== Boolean(this.#active);
-    if (!changed && (!active || this.#noting !== undefined)) return;
-    const say = () => {
-      const list = downloads.queue.list();
-      const now = list.filter(({ state }) => BUSY.includes(state));
-      const saved = list.filter(({ state, savedAt }) => state === 'done' && (savedAt ?? 0) >= this.#since);
-      const running = now.filter(({ total }) => total);
-      void host.busy({
-        active: now.length,
-        title: (now.find(({ state }) => state !== 'waiting') ?? saved[0])?.title ?? '',
-        done: running.reduce((sum, { done }) => sum + done, 0),
-        total: running.reduce((sum, { total }) => sum + (total ?? 0), 0),
-        saved: saved.length,
-      });
-    };
-    if (changed) {
+    const { active } = this.#ready.downloads.queue;
+    if (Boolean(active) !== this.#busy) {
       if (active) this.#since = Date.now();
-      this.#active = active;
-      clearTimeout(this.#noting);
-      this.#noting = undefined;
-      return say();
+      return this.#say();
     }
-    this.#active = active;
-    this.#noting = setTimeout(() => {
-      this.#noting = undefined;
-      if (this.#active) say();
-    }, NOTE_AT_MOST_EVERY);
+    if (!active) return;
+    this.#noting ??= setTimeout(() => this.#say(), NOTE_AT_MOST_EVERY);
+  }
+
+  #say(): void {
+    if (!this.#ready) return;
+    clearTimeout(this.#noting);
+    this.#noting = undefined;
+    const { downloads, host } = this.#ready;
+    const list = downloads.queue.list();
+    const now = list.filter(({ state }) => BUSY.includes(state));
+    const saved = list.filter(({ state, savedAt }) => state === 'done' && (savedAt ?? 0) >= this.#since);
+    const running = now.filter(({ total }) => total);
+    this.#busy = now.length > 0;
+    void host.busy({
+      active: now.length,
+      title: (now.find(({ state }) => state !== 'waiting') ?? saved[0])?.title ?? '',
+      done: running.reduce((sum, { done }) => sum + done, 0),
+      total: running.reduce((sum, { total }) => sum + (total ?? 0), 0),
+      saved: saved.length,
+    });
   }
 
   #tell(): void {

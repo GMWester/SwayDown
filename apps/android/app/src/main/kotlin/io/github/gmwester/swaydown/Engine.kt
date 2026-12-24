@@ -269,6 +269,8 @@ class Engine(private val app: SwayDown) {
             beside = port
             port.setDelegate(this)
             port.postMessage(switches())
+            // Android had ended it, perhaps in the middle of a download.
+            if (ready) port.postMessage(JSONObject().put("kind", "goOnDownloading"))
         }
 
         override fun onPortMessage(message: Any, port: WebExtension.Port) {

@@ -136,6 +136,27 @@ phoneTest('a playlist goes on to its end with the phone locked and in deep sleep
   }
 }, { site, minutes: 4 });
 
+phoneTest('when Android ends the extensions to save memory, a download goes on by itself', async (phone) => {
+  await answer();
+  await share('https://youtu.be/first');
+  await says(phone, 'Un vídeo doblado');
+  server.moods.set('sound-es.webm', 'slow');
+  await press(phone, 'Download');
+  await until(service, 'the service');
+  await phone.key('HOME');
+  await pause(1000);
+  // They live in one of the engine's processes, which is named after them only inside.
+  const processes = await shell(`ps -A -o PID,NAME | grep '${PACKAGE}:' | while read id name; do echo "$id $(cat /proc/$id/comm) $name"; done`);
+  const id = /^(\d+) WebExtensions/m.exec(processes)?.[1];
+  assert.ok(id, `no process for extensions among\n${processes}`);
+  await shell(`kill -9 ${id}`);
+  await pause(500);
+  assert.deepEqual(await saved(), []);
+  await until(async () => (await saved()).length === 1, 'the file', 60_000);
+  await until(async () => !(await service()), 'the service to end');
+  server.moods.clear();
+}, { site, minutes: 3 });
+
 phoneTest('the notification stops them, and what does not fit is not begun', async (phone) => {
   const video = server.video();
   await answer({ huge: { ...video, title: 'Enormous', formats: video.formats!.map((format) => ({ ...format, filesize: 10 ** 13 })) } });
