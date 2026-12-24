@@ -53,7 +53,7 @@ const SECTIONS: { id: Section; name: string; show: (props: { state: PhoneState }
 function SettingsSection({ state }: { state: PhoneState }) {
   return (
     <div class="section" role="tabpanel" aria-labelledby="tab-settings">
-      <LookSettings look={state.settings.look} />
+      <LookSettings look={state.settings.look} picker={false} />
 
       <h2>Downloads</h2>
       <DownloadSettings state={state} />

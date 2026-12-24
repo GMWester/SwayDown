@@ -74,12 +74,14 @@ phoneTest('a theme is on both pages from their first moment, and on everything a
 
 phoneTest('own colours change everything at once, and "Same as YouTube" takes them off again', async (phone) => {
   await pick(phone, 'Your own colours');
+  // Android has no picker for colours, so the window has sliders. The page follows while one is moved.
+  await press(phone, 'Background');
   await phone.window.evaluate(`(() => {
-    const [ground] = document.querySelectorAll('input[type=color]');
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(ground, '#fff4e0');
-    ground.dispatchEvent(new Event('input', { bubbles: true }));
+    const [, , brightness] = document.querySelectorAll('.slider input');
+    brightness.value = 90;
+    brightness.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
-  await looks(phone, { page: 'rgb(255, 244, 224)', dark: false });
+  await looks(phone, { page: 'rgb(230, 230, 230)', dark: false });
   await phone.keep('theme-own-window');
   await press(phone, 'Same as YouTube');
   await looks(phone, PLAIN);

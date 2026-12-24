@@ -71,6 +71,7 @@ for (const [name, state] of Object.entries(states)) {
   page.on('pageerror', (error) => console.log(name, String(error)));
   await page.goto(`http://127.0.0.1:${server.address().port}/window.html`);
   await page.waitForTimeout(400);
+  if (name === 'own') await page.click('.mixer button >> nth=3');
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   if (wide) console.log(`${name} is wider than the display`);
   await page.screenshot({ path: join(out, `${name}.png`) });

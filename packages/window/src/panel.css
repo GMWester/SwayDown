@@ -135,6 +135,16 @@ legend + .more { margin: 0; }
 .look .preview i:nth-child(2) { left: 12px; top: 16px; width: 44%; height: 6px; background: var(--c); }
 .look .preview i:nth-child(3) { left: 12px; top: 29px; width: 28%; height: 6px; background: var(--c); opacity: 0.55; }
 .look .preview i:nth-child(4) { right: 10px; bottom: 11px; width: 32%; height: 14px; border-radius: 5px; background: var(--d); }
+
+/* A colour in three sliders, where the system has no picker. */
+.mixer button.setting { width: 100%; padding-inline: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-align: start; }
+.mixer i { width: 44px; height: 26px; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); }
+.slider { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 12px; min-height: 44px; color: var(--quiet); }
+.slider input { width: 100%; height: 28px; margin: 0; background: none; appearance: none; }
+.slider input::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: var(--track); box-shadow: 0 0 0 1px var(--line); }
+.slider input::-moz-range-track { height: 12px; border-radius: 6px; background: var(--track); box-shadow: 0 0 0 1px var(--line); }
+.slider input::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -7px; border: 3px solid var(--text); border-radius: 50%; background: var(--ground); appearance: none; }
+.slider input::-moz-range-thumb { width: 20px; height: 20px; border: 3px solid var(--text); border-radius: 50%; background: var(--ground); }
 .look:has(:checked) .preview { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4.5px var(--accent); }
 .look:has(:focus-visible) .preview { outline: 2px solid var(--text); outline-offset: 6px; }
 .look:has(:checked) .what { font-weight: 640; }

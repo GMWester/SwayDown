@@ -1,6 +1,7 @@
 // How SwayDown and YouTube look: four themes, one of them made by the person.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { toHex, toHsl, type Hsl } from '../../../core/src/hsl.ts';
 import { contrast, FIRST_OWN_COLORS, PREVIEWS, type Look, type OwnColors } from '../../../core/src/themes.ts';
 import { sway, usePicked } from '../sway.ts';
 
@@ -16,7 +17,8 @@ const WELLS: [keyof OwnColors, string][] = [
   ['accent', 'Buttons and links'],
 ];
 
-export function LookSettings({ look }: { look: Look }) {
+/** `picker` is whether the system has a way of its own to pick a colour. */
+export function LookSettings({ look, picker = true }: { look: Look; picker?: boolean }) {
   const [colors, setColors] = useSmoothly(look.colors);
   const [theme, setTheme] = usePicked(look.theme, (next) => sway.changeSettings({ look: { theme: next } }));
   const looks: [Look['theme'], string, OwnColors | null][] = [
@@ -45,12 +47,16 @@ export function LookSettings({ look }: { look: Look }) {
       </div>
       {theme === 'custom' && (
         <div style="margin-top: 14px">
-          {WELLS.map(([part, name]) => (
-            <label class="setting" key={part}>
-              <b>{name}</b>
-              <input type="color" value={colors[part]} onInput={(event) => setColors({ ...colors, [part]: event.currentTarget.value })} />
-            </label>
-          ))}
+          {WELLS.map(([part, name]) => {
+            const change = (color: string) => setColors({ ...colors, [part]: color });
+            if (!picker) return <Mixer key={part} name={name} color={colors[part]} change={change} />;
+            return (
+              <label class="setting" key={part}>
+                <b>{name}</b>
+                <input type="color" value={colors[part]} onInput={(event) => change(event.currentTarget.value)} />
+              </label>
+            );
+          })}
           {unclear && <p class="careful">This text will be hard to read on these colours.</p>}
           <div class="setting">
             <small />
@@ -61,6 +67,46 @@ export function LookSettings({ look }: { look: Look }) {
         </div>
       )}
     </>
+  );
+}
+
+/** A colour that opens into three sliders. */
+function Mixer({ name, color, change }: { name: string; color: string; change: (color: string) => void }) {
+  const [open, setOpen] = useState(false);
+  // Gray has no hue and black no strength, so what was set is kept here.
+  const [mixed, setMixed] = useState(() => toHsl(color));
+  const now = toHex(mixed) === color ? mixed : toHsl(color);
+  const { hue, strength, brightness } = now;
+  const slider = (what: keyof Hsl, label: string, most: number, track: string) => (
+    <label class="slider">
+      <span>{label}</span>
+      <input
+        type="range"
+        max={most}
+        value={now[what]}
+        style={`--track: linear-gradient(to right, ${track})`}
+        onInput={(event) => {
+          const next = { ...now, [what]: Number(event.currentTarget.value) };
+          setMixed(next);
+          change(toHex(next));
+        }}
+      />
+    </label>
+  );
+  return (
+    <div class="mixer">
+      <button class="setting" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <b>{name}</b>
+        <i style={`background: ${color}`} />
+      </button>
+      {open && (
+        <>
+          {slider('hue', 'Colour', 360, [0, 60, 120, 180, 240, 300, 360].map((at) => `hsl(${at} 90% 55%)`).join(', '))}
+          {slider('strength', 'Strength', 100, `hsl(${hue} 0% ${brightness}%), hsl(${hue} 100% ${brightness}%)`)}
+          {slider('brightness', 'Brightness', 100, `#000, hsl(${hue} ${strength}% 50%), #fff`)}
+        </>
+      )}
+    </div>
   );
 }
 
