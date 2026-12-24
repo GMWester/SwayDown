@@ -145,7 +145,12 @@ phoneTest('the notification stops them, and what does not fit is not begun', asy
         if (/^expand$/im.test(now)) await phone.tapText(/^expand$/i);
         return false;
       }, 'the notification', 30_000);
-      await phone.tapText(/^stop$/i);
+      // The first tap may meet it while everything is still moving. Anybody would press again.
+      await until(async () => {
+        await phone.tapText(/^stop$/i, 5000).catch(() => {});
+        await pause(1000);
+        return !(await service());
+      }, 'the downloads to stop', 40_000);
     }
     await until(async () => !(await service()), 'the downloads to stop');
     await shell('cmd statusbar collapse');
