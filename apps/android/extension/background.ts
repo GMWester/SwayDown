@@ -36,6 +36,7 @@ browser.runtime.onMessage.addListener((message) => {
 
 // One after the other, should somebody flick a switch faster than this works.
 let last = Promise.resolve();
+const next = (work: () => Promise<void>) => void (last = last.then(work).catch((error) => console.error('SwayDown could not set up its page scripts', error)));
 app.onMessage.addListener((message) => {
   switch (message.kind) {
     case 'switched': return downloads.know({ switches: message.all });
@@ -49,13 +50,13 @@ app.onMessage.addListener((message) => {
     case 'checkSaved': return void downloads.open().then(({ downloads: { queue } }) => queue.checkFiles());
     case 'watched': return void downloads.open().then(({ downloads: { queue } }) => queue.setPosition(message.id, message.seconds));
   }
-  last = last.then(() => use(message)).catch((error) => console.error('SwayDown could not set up its page scripts', error));
+  next(() => use(message));
 });
 
 let latest: Switches | null = null;
 /** Looks once a day whether there are custom feeds, after YouTube itself has had its turn. */
 async function lookDaily(): Promise<void> {
-  if (await (await daily).look(latest?.feeds ?? false)) await setUp(latest!);
+  if (await (await daily).look(latest?.feeds ?? false)) next(() => setUp(latest!));
 }
 
 async function use(switches: Switches): Promise<void> {
