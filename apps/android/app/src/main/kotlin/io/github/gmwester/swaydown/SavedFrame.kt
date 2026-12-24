@@ -111,16 +111,13 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
         list.isVisible = !saved.fullScreen
         video.setFullscreenButtonState(saved.fullScreen)
         video.setCustomErrorMessage(trouble)
-        // Two fingers apart: no bars, where that takes only a little off the edges.
-        val fits = saved.wide == width > height
-        video.resizeMode = if (saved.fullScreen && saved.widens && fits) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
         look()
         requestLayout()
     }
 
-    /** In a window that small there is no room for buttons. */
-    fun floats(yes: Boolean) {
-        video.useController = !yes
+    /** In the small player and the floating window there is no room for buttons. */
+    fun buttons(yes: Boolean) {
+        if (video.useController != yes) video.useController = yes
     }
 
     /** Pulled down with nothing left to scroll back, the video goes to the middle of the display. */
@@ -139,6 +136,9 @@ class SavedFrame(private val activity: Activity, private val saved: SavedPlayer,
         // As on YouTube's page: across the display, and a tall one not much higher than wide.
         val high = if (saved.fullScreen) down else min(across / saved.shape, min(across * 1.1f, down * 0.6f)).toInt()
         stage.layoutParams = (stage.layoutParams as LayoutParams).apply { height = high }
+        // Two fingers apart: no bars, where that takes only a little off the edges.
+        val fills = saved.fullScreen && saved.widens && saved.wide == across > down
+        video.resizeMode = if (fills) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
         list.setPadding(0, high, 0, 0)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }

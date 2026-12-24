@@ -40,7 +40,7 @@ phoneTest('a saved video plays in the app with the same movements, in every lang
   await plays();
   const [width, height] = await displaySize();
   assert.equal((await doing()).shown, 'LARGE');
-  assert.match((await doing()).tracks, /video.*audio spa?/);
+  assert.match((await doing()).tracks, /video.*audio (spa|es)/);
   await phone.keep('saved-large');
 
   // Small and large again, as YouTube's.

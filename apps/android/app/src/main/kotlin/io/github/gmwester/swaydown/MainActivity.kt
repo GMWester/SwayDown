@@ -205,6 +205,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         if (now != Shown.NONE) above.attach()
         if (picture != null) above.coverWith(picture)
         layer.rest(now)
+        saved.buttons(now == Shown.LARGE)
         look()
         stand()
         // Keys go to what is to be seen, and only that is read out.
@@ -284,7 +285,7 @@ class MainActivity : ComponentActivity(), Pages.Window, DownloadPage.Window {
         super.onPictureInPictureModeChanged(now, changed)
         (application as SwayDown).diary.note(if (now) "The video floats above other apps" else "The video no longer floats")
         below.isInvisible = now
-        saved.floats(now)
+        saved.buttons(!now && pages.shown == Shown.LARGE)
         if ((application as SwayDown).downloads.open) sheet.isInvisible = now
         if (now) above.takeFocus()
         layer.bar.isInvisible = now || pages.shown != Shown.SMALL
