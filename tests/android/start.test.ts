@@ -79,8 +79,9 @@ phoneTest('after Android ended the whole app, the page and the video are there a
   await watch(phone, '/watch?v=first&loop');
   await phone.video.evaluate('void (video.pause(), video.currentTime = 7)');
   await pause(500);
-  // Only on the page that is left behind does the engine say what was there.
+  // Only on the page that is left behind does the engine say what was there. Android ends no app before that.
   await phone.key('HOME');
+  await until(async () => /Off the display\s*$/.test(await shell(`cat /data/data/${PACKAGE}/files/diary.txt`)), 'the app to leave the display');
   await pause(1500);
   await shell(`kill -9 $(pidof ${PACKAGE})`);
   await pause(1500);

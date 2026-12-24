@@ -115,12 +115,12 @@ jobs:
         version: [8, 14, 16, 17]
         part: [sound, page, video, downloads, saved]
         include:
-          - { version: 8, image: system-images;android-26;default;x86_64, gpu: swangle }
-          - { version: 14, image: system-images;android-34;default;x86_64, gpu: swangle }
-          - { version: 16, image: system-images;android-36;default;x86_64, gpu: lavapipe }
+          - { version: 8, image: system-images;android-26;default;x86_64 }
+          - { version: 14, image: system-images;android-34;default;x86_64 }
+          - { version: 16, image: system-images;android-36;default;x86_64 }
           # The full image of Android 17 crashes by itself whenever an app is left: its graphics and
           # the emulator's do not agree.
-          - { version: 17, image: system-images;android-37.2;aosp_atd;x86_64, gpu: swangle }
+          - { version: 17, image: system-images;android-37.2;aosp_atd;x86_64 }
           - { part: sound, files: background controls floating }
           - { part: page, files: bar blocking details feeds hide links settings share start themes }
           - { part: video, files: full-screen layers seeking small-player }
@@ -133,7 +133,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: for-virtual-phones, path: apps/android/app/build/outputs/apk/release }
       - name: Start the phone
-        env: { PHONE_GPU: '${{ matrix.gpu }}' }
         run: tools/android/start-phone.sh "${{ matrix.image }}"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs ${{ inputs.only || matrix.files }}
         # Some photos for looking at, in the log of one of the phones.
@@ -153,6 +152,5 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: for-virtual-phones, path: apps/android/app/build/outputs/apk/release }
       - name: Start the phone
-        env: { PHONE_GPU: lavapipe }
         run: tools/android/start-phone.sh "system-images;android-36;default;x86_64"
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node tests/android/run.mjs long
